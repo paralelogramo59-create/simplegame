@@ -1,7 +1,16 @@
 # simplegame
 
 A 1v1 online roguelike for phones. Each player clears a floor alone, then the two fight with what they collected.
-This branch has the first playable piece: one room with movement, shooting, enemies and a connection to the game server.
+Today the floor is playable on its own; the duel comes next.
+
+## A floor
+
+- 9 rooms on a grid, generated from a seed (same seed, same floor).
+- Doors lock until every enemy in the room is gone; walk into an open door to go through.
+- Enemies: slimes chase, imps fly around, necromancers shoot, goblins wind up and dash; a demon boss fires rings of bullets.
+- One item room and one boss item. Ten items change your stats (fire rate, speed, range, damage, health, triple shot, piercing shots and more), each capped.
+- Cleared rooms sometimes drop a heart. Beating the boss opens a ladder to finish the floor.
+- The minimap (top right) shows rooms you have seen: yellow is the item room, red the boss.
 
 ## Requirements
 

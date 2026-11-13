@@ -5,6 +5,7 @@ import {
   stepFloor,
   DOOR_TILE,
   ENEMY,
+  ITEMS,
   PLAYER_RADIUS,
   ROOM_COLS,
   ROOM_ROWS,
@@ -12,7 +13,9 @@ import {
   type Dir,
   type FloorState,
   type Input,
+  type ItemId,
 } from '@simplegame/shared';
+import { minimapCells } from '../hud';
 import { ANIM, FRAME, ITEM_FRAME, TEX } from './BootScene';
 import { readKeyboard, type KeyState } from '../input/keyboard';
 import { TouchSticks } from '../input/TouchSticks';
@@ -28,6 +31,17 @@ const RESTART_DELAY_MS = 500;
 const ROOM_FADE_MS = 150;
 const ORB_RADIUS = 3.5;
 const IDLE: Input = { moveX: 0, moveY: 0, aimX: 0, aimY: 0 };
+
+const BANNER_MS = 2500;
+const MAP_CELL_W = 24;
+const MAP_CELL_H = 16;
+const MAP_GAP = 4;
+const MAP_COLOUR: Record<string, number> = {
+  start: 0xcfc6b8, normal: 0xcfc6b8, item: 0xf2c14e, boss: 0xd04848,
+};
+
+const itemsLine = (items: ItemId[]) =>
+  items.length ? `Itens: ${items.map((id) => ITEMS[id].name).join(', ')}` : 'Nenhum item';
 
 /** Something drawn for a simulation object, with an optional shadow under its feet. */
 interface Body {
@@ -51,6 +65,9 @@ export class GameScene extends Phaser.Scene {
   private rotateNotice!: Phaser.GameObjects.Container;
   private hearts: Phaser.GameObjects.Image[] = [];
   private netText!: Phaser.GameObjects.Text;
+  private minimap!: Phaser.GameObjects.Graphics;
+  private banner?: Phaser.GameObjects.Container;
+  private shownItems = 0;
   private enemyHp = new Map<number, number>();
   private flashes = new Map<number, number>();
   private lastPlayerHp = 0;
@@ -74,6 +91,8 @@ export class GameScene extends Phaser.Scene {
     this.lastPlayerHp = this.floor.room.player.hp;
     this.facingLeft = false;
     this.ended = false;
+    this.banner = undefined;
+    this.shownItems = 0;
   }
 
   create() {
@@ -85,6 +104,7 @@ export class GameScene extends Phaser.Scene {
     };
     this.touch = new TouchSticks(this, this.ui);
     this.netText = this.toUi(this.add.text(VIEW_W - 16, 10, '', uiText(28)).setOrigin(1, 0));
+    this.minimap = this.toUi(this.add.graphics().setDepth(60).setAlpha(0.85));
     this.rotateNotice = this.makeRotateNotice();
     this.sync(IDLE);
   }
@@ -140,12 +160,15 @@ export class GameScene extends Phaser.Scene {
     const dead = f.room.player.hp <= 0;
     if (!f.finished && !dead) return;
     this.ended = true;
+    this.banner?.destroy();
     if (dead) this.player.sprite.stop().setFrame(FRAME.playerHit).setAlpha(0.7);
     else this.player.sprite.play(ANIM.playerIdle);
     this.ui.add([
       this.add.rectangle(0, 0, VIEW_W, VIEW_H, 0x1b1420, 0.55).setOrigin(0).setDepth(90),
-      this.add.text(VIEW_W / 2, VIEW_H / 2 - 30, dead ? 'Você caiu' : 'Andar concluído!', uiText(72)).setOrigin(0.5).setDepth(91),
-      this.add.text(VIEW_W / 2, VIEW_H / 2 + 50, 'toque para jogar de novo', uiText(32, '#ffffff')).setOrigin(0.5).setDepth(91),
+      this.add.text(VIEW_W / 2, VIEW_H / 2 - 60, dead ? 'Você caiu' : 'Andar concluído!', uiText(72)).setOrigin(0.5).setDepth(91),
+      this.add.text(VIEW_W / 2, VIEW_H / 2 + 20, itemsLine(f.items), uiText(30, '#ffffff'))
+        .setOrigin(0.5).setDepth(91).setWordWrapWidth(VIEW_W - 120).setAlign('center'),
+      this.add.text(VIEW_W / 2, VIEW_H / 2 + 110, 'toque para jogar de novo', uiText(32, '#ffe08a')).setOrigin(0.5).setDepth(91),
     ]);
     // Only a new touch or key press restarts, after a short delay: lifting a thumb that was
     // already on a stick when the floor ended must not dismiss the screen. 'pointerdownoutside'
@@ -195,7 +218,12 @@ export class GameScene extends Phaser.Scene {
     if (f.roomId !== this.shownRoomId) {
       const first = this.shownRoomId === -1;
       this.showRoom();
+      this.drawMinimap();
       if (!first) this.cameras.main.fadeIn(ROOM_FADE_MS, 27, 20, 32);
+    }
+    if (f.items.length > this.shownItems) {
+      this.shownItems = f.items.length;
+      this.showBanner(f.items[f.items.length - 1]);
     }
     const s = f.room;
     const p = s.player;
@@ -269,6 +297,34 @@ export class GameScene extends Phaser.Scene {
       this.enemyHp.delete(id);
       this.flashes.delete(id);
     }
+  }
+
+  /** Seen rooms in the top-right corner: current room outlined, item room yellow, boss red. */
+  private drawMinimap() {
+    const cells = minimapCells(this.floor);
+    const minGx = Math.min(...cells.map((c) => c.gx)), maxGx = Math.max(...cells.map((c) => c.gx));
+    const minGy = Math.min(...cells.map((c) => c.gy));
+    const stepX = MAP_CELL_W + MAP_GAP, stepY = MAP_CELL_H + MAP_GAP;
+    const left = VIEW_W - 16 - (maxGx - minGx + 1) * stepX + MAP_GAP;
+    const top = 52;
+    const g = this.minimap.clear();
+    for (const c of cells) {
+      const x = left + (c.gx - minGx) * stepX, y = top + (c.gy - minGy) * stepY;
+      g.fillStyle(0x1b1420, 0.8).fillRect(x - 2, y - 2, MAP_CELL_W + 4, MAP_CELL_H + 4);
+      g.fillStyle(MAP_COLOUR[c.kind], c.visited ? 1 : 0.35).fillRect(x, y, MAP_CELL_W, MAP_CELL_H);
+      if (c.current) g.lineStyle(4, 0xffffff, 1).strokeRect(x - 1, y - 1, MAP_CELL_W + 2, MAP_CELL_H + 2);
+    }
+  }
+
+  /** Name and effect of a picked-up item, at the bottom, fading out. */
+  private showBanner(id: ItemId) {
+    this.banner?.destroy();
+    const item = ITEMS[id];
+    this.banner = this.toUi(this.add.container(VIEW_W / 2, VIEW_H - 110, [
+      this.add.text(0, 0, item.name, uiText(48)).setOrigin(0.5),
+      this.add.text(0, 50, item.text, uiText(28, '#ffffff')).setOrigin(0.5),
+    ]).setDepth(80));
+    this.tweens.add({ targets: this.banner, alpha: 0, delay: BANNER_MS - 400, duration: 400 });
   }
 
   /** One heart per two hit points of max health; rebuilt when max health changes. */

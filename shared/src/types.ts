@@ -38,6 +38,11 @@ export interface Enemy {
   x: number;
   y: number;
   hp: number;
+  /** Behaviour state; meaning depends on kind. */
+  vx: number;
+  vy: number;
+  timer: number;
+  phase: number;
 }
 
 export interface Bullet {
@@ -47,6 +52,11 @@ export interface Bullet {
   vx: number;
   vy: number;
   ttl: number;
+  radius: number;
+  damage: number;
+  pierce: number;
+  /** Enemy ids this bullet already hit (pierce only). */
+  hits: number[];
 }
 
 export interface RoomState {

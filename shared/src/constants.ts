@@ -11,6 +11,8 @@ export const ROOM_H = ROOM_ROWS * TILE;
 
 export const PLAYER_RADIUS = 5;
 export const BULLET_RADIUS = 2;
+/** Radians between bullets of one multi-shot. */
+export const SPREAD = 0.2;
 export const ENEMY_RADIUS = 6;
 
 export const CHASER_SPEED = 35;

@@ -5,7 +5,7 @@ const idle = { moveX: 0, moveY: 0, aimX: 0, aimY: 0 };
 const aimRight = { ...idle, aimX: 1 };
 const lone = (x: number, y: number, hp = 3) => {
   const s = createRoom(1, DEFAULT_STATS);
-  s.enemies = [{ id: 99, kind: 'chaser', x, y, hp }];
+  s.enemies = [{ id: 99, kind: 'chaser', x, y, hp, vx: 0, vy: 0, timer: 0, phase: 0 }];
   return s;
 };
 

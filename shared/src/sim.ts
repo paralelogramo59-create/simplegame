@@ -1,5 +1,5 @@
 import {
-  BULLET_RADIUS,
+  SPREAD,
   CHASER_HP,
   CHASER_SPEED,
   CONTACT_DAMAGE,
@@ -15,7 +15,7 @@ import {
   TILE,
 } from './constants';
 import { createRng } from './rng';
-import type { Enemy, Input, RoomState, Stats } from './types';
+import type { Bullet, Enemy, Input, RoomState, Stats } from './types';
 
 /** Non-finite components become 0; vectors longer than 1 are scaled to length 1. */
 function sanitise(x: number, y: number): { x: number; y: number } {
@@ -45,7 +45,7 @@ export function createRoom(seed: number, stats: Stats): RoomState {
     const x = minX + rng() * spanX;
     const y = minY + rng() * spanY;
     if (Math.hypot(x - state.player.x, y - state.player.y) < SPAWN_MIN_DISTANCE) continue;
-    state.enemies.push({ id: state.nextId++, kind: 'chaser', x, y, hp: CHASER_HP });
+    state.enemies.push({ id: state.nextId++, kind: 'chaser', x, y, hp: CHASER_HP, vx: 0, vy: 0, timer: 0, phase: 0 });
   }
   return state;
 }
@@ -60,8 +60,8 @@ export function step(state: RoomState, input: Input, stats: Stats): void {
   p.y = clamp(p.y + move.y * stats.speed * DT, TILE + PLAYER_RADIUS, ROOM_H - TILE - PLAYER_RADIUS);
 
   fire(state, input, stats);
-  moveBullets(state);
-  hitEnemies(state, stats);
+  state.bullets = moveBullets(state.bullets);
+  hitEnemies(state);
   moveEnemies(state);
   touchPlayer(state);
   state.cleared = state.enemies.length === 0;
@@ -73,36 +73,51 @@ function fire(state: RoomState, input: Input, stats: Stats): void {
   const aim = sanitise(input.aimX, input.aimY);
   const len = Math.hypot(aim.x, aim.y);
   if (len === 0 || p.fireCooldown > 0) return;
-  state.bullets.push({
-    id: state.nextId++,
-    x: p.x,
-    y: p.y,
-    vx: (aim.x / len) * stats.shotSpeed,
-    vy: (aim.y / len) * stats.shotSpeed,
-    ttl: Math.round((stats.range / stats.shotSpeed) * TICK_RATE),
-  });
+  const base = Math.atan2(aim.y, aim.x);
+  const ttl = Math.round((stats.range / stats.shotSpeed) * TICK_RATE);
+  for (let i = 0; i < stats.shotCount; i++) {
+    const angle = base + (i - (stats.shotCount - 1) / 2) * SPREAD;
+    state.bullets.push({
+      id: state.nextId++,
+      x: p.x,
+      y: p.y,
+      vx: Math.cos(angle) * stats.shotSpeed,
+      vy: Math.sin(angle) * stats.shotSpeed,
+      ttl,
+      radius: stats.shotSize,
+      damage: stats.damage,
+      pierce: stats.pierce,
+      hits: [],
+    });
+  }
   p.fireCooldown = stats.fireDelay;
 }
 
-function moveBullets(state: RoomState): void {
-  const minX = TILE + BULLET_RADIUS, maxX = ROOM_W - TILE - BULLET_RADIUS;
-  const minY = TILE + BULLET_RADIUS, maxY = ROOM_H - TILE - BULLET_RADIUS;
-  state.bullets = state.bullets.filter((b) => {
+/** Moves bullets; removes those out of range or touching a wall. */
+function moveBullets(bullets: Bullet[]): Bullet[] {
+  return bullets.filter((b) => {
     b.x += b.vx * DT;
     b.y += b.vy * DT;
     b.ttl--;
-    return b.ttl > 0 && b.x >= minX && b.x <= maxX && b.y >= minY && b.y <= maxY;
+    return b.ttl > 0
+      && b.x >= TILE + b.radius && b.x <= ROOM_W - TILE - b.radius
+      && b.y >= TILE + b.radius && b.y <= ROOM_H - TILE - b.radius;
   });
 }
 
-/** Each bullet hits at most one enemy and is consumed by the hit. */
-function hitEnemies(state: RoomState, stats: Stats): void {
-  const reach = BULLET_RADIUS + ENEMY_RADIUS;
+/**
+ * A bullet hits the first enemy it overlaps. Without pierce it is consumed;
+ * with pierce it keeps flying and never hits the same enemy twice.
+ */
+function hitEnemies(state: RoomState): void {
   state.bullets = state.bullets.filter((b) => {
-    const target = state.enemies.find((e) => Math.hypot(e.x - b.x, e.y - b.y) < reach);
+    const target = state.enemies.find((e) =>
+      !b.hits.includes(e.id) && Math.hypot(e.x - b.x, e.y - b.y) < b.radius + ENEMY_RADIUS);
     if (!target) return true;
-    target.hp -= stats.damage;
-    return false;
+    target.hp -= b.damage;
+    if (b.pierce <= 0) return false;
+    b.hits.push(target.id);
+    return true;
   });
   state.enemies = state.enemies.filter((e) => e.hp > 0);
 }

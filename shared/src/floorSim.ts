@@ -1,12 +1,17 @@
 import { DEFAULT_STATS, DOOR_POINT, PLAYER_RADIUS, ROOM_H, ROOM_W, TILE } from './constants';
 import { DIRS, OPPOSITE, generateFloor } from './floor';
 import { computeStats } from './items';
+import { rand } from './rng';
 import { spawnEnemy, step } from './sim';
 import type { Dir, FloorLayout, Input, ItemId, Pickup, Player, RoomState, Stats } from './types';
 
 export const ENTER_GRACE = 15;
 /** Half-width of a door opening, in px from the door's centre line. */
 export const DOOR_REACH = 8;
+/** Centre distance at which the player takes a pickup. */
+export const PICKUP_REACH = 10;
+export const HEART_DROP_CHANCE = 1 / 3;
+export const HEART_HEAL = 2;
 
 export interface FloorState {
   layout: FloorLayout;
@@ -87,8 +92,12 @@ export function stepFloor(f: FloorState, input: Input): void {
     return;
   }
   step(room, input, f.stats);
-  if (room.cleared && !f.cleared[f.roomId]) f.cleared[f.roomId] = true;
-  if (!f.cleared[f.roomId]) return;
+  if (room.cleared && !f.cleared[f.roomId]) {
+    f.cleared[f.roomId] = true;
+    dropRewards(f);
+  }
+  collectPickups(f);
+  if (f.finished || !f.cleared[f.roomId]) return;
   const doors = f.layout.rooms[f.roomId].doors;
   for (const dir of DIRS) {
     const next = doors[dir];
@@ -97,6 +106,43 @@ export function stepFloor(f: FloorState, input: Input): void {
       return;
     }
   }
+}
+
+/** On the tick a room is first cleared: sometimes a heart; the boss leaves its item and the exit. */
+function dropRewards(f: FloorState): void {
+  const room = f.room;
+  const kind = f.layout.rooms[f.roomId].kind;
+  const drop = (p: Omit<Pickup, 'id'>) => room.pickups.push({ ...p, id: room.nextId++ });
+  if (kind === 'normal' && rand(room) < HEART_DROP_CHANCE) drop({ kind: 'heart', x: ROOM_W / 2, y: ROOM_H / 2 });
+  if (kind === 'boss') {
+    drop({ kind: 'item', item: f.layout.items[1], x: ROOM_W / 2, y: 60 });
+    drop({ kind: 'exit', x: ROOM_W / 2, y: 96 });
+  }
+}
+
+/**
+ * Items always go into the build. Hearts are taken only when they heal.
+ * The exit ends the floor.
+ */
+function collectPickups(f: FloorState): void {
+  const p = f.room.player;
+  f.room.pickups = f.room.pickups.filter((pick) => {
+    if (Math.hypot(pick.x - p.x, pick.y - p.y) > PICKUP_REACH) return true;
+    if (pick.kind === 'item' && pick.item) {
+      const oldMax = f.stats.maxHp;
+      f.items.push(pick.item);
+      f.stats = computeStats(DEFAULT_STATS, f.items);
+      p.hp = Math.min(f.stats.maxHp, p.hp + Math.max(0, f.stats.maxHp - oldMax));
+      return false;
+    }
+    if (pick.kind === 'heart') {
+      if (p.hp >= f.stats.maxHp) return true;
+      p.hp = Math.min(f.stats.maxHp, p.hp + HEART_HEAL);
+      return false;
+    }
+    f.finished = true;
+    return true;
+  });
 }
 
 /** True when the player is pressed against a wall inside the door's opening. */

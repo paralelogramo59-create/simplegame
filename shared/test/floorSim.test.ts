@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
-  createFloor, stepFloor, DOOR_POINT, OPPOSITE, ENTER_GRACE,
-  type Dir, type FloorState, type Input,
+  createFloor, stepFloor, enterRoom, computeStats, DEFAULT_STATS, DOOR_POINT, OPPOSITE, ENTER_GRACE,
+  type Dir, type FloorState, type Input, type ItemId,
 } from '../src/index';
 
 const idle: Input = { moveX: 0, moveY: 0, aimX: 0, aimY: 0 };
@@ -78,5 +78,95 @@ describe('doors', () => {
     expect(f.roomId).toBe(next);
     expect(f.room.enemies).toHaveLength(0);
     expect(f.room.cleared).toBe(true);
+  });
+});
+
+describe('pickups', () => {
+  const at = (f: FloorState, kind: 'item' | 'heart' | 'exit', item?: ItemId) =>
+    f.room.pickups.push({ id: 900 + f.room.pickups.length, kind, item, x: f.room.player.x, y: f.room.player.y });
+
+  it('taking the item-room item adds it and recomputes stats', () => {
+    const f = createFloor(5);
+    enterRoom(f, f.layout.itemRoomId, null);
+    stepFloor(f, idle);
+    expect(f.items).toEqual([f.layout.items[0]]);
+    expect(f.stats).toEqual(computeStats(DEFAULT_STATS, f.items));
+    expect(f.room.pickups).toHaveLength(0);
+  });
+
+  it('a max-health item at full health heals by the added amount', () => {
+    const f = createFloor(5);
+    at(f, 'item', 'coracao');
+    stepFloor(f, idle);
+    expect(f.stats.maxHp).toBe(8);
+    expect(f.room.player.hp).toBe(8);
+  });
+
+  it('a heart at full health stays on the floor', () => {
+    const f = createFloor(5);
+    at(f, 'heart');
+    stepFloor(f, idle);
+    expect(f.room.player.hp).toBe(6);
+    expect(f.room.pickups).toHaveLength(1);
+  });
+
+  it('a heart heals two half-hearts when hurt', () => {
+    const f = createFloor(5);
+    f.room.player.hp = 3;
+    at(f, 'heart');
+    stepFloor(f, idle);
+    expect(f.room.player.hp).toBe(5);
+    expect(f.room.pickups).toHaveLength(0);
+  });
+
+  it('an untaken item is still there after leaving and coming back', () => {
+    const f = createFloor(5);
+    f.room.player.x = 30;
+    enterRoom(f, f.layout.itemRoomId, null);
+    stepFloor(f, idle);
+    enterRoom(f, f.layout.startId, null);
+    enterRoom(f, f.layout.itemRoomId, null);
+    expect(f.room.pickups.map((p) => [p.kind, p.item])).toEqual([['item', f.layout.items[0]]]);
+  });
+
+  it('beating the boss drops its item and the exit; the exit ends the floor', () => {
+    const f = createFloor(5);
+    enterRoom(f, f.layout.bossId, null);
+    expect(f.room.enemies.map((e) => e.kind)).toEqual(['boss']);
+    f.room.enemies = [];
+    stepFloor(f, idle);
+    const kinds = f.room.pickups.map((p) => [p.kind, p.item, p.x, p.y]);
+    expect(kinds).toEqual([['item', f.layout.items[1], 120, 60], ['exit', undefined, 120, 96]]);
+    f.room.player.x = 120;
+    f.room.player.y = 96;
+    stepFloor(f, idle);
+    expect(f.finished).toBe(true);
+  });
+
+  it('normal rooms sometimes drop a heart at the centre when cleared', () => {
+    let drops = 0;
+    for (let seed = 1; seed <= 30; seed++) {
+      const f = createFloor(seed);
+      const normal = f.layout.rooms.find((r) => r.kind === 'normal')!;
+      f.room.player.x = 30;
+      enterRoom(f, normal.id, null);
+      f.room.enemies = [];
+      stepFloor(f, idle);
+      const hearts = f.room.pickups.filter((p) => p.kind === 'heart');
+      expect(hearts.length).toBeLessThanOrEqual(1);
+      hearts.forEach((h) => expect([h.x, h.y]).toEqual([120, 72]));
+      drops += hearts.length;
+    }
+    expect(drops).toBeGreaterThan(0);
+    expect(drops).toBeLessThan(30);
+  });
+
+  it('a dead player does not move', () => {
+    const f = createFloor(5);
+    f.room.player.hp = 0;
+    const tick = f.room.tick;
+    stepFloor(f, { ...idle, moveX: 1 });
+    expect(f.room.player.x).toBe(120);
+    expect(f.room.tick).toBe(tick + 1);
   });
 });

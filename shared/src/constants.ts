@@ -10,6 +10,7 @@ export const ROOM_W = ROOM_COLS * TILE;
 export const ROOM_H = ROOM_ROWS * TILE;
 
 export const PLAYER_RADIUS = 5;
+export const BULLET_RADIUS = 2;
 
 /** speed and shotSpeed in px/s, fireDelay in ticks, range in px. */
 export const DEFAULT_STATS: Stats = {

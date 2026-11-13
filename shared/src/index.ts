@@ -4,3 +4,4 @@ export * from './sim';
 export * from './rng';
 export * from './stepper';
 export * from './items';
+export * from './floor';

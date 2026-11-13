@@ -61,6 +61,32 @@ export interface Bullet {
   hits: number[];
 }
 
+export type Dir = 'up' | 'down' | 'left' | 'right';
+export type RoomKind = 'start' | 'normal' | 'item' | 'boss';
+
+export interface RoomSpec {
+  id: number;
+  /** Position on the floor grid. */
+  gx: number;
+  gy: number;
+  kind: RoomKind;
+  /** Doors from the start room. */
+  depth: number;
+  /** Neighbour room id through each door. */
+  doors: Partial<Record<Dir, number>>;
+  spawns: { kind: EnemyKind; x: number; y: number }[];
+}
+
+export interface FloorLayout {
+  seed: number;
+  rooms: RoomSpec[];
+  startId: number;
+  bossId: number;
+  itemRoomId: number;
+  /** Seeded item order: [0] in the item room, [1] dropped by the boss. */
+  items: ItemId[];
+}
+
 export interface Pickup {
   id: number;
   kind: 'item' | 'heart' | 'exit';

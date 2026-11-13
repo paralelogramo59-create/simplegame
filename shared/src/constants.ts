@@ -1,4 +1,4 @@
-import type { EnemyKind, Stats } from './types';
+import type { Dir, EnemyKind, Stats } from './types';
 
 export const TICK_RATE = 30;
 export const DT = 1 / TICK_RATE;
@@ -54,4 +54,23 @@ export const DEFAULT_STATS: Stats = {
   shotCount: 1,
   pierce: 0,
   shotSize: 2,
+};
+
+export const FLOOR_GRID = 7;
+export const FLOOR_ROOMS = 9;
+
+/** The wall tile each door occupies. */
+export const DOOR_TILE: Record<Dir, { col: number; row: number }> = {
+  up: { col: 7, row: 0 },
+  down: { col: 7, row: 8 },
+  left: { col: 0, row: 4 },
+  right: { col: 14, row: 4 },
+};
+
+/** Where a player stands just inside each door; also where they appear when entering through it. */
+export const DOOR_POINT: Record<Dir, { x: number; y: number }> = {
+  up: { x: 120, y: 24 },
+  down: { x: 120, y: 120 },
+  left: { x: 24, y: 72 },
+  right: { x: 216, y: 72 },
 };

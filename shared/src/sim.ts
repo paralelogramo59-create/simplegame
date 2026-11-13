@@ -1,6 +1,11 @@
 import {
   BAT_TURN_TICKS,
+  BOSS_BURST,
+  BOSS_SHOTS,
+  BOSS_SHOT_SPEED,
+  CHARGER_DASH,
   CHARGER_REST,
+  CHARGER_WINDUP,
   CONTACT_DAMAGE,
   DT,
   ENEMY,
@@ -68,6 +73,7 @@ export function spawnEnemy(state: RoomState, kind: EnemyKind, x: number, y: numb
   }
   if (kind === 'shooter') e.timer = SHOOTER_DELAY / 2;
   if (kind === 'charger') e.timer = CHARGER_REST;
+  if (kind === 'boss') e.timer = BOSS_BURST;
   state.enemies.push(e);
   return e;
 }
@@ -159,7 +165,55 @@ function actEnemies(state: RoomState): void {
     if (e.kind === 'chaser') chase(state, e);
     else if (e.kind === 'bat') flutter(state, e);
     else if (e.kind === 'shooter') shoot(state, e);
+    else if (e.kind === 'charger') charge(state, e);
+    else if (e.kind === 'boss') boss(state, e);
   }
+}
+
+/**
+ * Phase 0 rests; phase 1 winds up, aimed at where the player was when it began;
+ * phase 2 dashes along that line until the dash ends or it hits a wall.
+ */
+function charge(state: RoomState, e: Enemy): void {
+  if (e.phase === 0) {
+    if (--e.timer > 0) return;
+    const p = state.player;
+    const dx = p.x - e.x, dy = p.y - e.y;
+    const dist = Math.hypot(dx, dy) || 1;
+    e.vx = dx / dist;
+    e.vy = dy / dist;
+    e.phase = 1;
+    e.timer = CHARGER_WINDUP;
+    return;
+  }
+  if (e.phase === 1) {
+    if (--e.timer > 0) return;
+    e.phase = 2;
+    e.timer = CHARGER_DASH;
+    return;
+  }
+  const r = radiusOf(e), travel = ENEMY.charger.speed * DT;
+  const x = clamp(e.x + e.vx * travel, TILE + r, ROOM_W - TILE - r);
+  const y = clamp(e.y + e.vy * travel, TILE + r, ROOM_H - TILE - r);
+  const hitWall = x !== e.x + e.vx * travel || y !== e.y + e.vy * travel;
+  e.x = x;
+  e.y = y;
+  if (--e.timer <= 0 || hitWall) {
+    e.phase = 0;
+    e.timer = CHARGER_REST;
+  }
+}
+
+/** Walks at the player; every BOSS_BURST ticks fires a ring of bullets, rotated half a gap every other time. */
+function boss(state: RoomState, e: Enemy): void {
+  chase(state, e);
+  if (--e.timer > 0) return;
+  const offset = e.phase * (Math.PI / BOSS_SHOTS);
+  for (let i = 0; i < BOSS_SHOTS; i++) {
+    enemyShot(state, e, offset + (i * 2 * Math.PI) / BOSS_SHOTS, BOSS_SHOT_SPEED);
+  }
+  e.phase = 1 - e.phase;
+  e.timer = BOSS_BURST;
 }
 
 /** Stands still and fires one bullet at the player every SHOOTER_DELAY ticks. */

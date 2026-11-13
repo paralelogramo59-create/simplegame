@@ -37,6 +37,11 @@ export const ENEMY_SHOT_SPEED = 70;
 export const ENEMY_SHOT_RANGE = 180;
 export const ENEMY_SHOT_RADIUS = 3;
 export const CHARGER_REST = 40;
+export const CHARGER_WINDUP = 18;
+export const CHARGER_DASH = 14;
+export const BOSS_BURST = 75;
+export const BOSS_SHOTS = 8;
+export const BOSS_SHOT_SPEED = 60;
 
 /** speed and shotSpeed in px/s, fireDelay in ticks, range in px. */
 export const DEFAULT_STATS: Stats = {

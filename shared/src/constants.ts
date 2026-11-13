@@ -1,4 +1,4 @@
-import type { Stats } from './types';
+import type { EnemyKind, Stats } from './types';
 
 export const TICK_RATE = 30;
 export const DT = 1 / TICK_RATE;
@@ -21,6 +21,19 @@ export const ENEMY_COUNT = 4;
 export const CONTACT_DAMAGE = 1;
 export const INVULN_TICKS = 30;
 export const SPAWN_MIN_DISTANCE = 48;
+
+/** Per-kind hit points, body radius (px) and speed (px/s). */
+export const ENEMY: Record<EnemyKind, { hp: number; radius: number; speed: number }> = {
+  chaser: { hp: 3, radius: 6, speed: 35 },
+  bat: { hp: 2, radius: 5, speed: 55 },
+  shooter: { hp: 4, radius: 6, speed: 0 },
+  charger: { hp: 5, radius: 6, speed: 150 },
+  boss: { hp: 40, radius: 12, speed: 22 },
+};
+
+export const BAT_TURN_TICKS = 30;
+export const SHOOTER_DELAY = 60;
+export const CHARGER_REST = 40;
 
 /** speed and shotSpeed in px/s, fireDelay in ticks, range in px. */
 export const DEFAULT_STATS: Stats = {

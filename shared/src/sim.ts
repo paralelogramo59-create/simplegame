@@ -1,21 +1,22 @@
 import {
-  SPREAD,
-  CHASER_HP,
-  CHASER_SPEED,
+  BAT_TURN_TICKS,
+  CHARGER_REST,
   CONTACT_DAMAGE,
   DT,
+  ENEMY,
   ENEMY_COUNT,
-  ENEMY_RADIUS,
   INVULN_TICKS,
   PLAYER_RADIUS,
   ROOM_H,
   ROOM_W,
+  SHOOTER_DELAY,
   SPAWN_MIN_DISTANCE,
+  SPREAD,
   TICK_RATE,
   TILE,
 } from './constants';
-import { createRng } from './rng';
-import type { Bullet, Enemy, Input, RoomState, Stats } from './types';
+import { createRng, rand } from './rng';
+import type { Bullet, Enemy, EnemyKind, Input, RoomState, Stats } from './types';
 
 /** Non-finite components become 0; vectors longer than 1 are scaled to length 1. */
 function sanitise(x: number, y: number): { x: number; y: number } {
@@ -36,18 +37,36 @@ export function createRoom(seed: number, stats: Stats): RoomState {
     player: { x: ROOM_W / 2, y: ROOM_H / 2, hp: stats.maxHp, fireCooldown: 0, invuln: 0 },
     enemies: [],
     bullets: [],
+    enemyBullets: [],
+    pickups: [],
     nextId: 1,
     cleared: false,
+    grace: 0,
+    rng: seed >>> 0,
   };
-  const minX = TILE + ENEMY_RADIUS, spanX = ROOM_W - 2 * minX;
-  const minY = TILE + ENEMY_RADIUS, spanY = ROOM_H - 2 * minY;
+  const r = ENEMY.chaser.radius;
+  const minX = TILE + r, spanX = ROOM_W - 2 * minX;
+  const minY = TILE + r, spanY = ROOM_H - 2 * minY;
   while (state.enemies.length < ENEMY_COUNT) {
     const x = minX + rng() * spanX;
     const y = minY + rng() * spanY;
     if (Math.hypot(x - state.player.x, y - state.player.y) < SPAWN_MIN_DISTANCE) continue;
-    state.enemies.push({ id: state.nextId++, kind: 'chaser', x, y, hp: CHASER_HP, vx: 0, vy: 0, timer: 0, phase: 0 });
+    spawnEnemy(state, 'chaser', x, y);
   }
   return state;
+}
+
+/** Adds an enemy of the given kind with its starting behaviour state. */
+export function spawnEnemy(state: RoomState, kind: EnemyKind, x: number, y: number): Enemy {
+  const e: Enemy = { id: state.nextId++, kind, x, y, hp: ENEMY[kind].hp, vx: 0, vy: 0, timer: 0, phase: 0 };
+  if (kind === 'bat') {
+    turn(state, e);
+    e.timer = BAT_TURN_TICKS;
+  }
+  if (kind === 'shooter') e.timer = SHOOTER_DELAY / 2;
+  if (kind === 'charger') e.timer = CHARGER_REST;
+  state.enemies.push(e);
+  return e;
 }
 
 export function step(state: RoomState, input: Input, stats: Stats): void {
@@ -62,8 +81,10 @@ export function step(state: RoomState, input: Input, stats: Stats): void {
   fire(state, input, stats);
   state.bullets = moveBullets(state.bullets);
   hitEnemies(state);
-  moveEnemies(state);
-  touchPlayer(state);
+  const frozen = state.grace > 0;
+  if (!frozen) actEnemies(state);
+  touchPlayer(state, frozen);
+  if (state.grace > 0) state.grace--;
   state.cleared = state.enemies.length === 0;
 }
 
@@ -112,7 +133,7 @@ function moveBullets(bullets: Bullet[]): Bullet[] {
 function hitEnemies(state: RoomState): void {
   state.bullets = state.bullets.filter((b) => {
     const target = state.enemies.find((e) =>
-      !b.hits.includes(e.id) && Math.hypot(e.x - b.x, e.y - b.y) < b.radius + ENEMY_RADIUS);
+      !b.hits.includes(e.id) && Math.hypot(e.x - b.x, e.y - b.y) < b.radius + radiusOf(e));
     if (!target) return true;
     target.hp -= b.damage;
     if (b.pierce <= 0) return false;
@@ -122,26 +143,58 @@ function hitEnemies(state: RoomState): void {
   state.enemies = state.enemies.filter((e) => e.hp > 0);
 }
 
+const radiusOf = (e: Enemy) => ENEMY[e.kind].radius;
+
 function touching(e: Enemy, state: RoomState): boolean {
-  return Math.hypot(e.x - state.player.x, e.y - state.player.y) < ENEMY_RADIUS + PLAYER_RADIUS;
+  return Math.hypot(e.x - state.player.x, e.y - state.player.y) < radiusOf(e) + PLAYER_RADIUS;
 }
 
-function moveEnemies(state: RoomState): void {
-  const p = state.player;
+function actEnemies(state: RoomState): void {
   for (const e of state.enemies) {
-    if (touching(e, state)) continue;
-    const dx = p.x - e.x, dy = p.y - e.y;
-    const dist = Math.hypot(dx, dy);
-    const travel = Math.min(CHASER_SPEED * DT, dist);
-    e.x += (dx / dist) * travel;
-    e.y += (dy / dist) * travel;
+    if (e.kind === 'chaser') chase(state, e);
+    else if (e.kind === 'bat') flutter(state, e);
   }
 }
 
-function touchPlayer(state: RoomState): void {
+/** Walks straight at the player; stops when touching. */
+function chase(state: RoomState, e: Enemy): void {
+  if (touching(e, state)) return;
+  const p = state.player;
+  const dx = p.x - e.x, dy = p.y - e.y;
+  const dist = Math.hypot(dx, dy);
+  const travel = Math.min(ENEMY[e.kind].speed * DT, dist);
+  e.x += (dx / dist) * travel;
+  e.y += (dy / dist) * travel;
+}
+
+/** Flies in a straight line, bounces off walls, picks a new random direction every BAT_TURN_TICKS. */
+function flutter(state: RoomState, e: Enemy): void {
+  if (--e.timer <= 0) {
+    turn(state, e);
+    e.timer = BAT_TURN_TICKS;
+  }
+  const r = radiusOf(e);
+  e.x += e.vx * DT;
+  e.y += e.vy * DT;
+  const minX = TILE + r, maxX = ROOM_W - TILE - r, minY = TILE + r, maxY = ROOM_H - TILE - r;
+  if (e.x < minX) { e.x = minX; e.vx = Math.abs(e.vx); }
+  if (e.x > maxX) { e.x = maxX; e.vx = -Math.abs(e.vx); }
+  if (e.y < minY) { e.y = minY; e.vy = Math.abs(e.vy); }
+  if (e.y > maxY) { e.y = maxY; e.vy = -Math.abs(e.vy); }
+}
+
+/** Points the enemy in a random direction at its kind's speed. */
+function turn(state: RoomState, e: Enemy): void {
+  const angle = rand(state) * Math.PI * 2;
+  e.vx = Math.cos(angle) * ENEMY[e.kind].speed;
+  e.vy = Math.sin(angle) * ENEMY[e.kind].speed;
+}
+
+/** Contact damage. Enemies frozen by grace do not hurt. */
+function touchPlayer(state: RoomState, frozen: boolean): void {
   const p = state.player;
   if (p.invuln > 0) p.invuln--;
-  if (p.invuln > 0 || !state.enemies.some((e) => touching(e, state))) return;
+  if (frozen || p.invuln > 0 || !state.enemies.some((e) => touching(e, state))) return;
   p.hp = Math.max(0, p.hp - CONTACT_DAMAGE);
   p.invuln = INVULN_TICKS;
 }

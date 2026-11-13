@@ -32,9 +32,11 @@ export interface Player {
   invuln: number;
 }
 
+export type EnemyKind = 'chaser' | 'bat' | 'shooter' | 'charger' | 'boss';
+
 export interface Enemy {
   id: number;
-  kind: 'chaser';
+  kind: EnemyKind;
   x: number;
   y: number;
   hp: number;
@@ -59,11 +61,26 @@ export interface Bullet {
   hits: number[];
 }
 
+export interface Pickup {
+  id: number;
+  kind: 'item' | 'heart' | 'exit';
+  x: number;
+  y: number;
+  item?: ItemId;
+}
+
 export interface RoomState {
   tick: number;
   player: Player;
   enemies: Enemy[];
+  /** Player bullets. */
   bullets: Bullet[];
+  enemyBullets: Bullet[];
+  pickups: Pickup[];
   nextId: number;
   cleared: boolean;
+  /** Ticks left during which enemies neither move nor attack. */
+  grace: number;
+  /** Seeded random state for in-room behaviour; advance with rand(). */
+  rng: number;
 }

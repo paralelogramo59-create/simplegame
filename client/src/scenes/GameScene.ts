@@ -108,10 +108,13 @@ export class GameScene extends Phaser.Scene {
     this.add.text(width / 2, height / 2 - 8, message, textStyle(16)).setOrigin(0.5).setResolution(4).setDepth(91);
     this.add.text(width / 2, height / 2 + 12, 'toque para jogar de novo', textStyle(8, '#ffffff'))
       .setOrigin(0.5).setResolution(4).setDepth(91);
-    // A short delay so the finger still on a stick when the room ends does not restart it.
+    // Only a new touch or key press restarts, after a short delay: lifting a thumb that was
+    // already on a stick when the room ended must not dismiss the screen. 'pointerdownoutside'
+    // covers taps on the bars at the screen edges.
     this.time.delayedCall(RESTART_DELAY_MS, () => {
       const restart = () => this.scene.restart();
-      this.input.once('pointerup', restart);
+      this.input.once('pointerdown', restart);
+      this.input.once('pointerdownoutside', restart);
       this.input.keyboard!.once('keydown', restart);
     });
   }

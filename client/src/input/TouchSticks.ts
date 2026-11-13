@@ -5,7 +5,7 @@ export const STICK_RADIUS = 24;
 const KNOB_RADIUS = 8;
 
 interface Stick {
-  pointerId: number | null;
+  touchId: number | null;
   originX: number;
   originY: number;
   x: number;
@@ -17,26 +17,34 @@ interface Stick {
 /**
  * Two floating sticks. A touch that starts on the left half of the screen
  * becomes the move stick at that point; on the right half, the aim stick.
- * Each stick follows its own pointer until that pointer is released.
+ * Each stick follows its own touch until that touch ends.
+ *
+ * Reads raw DOM touch events on window instead of Phaser pointers: FIT scaling
+ * leaves bars at the screen edges, where thumbs rest, and Phaser ignores touch
+ * moves that are not over the canvas.
  */
 export class TouchSticks {
   private move: Stick;
   private aim: Stick;
 
   constructor(private scene: Phaser.Scene) {
-    // Two touches need the mouse pointer plus two touch pointers. Pointers are global,
-    // so only add once even though the scene restarts.
-    if (scene.input.manager.pointersTotal < 3) scene.input.addPointer(1);
     this.move = this.makeStick();
     this.aim = this.makeStick();
-    scene.input.on('pointerdown', this.onDown, this);
-    scene.input.on('pointermove', this.onMove, this);
-    scene.input.on('pointerup', this.onUp, this);
-    scene.input.on('pointerupoutside', this.onUp, this);
+    const opts = { passive: true };
+    window.addEventListener('touchstart', this.onStart, opts);
+    window.addEventListener('touchmove', this.onMove, opts);
+    window.addEventListener('touchend', this.onEnd, opts);
+    window.addEventListener('touchcancel', this.onEnd, opts);
+    scene.events.once('shutdown', () => {
+      window.removeEventListener('touchstart', this.onStart);
+      window.removeEventListener('touchmove', this.onMove);
+      window.removeEventListener('touchend', this.onEnd);
+      window.removeEventListener('touchcancel', this.onEnd);
+    });
   }
 
   get active(): boolean {
-    return this.move.pointerId !== null || this.aim.pointerId !== null;
+    return this.move.touchId !== null || this.aim.touchId !== null;
   }
 
   read() {
@@ -48,38 +56,50 @@ export class TouchSticks {
       .setStrokeStyle(1, 0xffffff, 0.4).setDepth(20).setScrollFactor(0).setVisible(false);
     const knob = this.scene.add.circle(0, 0, KNOB_RADIUS, 0xffffff, 0.45)
       .setDepth(21).setScrollFactor(0).setVisible(false);
-    return { pointerId: null, originX: 0, originY: 0, x: 0, y: 0, base, knob };
+    return { touchId: null, originX: 0, originY: 0, x: 0, y: 0, base, knob };
   }
 
-  private onDown(pointer: Phaser.Input.Pointer) {
-    const stick = pointer.x < this.scene.scale.width / 2 ? this.move : this.aim;
-    if (stick.pointerId !== null) return;
-    stick.pointerId = pointer.id;
-    stick.originX = pointer.x;
-    stick.originY = pointer.y;
-    stick.base.setPosition(pointer.x, pointer.y).setVisible(true);
-    this.update(stick, pointer);
+  /** Page coordinates to game coordinates; valid outside the canvas too. */
+  private toGame(t: Touch) {
+    return { x: this.scene.scale.transformX(t.pageX), y: this.scene.scale.transformY(t.pageY) };
   }
 
-  private onMove(pointer: Phaser.Input.Pointer) {
-    for (const stick of [this.move, this.aim]) {
-      if (stick.pointerId === pointer.id) this.update(stick, pointer);
+  private onStart = (event: TouchEvent) => {
+    for (const t of Array.from(event.changedTouches)) {
+      const p = this.toGame(t);
+      const stick = p.x < this.scene.scale.width / 2 ? this.move : this.aim;
+      if (stick.touchId !== null) continue;
+      stick.touchId = t.identifier;
+      stick.originX = p.x;
+      stick.originY = p.y;
+      stick.base.setPosition(p.x, p.y).setVisible(true);
+      this.update(stick, p);
     }
-  }
+  };
 
-  private onUp(pointer: Phaser.Input.Pointer) {
-    for (const stick of [this.move, this.aim]) {
-      if (stick.pointerId !== pointer.id) continue;
-      stick.pointerId = null;
-      stick.x = 0;
-      stick.y = 0;
-      stick.base.setVisible(false);
-      stick.knob.setVisible(false);
+  private onMove = (event: TouchEvent) => {
+    for (const t of Array.from(event.changedTouches)) {
+      for (const stick of [this.move, this.aim]) {
+        if (stick.touchId === t.identifier) this.update(stick, this.toGame(t));
+      }
     }
-  }
+  };
 
-  private update(stick: Stick, pointer: Phaser.Input.Pointer) {
-    const v = stickVector(stick.originX, stick.originY, pointer.x, pointer.y, STICK_RADIUS);
+  private onEnd = (event: TouchEvent) => {
+    for (const t of Array.from(event.changedTouches)) {
+      for (const stick of [this.move, this.aim]) {
+        if (stick.touchId !== t.identifier) continue;
+        stick.touchId = null;
+        stick.x = 0;
+        stick.y = 0;
+        stick.base.setVisible(false);
+        stick.knob.setVisible(false);
+      }
+    }
+  };
+
+  private update(stick: Stick, p: { x: number; y: number }) {
+    const v = stickVector(stick.originX, stick.originY, p.x, p.y, STICK_RADIUS);
     stick.x = v.x;
     stick.y = v.y;
     stick.knob

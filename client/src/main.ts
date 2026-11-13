@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { BootScene } from './scenes/BootScene';
 import { GameScene } from './scenes/GameScene';
 import { connect } from './net';
+import { VIEW_H, VIEW_W } from './view';
 
 const game = new Phaser.Game({
   type: Phaser.AUTO,
@@ -11,8 +12,8 @@ const game = new Phaser.Game({
     parent: 'game',
     mode: Phaser.Scale.FIT,
     autoCenter: Phaser.Scale.CENTER_BOTH,
-    width: 256,
-    height: 144,
+    width: VIEW_W,
+    height: VIEW_H,
   },
   scene: [BootScene, GameScene],
 });

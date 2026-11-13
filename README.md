@@ -54,4 +54,4 @@ Server tests start a real in-process Colyseus server; nothing is mocked.
 
 ## Art
 
-[Tiny Dungeon](https://kenney.nl/assets/tiny-dungeon) by Kenney, CC0. Hearts and bullets are drawn in code.
+[16x16 DungeonTileset II](https://0x72.itch.io/dungeontileset-ii) by 0x72, CC0 (see `client/public/assets/0x72/License.txt`). Bullets are drawn in code.

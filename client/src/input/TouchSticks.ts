@@ -1,8 +1,10 @@
 import Phaser from 'phaser';
 import { stickVector } from './stick';
+import { ZOOM } from '../view';
 
-export const STICK_RADIUS = 24;
-const KNOB_RADIUS = 8;
+/** In canvas pixels (the UI layer is not zoomed). */
+export const STICK_RADIUS = 24 * ZOOM;
+const KNOB_RADIUS = 8 * ZOOM;
 
 interface Stick {
   touchId: number | null;
@@ -27,7 +29,7 @@ export class TouchSticks {
   private move: Stick;
   private aim: Stick;
 
-  constructor(private scene: Phaser.Scene) {
+  constructor(private scene: Phaser.Scene, private layer: Phaser.GameObjects.Layer) {
     this.move = this.makeStick();
     this.aim = this.makeStick();
     const opts = { passive: true };
@@ -53,9 +55,10 @@ export class TouchSticks {
 
   private makeStick(): Stick {
     const base = this.scene.add.circle(0, 0, STICK_RADIUS, 0xffffff, 0.15)
-      .setStrokeStyle(1, 0xffffff, 0.4).setDepth(20).setScrollFactor(0).setVisible(false);
+      .setStrokeStyle(ZOOM, 0xffffff, 0.4).setDepth(20).setVisible(false);
     const knob = this.scene.add.circle(0, 0, KNOB_RADIUS, 0xffffff, 0.45)
-      .setDepth(21).setScrollFactor(0).setVisible(false);
+      .setDepth(21).setVisible(false);
+    this.layer.add([base, knob]);
     return { touchId: null, originX: 0, originY: 0, x: 0, y: 0, base, knob };
   }
 

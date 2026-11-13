@@ -12,6 +12,8 @@ export const DOOR_REACH = 8;
 export const PICKUP_REACH = 10;
 export const HEART_DROP_CHANCE = 1 / 3;
 export const HEART_HEAL = 2;
+/** Stick push toward a door needed to walk through it. */
+const PUSH_THRESHOLD = 0.3;
 
 export interface FloorState {
   layout: FloorLayout;
@@ -101,7 +103,7 @@ export function stepFloor(f: FloorState, input: Input): void {
   const doors = f.layout.rooms[f.roomId].doors;
   for (const dir of DIRS) {
     const next = doors[dir];
-    if (next !== undefined && atDoor(room.player, dir)) {
+    if (next !== undefined && atDoor(room.player, dir) && pushing(input, dir)) {
       enterRoom(f, next, OPPOSITE[dir]);
       return;
     }
@@ -143,6 +145,14 @@ function collectPickups(f: FloorState): void {
     f.finished = true;
     return true;
   });
+}
+
+/** Moving toward the door's wall. NaN input compares false, so it never counts. */
+function pushing(input: Input, dir: Dir): boolean {
+  if (dir === 'up') return input.moveY < -PUSH_THRESHOLD;
+  if (dir === 'down') return input.moveY > PUSH_THRESHOLD;
+  if (dir === 'left') return input.moveX < -PUSH_THRESHOLD;
+  return input.moveX > PUSH_THRESHOLD;
 }
 
 /** True when the player is pressed against a wall inside the door's opening. */

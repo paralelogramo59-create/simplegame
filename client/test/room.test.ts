@@ -24,6 +24,15 @@ describe('roomTiles', () => {
     const plain = interior.filter((f) => f === 'floor_1').length;
     expect(plain / interior.length).toBeGreaterThan(0.5);
   });
+  it('opens a floor gap only at the requested doors', () => {
+    const withDoors = roomTiles(15, 9, seq([0.9]), { up: true, left: true });
+    expect(withDoors[0][7]).toBe('floor_1');
+    expect(withDoors[4][0]).toBe('floor_1');
+    expect(withDoors[8][7].startsWith('wall_')).toBe(true);
+    expect(withDoors[4][14].startsWith('wall_')).toBe(true);
+    expect(withDoors[0][6].startsWith('wall_')).toBe(true);
+    expect(tiles[0][7].startsWith('wall_')).toBe(true);
+  });
   it('is the same for the same random sequence', () => {
     expect(roomTiles(15, 9, seq([0.9, 0.1, 0.5, 0.95, 0.3]))).toEqual(tiles);
   });

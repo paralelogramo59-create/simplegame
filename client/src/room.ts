@@ -1,17 +1,28 @@
+import { DOOR_TILE, type Dir } from '@simplegame/shared';
+
 /** Chance that an interior tile uses a decorated floor instead of the plain one. */
 const DECOR_CHANCE = 0.15;
 const DECOR = ['floor_2', 'floor_3', 'floor_4', 'floor_5', 'floor_6', 'floor_7', 'floor_8'];
 
 /**
  * Frame names (0x72 DungeonTileset II) for a room of cols x rows tiles.
- * The outer ring is wall, the rest floor. `rand` returns floats in [0, 1).
+ * The outer ring is wall, the rest floor; each requested door is a floor gap in the wall.
+ * `rand` returns floats in [0, 1).
  */
-export function roomTiles(cols: number, rows: number, rand: () => number): string[][] {
+export function roomTiles(
+  cols: number,
+  rows: number,
+  rand: () => number,
+  doors: Partial<Record<Dir, boolean>> = {},
+): string[][] {
   const tiles: string[][] = [];
   for (let r = 0; r < rows; r++) {
     const row: string[] = [];
     for (let c = 0; c < cols; c++) row.push(tileAt(r, c, rows, cols, rand));
     tiles.push(row);
+  }
+  for (const dir of Object.keys(doors) as Dir[]) {
+    if (doors[dir]) tiles[DOOR_TILE[dir].row][DOOR_TILE[dir].col] = 'floor_1';
   }
   return tiles;
 }

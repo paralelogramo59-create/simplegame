@@ -65,6 +65,20 @@ describe('doors', () => {
     expect(f.roomId).toBe(next);
   });
 
+  it('need the player to walk into them, not just stand in the doorway', () => {
+    const f = createFloor(5);
+    const [dir, next] = doorToFight(f);
+    walkThrough(f, dir, 3);
+    f.room.player.invuln = 100000;
+    for (let i = 0; i < 10; i++) stepFloor(f, PUSH[OPPOSITE[dir]]);
+    expect(f.roomId).toBe(next);
+    f.room.enemies = [];
+    for (let i = 0; i < 5; i++) stepFloor(f, idle);
+    expect(f.roomId).toBe(next);
+    stepFloor(f, PUSH[OPPOSITE[dir]]);
+    expect(f.roomId).toBe(f.layout.startId);
+  });
+
   it('open again once the room is cleared, and the room stays cleared', () => {
     const f = createFloor(5);
     const [dir, next] = doorToFight(f);

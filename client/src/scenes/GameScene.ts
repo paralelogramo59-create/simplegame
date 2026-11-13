@@ -1,18 +1,19 @@
 import Phaser from 'phaser';
 import {
-  createRoom,
+  createFloor,
   createStepper,
-  step,
-  DEFAULT_STATS,
-  ENEMY_RADIUS,
+  stepFloor,
+  DOOR_TILE,
+  ENEMY,
   PLAYER_RADIUS,
   ROOM_COLS,
   ROOM_ROWS,
   TILE,
+  type Dir,
+  type FloorState,
   type Input,
-  type RoomState,
 } from '@simplegame/shared';
-import { ANIM, FRAME, TEX } from './BootScene';
+import { ANIM, FRAME, ITEM_FRAME, TEX } from './BootScene';
 import { readKeyboard, type KeyState } from '../input/keyboard';
 import { TouchSticks } from '../input/TouchSticks';
 import { isPortrait } from '../orientation';
@@ -22,23 +23,28 @@ import { VIEW_H, VIEW_W, WORLD_H, WORLD_W, ZOOM, uiText } from '../view';
 
 /** The room is 240 px wide; the world is 256. */
 export const ROOM_OFFSET_X = 8;
-const HEARTS = DEFAULT_STATS.maxHp / 2;
 const FLASH_FRAMES = 3;
 const RESTART_DELAY_MS = 500;
+const ROOM_FADE_MS = 150;
+const ORB_RADIUS = 3.5;
 const IDLE: Input = { moveX: 0, moveY: 0, aimX: 0, aimY: 0 };
 
-/** A sprite standing on the floor, with a soft shadow under its feet. */
+/** Something drawn for a simulation object, with an optional shadow under its feet. */
 interface Body {
   sprite: Phaser.GameObjects.Sprite | Phaser.GameObjects.Image;
   shadow?: Phaser.GameObjects.Ellipse;
 }
 
 export class GameScene extends Phaser.Scene {
-  state!: RoomState;
+  floor!: FloorState;
   private stepper!: (deltaMs: number) => number;
   private keys!: KeyState;
   private world!: Phaser.GameObjects.Layer;
   private ui!: Phaser.GameObjects.Layer;
+  /** Tiles and doors of the room on screen; replaced on every room change. */
+  private roomView: Phaser.GameObjects.GameObject[] = [];
+  private closedDoors: Phaser.GameObjects.Image[] = [];
+  private shownRoomId = -1;
   private bodies = new Map<number, Body>();
   private player!: Body & { sprite: Phaser.GameObjects.Sprite };
   private touch!: TouchSticks;
@@ -56,27 +62,29 @@ export class GameScene extends Phaser.Scene {
   }
 
   init() {
-    this.state = createRoom(Date.now() >>> 0, DEFAULT_STATS);
+    this.floor = createFloor(Date.now() >>> 0);
     this.stepper = createStepper();
+    this.roomView = [];
+    this.closedDoors = [];
+    this.shownRoomId = -1;
     this.bodies = new Map();
     this.hearts = [];
     this.enemyHp = new Map();
     this.flashes = new Map();
-    this.lastPlayerHp = this.state.player.hp;
+    this.lastPlayerHp = this.floor.room.player.hp;
     this.facingLeft = false;
     this.ended = false;
   }
 
   create() {
     this.setUpCameras();
-    this.drawRoom();
     this.keys = this.input.keyboard!.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT') as KeyState;
     this.player = {
       shadow: this.makeShadow(12),
       sprite: this.toWorld(this.add.sprite(0, 0, TEX.atlas).setOrigin(0.5, 1).play(ANIM.playerIdle)),
     };
     this.touch = new TouchSticks(this, this.ui);
-    this.makeHud();
+    this.netText = this.toUi(this.add.text(VIEW_W - 16, 10, '', uiText(28)).setOrigin(1, 0));
     this.rotateNotice = this.makeRotateNotice();
     this.sync(IDLE);
   }
@@ -92,7 +100,7 @@ export class GameScene extends Phaser.Scene {
     if (portrait || this.ended) return;
     const input = this.getInput();
     const ticks = this.stepper(delta);
-    for (let i = 0; i < ticks; i++) step(this.state, input, DEFAULT_STATS);
+    for (let i = 0; i < ticks; i++) stepFloor(this.floor, input);
     this.sync(input);
     this.checkEnd();
   }
@@ -104,8 +112,7 @@ export class GameScene extends Phaser.Scene {
     const main = this.cameras.main;
     main.setZoom(ZOOM).centerOn(WORLD_W / 2, WORLD_H / 2);
     main.ignore(this.ui);
-    const uiCam = this.cameras.add(0, 0, VIEW_W, VIEW_H);
-    uiCam.ignore(this.world);
+    this.cameras.add(0, 0, VIEW_W, VIEW_H).ignore(this.world);
   }
 
   private toWorld<T extends Phaser.GameObjects.GameObject>(obj: T): T {
@@ -113,42 +120,35 @@ export class GameScene extends Phaser.Scene {
     return obj;
   }
 
-  private makeShadow(width: number) {
-    return this.toWorld(this.add.ellipse(0, 0, width, 4, 0x000000, 0.35));
+  private toUi<T extends Phaser.GameObjects.GameObject>(obj: T): T {
+    this.ui.add(obj);
+    return obj;
   }
 
-  private makeHud() {
-    for (let i = 0; i < HEARTS; i++) {
-      this.hearts.push(this.toWorld(
-        this.add.image(ROOM_OFFSET_X + 3 + i * 14, 2, TEX.atlas, FRAME.heartFull).setOrigin(0).setDepth(500),
-      ));
-    }
-    this.netText = this.add.text(VIEW_W - 16, 10, '', uiText(28)).setOrigin(1, 0);
-    this.ui.add(this.netText);
+  private makeShadow(width: number) {
+    return this.toWorld(this.add.ellipse(0, 0, width, 4, 0x000000, 0.35).setDepth(50));
   }
 
   private makeRotateNotice() {
     const shade = this.add.rectangle(0, 0, VIEW_W, VIEW_H, 0x1b1420, 0.92).setOrigin(0);
     const text = this.add.text(VIEW_W / 2, VIEW_H / 2, 'Gire o celular', uiText(64)).setOrigin(0.5);
-    const notice = this.add.container(0, 0, [shade, text]).setDepth(100).setVisible(false);
-    this.ui.add(notice);
-    return notice;
+    return this.toUi(this.add.container(0, 0, [shade, text]).setDepth(100).setVisible(false));
   }
 
   private checkEnd() {
-    const s = this.state;
-    if (!s.cleared && s.player.hp > 0) return;
+    const f = this.floor;
+    const dead = f.room.player.hp <= 0;
+    if (!f.finished && !dead) return;
     this.ended = true;
-    const won = s.player.hp > 0;
-    if (!won) this.player.sprite.stop().setFrame(FRAME.playerHit).setAlpha(0.7);
+    if (dead) this.player.sprite.stop().setFrame(FRAME.playerHit).setAlpha(0.7);
     else this.player.sprite.play(ANIM.playerIdle);
     this.ui.add([
       this.add.rectangle(0, 0, VIEW_W, VIEW_H, 0x1b1420, 0.55).setOrigin(0).setDepth(90),
-      this.add.text(VIEW_W / 2, VIEW_H / 2 - 30, won ? 'Sala limpa!' : 'Você perdeu', uiText(72)).setOrigin(0.5).setDepth(91),
+      this.add.text(VIEW_W / 2, VIEW_H / 2 - 30, dead ? 'Você caiu' : 'Andar concluído!', uiText(72)).setOrigin(0.5).setDepth(91),
       this.add.text(VIEW_W / 2, VIEW_H / 2 + 50, 'toque para jogar de novo', uiText(32, '#ffffff')).setOrigin(0.5).setDepth(91),
     ]);
     // Only a new touch or key press restarts, after a short delay: lifting a thumb that was
-    // already on a stick when the room ended must not dismiss the screen. 'pointerdownoutside'
+    // already on a stick when the floor ended must not dismiss the screen. 'pointerdownoutside'
     // covers taps on the bars at the screen edges.
     this.time.delayedCall(RESTART_DELAY_MS, () => {
       const restart = () => this.scene.restart();
@@ -158,18 +158,48 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
-  private drawRoom() {
-    const rng = new Phaser.Math.RandomDataGenerator([String(Date.now())]);
-    const tiles = roomTiles(ROOM_COLS, ROOM_ROWS, () => rng.frac());
-    tiles.forEach((row, r) => row.forEach((frame, c) => {
-      this.toWorld(this.add.image(ROOM_OFFSET_X + c * TILE, r * TILE, TEX.atlas, frame).setOrigin(0).setDepth(0));
+  /** Replaces the tiles, doors and every room object on screen with the current room's. */
+  private showRoom() {
+    for (const obj of this.roomView) obj.destroy();
+    for (const body of this.bodies.values()) {
+      body.sprite.destroy();
+      body.shadow?.destroy();
+    }
+    this.bodies.clear();
+    this.enemyHp.clear();
+    this.flashes.clear();
+    const f = this.floor;
+    const spec = f.layout.rooms[f.roomId];
+    const doors = Object.fromEntries(Object.keys(spec.doors).map((d) => [d, true])) as Partial<Record<Dir, boolean>>;
+    const rng = new Phaser.Math.RandomDataGenerator([`${f.layout.seed}:${f.roomId}`]);
+    this.roomView = [];
+    roomTiles(ROOM_COLS, ROOM_ROWS, () => rng.frac(), doors).forEach((row, r) => row.forEach((frame, c) => {
+      this.roomView.push(this.toWorld(
+        this.add.image(ROOM_OFFSET_X + c * TILE, r * TILE, TEX.atlas, frame).setOrigin(0).setDepth(0),
+      ));
     }));
+    this.closedDoors = (Object.keys(spec.doors) as Dir[]).map((dir) => {
+      const { col, row } = DOOR_TILE[dir];
+      const angle = dir === 'left' ? -90 : dir === 'right' ? 90 : dir === 'down' ? 180 : 0;
+      const door = this.toWorld(this.add.image(ROOM_OFFSET_X + col * TILE + 8, row * TILE + 8, TEX.atlas, FRAME.doorClosed)
+        .setDisplaySize(TILE, TILE).setAngle(angle).setDepth(1));
+      this.roomView.push(door);
+      return door;
+    });
+    this.shownRoomId = f.roomId;
   }
 
   /** Make the sprites match the simulation: create new ids, move live ones, destroy gone ones. */
   private sync(input: Input) {
-    const s = this.state;
+    const f = this.floor;
+    if (f.roomId !== this.shownRoomId) {
+      const first = this.shownRoomId === -1;
+      this.showRoom();
+      if (!first) this.cameras.main.fadeIn(ROOM_FADE_MS, 27, 20, 32);
+    }
+    const s = f.room;
     const p = s.player;
+    for (const door of this.closedDoors) door.setVisible(!f.cleared[f.roomId]);
 
     if (p.hp < this.lastPlayerHp) this.cameras.main.shake(80, 0.004);
     this.lastPlayerHp = p.hp;
@@ -181,19 +211,17 @@ export class GameScene extends Phaser.Scene {
     const blinkOff = p.invuln > 0 && Math.floor(s.tick / 3) % 2 === 1;
     this.place(this.player, p.x, p.y, PLAYER_RADIUS);
     this.player.sprite.setFlipX(this.facingLeft).setAlpha(p.hp <= 0 ? 0.7 : blinkOff ? 0.25 : 1);
-    this.hearts.forEach((heart, i) => {
-      const left = p.hp - i * 2;
-      heart.setFrame(left >= 2 ? FRAME.heartFull : left === 1 ? FRAME.heartHalf : FRAME.heartEmpty);
-    });
+    this.syncHearts(p.hp, f.stats.maxHp);
 
     const live = new Set<number>();
     for (const e of s.enemies) {
       live.add(e.id);
+      const radius = ENEMY[e.kind].radius;
       const body = this.bodyFor(e.id, () => ({
-        shadow: this.makeShadow(12),
-        sprite: this.toWorld(this.add.sprite(0, 0, TEX.atlas).setOrigin(0.5, 1).play(ANIM.chaser)),
+        shadow: this.makeShadow(radius * 2 + 2),
+        sprite: this.toWorld(this.add.sprite(0, 0, TEX.atlas).setOrigin(0.5, 1).play(e.kind)),
       }));
-      this.place(body, e.x, e.y, ENEMY_RADIUS);
+      this.place(body, e.x, e.y, radius);
       body.sprite.setFlipX(p.x < e.x);
       const before = this.enemyHp.get(e.id);
       if (before !== undefined && e.hp < before) this.flashes.set(e.id, FLASH_FRAMES);
@@ -202,6 +230,8 @@ export class GameScene extends Phaser.Scene {
       if (flash > 0) {
         body.sprite.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
         this.flashes.set(e.id, flash - 1);
+      } else if (e.kind === 'charger' && e.phase === 1) {
+        body.sprite.setTint(0xff6060).setTintMode(Phaser.TintModes.MULTIPLY);
       } else {
         body.sprite.clearTint();
       }
@@ -209,7 +239,27 @@ export class GameScene extends Phaser.Scene {
     for (const b of s.bullets) {
       live.add(b.id);
       const body = this.bodyFor(b.id, () => ({ sprite: this.toWorld(this.add.image(0, 0, TEX.bullet)) }));
-      body.sprite.setPosition(ROOM_OFFSET_X + b.x, b.y).setDepth(400);
+      body.sprite.setPosition(ROOM_OFFSET_X + b.x, b.y).setDepth(400).setScale((b.radius + 1.5) / ORB_RADIUS);
+    }
+    for (const b of s.enemyBullets) {
+      live.add(b.id);
+      const body = this.bodyFor(b.id, () => ({ sprite: this.toWorld(this.add.image(0, 0, TEX.enemyBullet)) }));
+      body.sprite.setPosition(ROOM_OFFSET_X + b.x, b.y).setDepth(400).setScale(b.radius / ORB_RADIUS);
+    }
+    const bob = Math.sin(s.tick / 6) * 1.5;
+    for (const pick of s.pickups) {
+      live.add(pick.id);
+      const body = this.bodyFor(pick.id, () => {
+        if (pick.kind === 'exit') return { sprite: this.toWorld(this.add.image(0, 0, TEX.atlas, FRAME.exit).setDepth(2)) };
+        const frame = pick.kind === 'heart' ? FRAME.heartFull : ITEM_FRAME[pick.item!];
+        return { shadow: this.makeShadow(10), sprite: this.toWorld(this.add.image(0, 0, TEX.atlas, frame)) };
+      });
+      if (pick.kind === 'exit') {
+        body.sprite.setPosition(ROOM_OFFSET_X + pick.x, pick.y);
+      } else {
+        body.sprite.setPosition(ROOM_OFFSET_X + pick.x, pick.y - 4 + bob).setDepth(100 + pick.y);
+        body.shadow?.setPosition(ROOM_OFFSET_X + pick.x, pick.y + 4);
+      }
     }
     for (const [id, body] of this.bodies) {
       if (live.has(id)) continue;
@@ -221,11 +271,29 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  /** One heart per two hit points of max health; rebuilt when max health changes. */
+  private syncHearts(hp: number, maxHp: number) {
+    const count = Math.ceil(maxHp / 2);
+    if (this.hearts.length !== count) {
+      for (const h of this.hearts) h.destroy();
+      this.hearts = [];
+      for (let i = 0; i < count; i++) {
+        this.hearts.push(this.toWorld(
+          this.add.image(ROOM_OFFSET_X + 3 + i * 14, 2, TEX.atlas, FRAME.heartFull).setOrigin(0).setDepth(500),
+        ));
+      }
+    }
+    this.hearts.forEach((heart, i) => {
+      const left = hp - i * 2;
+      heart.setFrame(left >= 2 ? FRAME.heartFull : left === 1 ? FRAME.heartHalf : FRAME.heartEmpty);
+    });
+  }
+
   /** Feet on the floor at the bottom of the collision circle; deeper rows draw in front. */
   private place(body: Body, x: number, y: number, radius: number) {
     const feetY = y + radius;
     body.sprite.setPosition(ROOM_OFFSET_X + x, feetY + 1).setDepth(100 + feetY);
-    body.shadow?.setPosition(ROOM_OFFSET_X + x, feetY).setDepth(50);
+    body.shadow?.setPosition(ROOM_OFFSET_X + x, feetY);
   }
 
   private bodyFor(id: number, make: () => Body): Body {

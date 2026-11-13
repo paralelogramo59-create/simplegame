@@ -11,6 +11,14 @@ export const ROOM_H = ROOM_ROWS * TILE;
 
 export const PLAYER_RADIUS = 5;
 export const BULLET_RADIUS = 2;
+export const ENEMY_RADIUS = 6;
+
+export const CHASER_SPEED = 35;
+export const CHASER_HP = 3;
+export const ENEMY_COUNT = 4;
+export const CONTACT_DAMAGE = 1;
+export const INVULN_TICKS = 30;
+export const SPAWN_MIN_DISTANCE = 48;
 
 /** speed and shotSpeed in px/s, fireDelay in ticks, range in px. */
 export const DEFAULT_STATS: Stats = {

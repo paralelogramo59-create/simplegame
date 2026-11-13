@@ -12,7 +12,17 @@ export interface Stats {
   fireDelay: number;
   shotSpeed: number;
   range: number;
+  /** Bullets per shot, fanned out. */
+  shotCount: number;
+  /** 1 = bullets pass through enemies. */
+  pierce: number;
+  /** Bullet radius in px. */
+  shotSize: number;
 }
+
+export type ItemId =
+  | 'cafe' | 'bota' | 'luneta' | 'pimenta' | 'coracao'
+  | 'estilingue' | 'trevo' | 'agulha' | 'bigorna' | 'lupa';
 
 export interface Player {
   x: number;

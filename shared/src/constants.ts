@@ -28,4 +28,7 @@ export const DEFAULT_STATS: Stats = {
   fireDelay: 10,
   shotSpeed: 140,
   range: 90,
+  shotCount: 1,
+  pierce: 0,
+  shotSize: 2,
 };

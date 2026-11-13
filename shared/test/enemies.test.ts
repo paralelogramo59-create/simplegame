@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   createRoom, step, spawnEnemy, rand, DEFAULT_STATS, ENEMY, TILE, ROOM_W, ROOM_H,
+  ENEMY_SHOT_SPEED, ENEMY_SHOT_RADIUS,
   type RoomState,
 } from '../src/index';
 
@@ -44,6 +45,55 @@ describe('grace', () => {
     expect(s.enemies[0].x).toBe(200);
     run(s, 1);
     expect(s.enemies[0].x).toBeLessThan(200);
+  });
+});
+
+describe('shooter', () => {
+  it('fires on tick 30 and every 60 ticks after', () => {
+    const s = emptyRoom();
+    s.player.invuln = 100000;
+    spawnEnemy(s, 'shooter', 60, 72);
+    const before = s.nextId;
+    run(s, 29);
+    expect(s.nextId).toBe(before);
+    run(s, 1);
+    expect(s.nextId).toBe(before + 1);
+    run(s, 59);
+    expect(s.nextId).toBe(before + 1);
+    run(s, 1);
+    expect(s.nextId).toBe(before + 2);
+  });
+  it('aims at the player at enemy shot speed', () => {
+    const s = emptyRoom();
+    spawnEnemy(s, 'shooter', 60, 72);
+    run(s, 30);
+    const b = s.enemyBullets[0];
+    expect(b.vx).toBeCloseTo(ENEMY_SHOT_SPEED, 3);
+    expect(b.vy).toBeCloseTo(0, 3);
+    expect(b.radius).toBe(ENEMY_SHOT_RADIUS);
+  });
+});
+
+describe('enemy bullets', () => {
+  const shotAt = (s: RoomState) => s.enemyBullets.push({
+    id: s.nextId++, x: s.player.x + 5, y: s.player.y, vx: 0, vy: 0, ttl: 10,
+    radius: ENEMY_SHOT_RADIUS, damage: 1, pierce: 0, hits: [],
+  });
+  it('deal one damage and disappear on touch', () => {
+    const s = emptyRoom();
+    shotAt(s);
+    run(s, 1);
+    expect(s.player.hp).toBe(5);
+    expect(s.enemyBullets).toHaveLength(0);
+  });
+  it('deal no damage during invulnerability but still disappear', () => {
+    const s = emptyRoom();
+    shotAt(s);
+    run(s, 1);
+    shotAt(s);
+    run(s, 1);
+    expect(s.player.hp).toBe(5);
+    expect(s.enemyBullets).toHaveLength(0);
   });
 });
 

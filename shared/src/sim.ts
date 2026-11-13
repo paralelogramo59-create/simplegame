@@ -5,6 +5,9 @@ import {
   DT,
   ENEMY,
   ENEMY_COUNT,
+  ENEMY_SHOT_RADIUS,
+  ENEMY_SHOT_RANGE,
+  ENEMY_SHOT_SPEED,
   INVULN_TICKS,
   PLAYER_RADIUS,
   ROOM_H,
@@ -83,7 +86,9 @@ export function step(state: RoomState, input: Input, stats: Stats): void {
   hitEnemies(state);
   const frozen = state.grace > 0;
   if (!frozen) actEnemies(state);
+  state.enemyBullets = moveBullets(state.enemyBullets);
   touchPlayer(state, frozen);
+  hitPlayer(state);
   if (state.grace > 0) state.grace--;
   state.cleared = state.enemies.length === 0;
 }
@@ -153,7 +158,44 @@ function actEnemies(state: RoomState): void {
   for (const e of state.enemies) {
     if (e.kind === 'chaser') chase(state, e);
     else if (e.kind === 'bat') flutter(state, e);
+    else if (e.kind === 'shooter') shoot(state, e);
   }
+}
+
+/** Stands still and fires one bullet at the player every SHOOTER_DELAY ticks. */
+function shoot(state: RoomState, e: Enemy): void {
+  if (--e.timer > 0) return;
+  const p = state.player;
+  enemyShot(state, e, Math.atan2(p.y - e.y, p.x - e.x), ENEMY_SHOT_SPEED);
+  e.timer = SHOOTER_DELAY;
+}
+
+function enemyShot(state: RoomState, e: Enemy, angle: number, speed: number): void {
+  state.enemyBullets.push({
+    id: state.nextId++,
+    x: e.x,
+    y: e.y,
+    vx: Math.cos(angle) * speed,
+    vy: Math.sin(angle) * speed,
+    ttl: Math.round((ENEMY_SHOT_RANGE / speed) * TICK_RATE),
+    radius: ENEMY_SHOT_RADIUS,
+    damage: 1,
+    pierce: 0,
+    hits: [],
+  });
+}
+
+/** An enemy bullet touching the player is used up; it hurts only when the player is not invulnerable. */
+function hitPlayer(state: RoomState): void {
+  const p = state.player;
+  state.enemyBullets = state.enemyBullets.filter((b) => {
+    if (Math.hypot(b.x - p.x, b.y - p.y) >= b.radius + PLAYER_RADIUS) return true;
+    if (p.invuln === 0) {
+      p.hp = Math.max(0, p.hp - b.damage);
+      p.invuln = INVULN_TICKS;
+    }
+    return false;
+  });
 }
 
 /** Walks straight at the player; stops when touching. */

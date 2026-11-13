@@ -33,6 +33,9 @@ export const ENEMY: Record<EnemyKind, { hp: number; radius: number; speed: numbe
 
 export const BAT_TURN_TICKS = 30;
 export const SHOOTER_DELAY = 60;
+export const ENEMY_SHOT_SPEED = 70;
+export const ENEMY_SHOT_RANGE = 180;
+export const ENEMY_SHOT_RADIUS = 3;
 export const CHARGER_REST = 40;
 
 /** speed and shotSpeed in px/s, fireDelay in ticks, range in px. */

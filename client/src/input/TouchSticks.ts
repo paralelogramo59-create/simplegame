@@ -24,7 +24,9 @@ export class TouchSticks {
   private aim: Stick;
 
   constructor(private scene: Phaser.Scene) {
-    scene.input.addPointer(1);
+    // Two touches need the mouse pointer plus two touch pointers. Pointers are global,
+    // so only add once even though the scene restarts.
+    if (scene.input.manager.pointersTotal < 3) scene.input.addPointer(1);
     this.move = this.makeStick();
     this.aim = this.makeStick();
     scene.input.on('pointerdown', this.onDown, this);

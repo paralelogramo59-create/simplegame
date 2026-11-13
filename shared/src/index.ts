@@ -5,3 +5,4 @@ export * from './rng';
 export * from './stepper';
 export * from './items';
 export * from './floor';
+export * from './floorSim';

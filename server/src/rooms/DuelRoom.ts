@@ -142,6 +142,10 @@ export class DuelRoom extends Room<{ state: DuelState; metadata: { host: string;
         p.left = true;
         p.connected = false;
       }
+      // Leaving while the last round's result is on screen changes nothing once that round
+      // decided the match.
+      const decided = phase === 'roundOver' ? this.decidedWinner(this.state.roundWinner || null) : undefined;
+      if (decided !== undefined) return this.finish(decided, 'ko');
       const reason = code === CloseCode.CONSENTED ? 'saiu' : 'conexao';
       // Someone who finished the floor and gave up waiting for a rival still on it is not
       // the loser: the match has no winner. Otherwise leaving forfeits.
@@ -256,17 +260,24 @@ export class DuelRoom extends Room<{ state: DuelState; metadata: { host: string;
     this.state.phase = 'roundOver';
     this.clock.setTimeout(() => {
       if (this.state.phase !== 'roundOver') return;
-      if (this.state.mode !== 'bo3') return this.finish(winner, 'ko');
-      const players = [...this.state.players.entries()];
-      const champion = players.find(([, p]) => p.wins >= WINS_NEEDED);
-      if (champion) return this.finish(champion[0], 'ko');
-      if (this.state.round >= MAX_ROUNDS) {
-        const [x, y] = players;
-        const leader = x[1].wins === y[1].wins ? null : x[1].wins > y[1].wins ? x[0] : y[0];
-        return this.finish(leader, 'ko');
-      }
+      const decided = this.decidedWinner(winner);
+      if (decided !== undefined) return this.finish(decided, 'ko');
       this.startRound();
     }, this.roundOverMs);
+  }
+
+  /**
+   * After a round is scored: the match winner if that round decided the match (null for
+   * a tie), or undefined while the match goes on.
+   */
+  private decidedWinner(roundWinner: string | null): string | null | undefined {
+    if (this.state.mode !== 'bo3') return roundWinner;
+    const players = [...this.state.players.entries()];
+    const champion = players.find(([, p]) => p.wins >= WINS_NEEDED);
+    if (champion) return champion[0];
+    if (this.state.round < MAX_ROUNDS) return undefined;
+    const [x, y] = players;
+    return x[1].wins === y[1].wins ? null : x[1].wins > y[1].wins ? x[0] : y[0];
   }
 
   private finish(winner: string | null, reason: string) {

@@ -27,6 +27,9 @@ export async function watchLobby(
 ): Promise<() => void> {
   try {
     const lobby = await getClient().joinOrCreate('lobby', { filter: { name: 'duel' } });
+    // The lobby keeps no seat for a dropped client, so the SDK's own retries (about a
+    // minute) would only delay the offline notice. The menu rejoins by itself instead.
+    lobby.reconnection.enabled = false;
     let rooms: ListedRoom[] = [];
     lobby.onMessage('rooms', (list: ListedRoom[]) => {
       rooms = list;

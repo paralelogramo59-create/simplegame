@@ -7,6 +7,7 @@ import { VIEW_H, VIEW_W, uiText } from '../view';
 const NICK_KEY = 'simplegame.nick';
 const MAX_LISTED = 5;
 const ROW_H = 64;
+const LOBBY_RETRY_MS = 3000;
 
 /** Reads the stored nickname, or makes and stores a new one. Storage can be unavailable. */
 export function loadNickname(): string {
@@ -61,14 +62,23 @@ export class MenuScene extends Phaser.Scene {
       this.add.text(VIEW_W / 2, VIEW_H - 36, this.notice, uiText(28, '#ff9f8a')).setOrigin(0.5);
     }
 
-    void watchLobby(
-      (rooms) => this.showRooms(rooms),
-      () => this.status.setText('Servidor offline').setVisible(true),
-    ).then((stop) => {
+    this.connectLobby();
+    this.events.once('shutdown', () => this.stopLobby());
+  }
+
+  private connectLobby() {
+    void watchLobby((rooms) => this.showRooms(rooms), () => this.lobbyOffline()).then((stop) => {
       if (this.sys.isActive()) this.stopLobby = stop;
       else stop();
     });
-    this.events.once('shutdown', () => this.stopLobby());
+  }
+
+  /** Clears the stale list and tries again shortly: a phone lock or a server restart drops the lobby. */
+  private lobbyOffline() {
+    if (!this.sys.isActive()) return;
+    this.list.removeAll(true);
+    this.status.setText('Servidor offline · tentando de novo...').setVisible(true);
+    this.time.delayedCall(LOBBY_RETRY_MS, () => this.connectLobby());
   }
 
   private startDuel(target: { mode: 'single' | 'bo3' } | { roomId: string }) {

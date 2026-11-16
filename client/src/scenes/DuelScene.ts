@@ -52,6 +52,7 @@ export class DuelScene extends Phaser.Scene {
   private banner!: Phaser.GameObjects.Text;
   private sub!: Phaser.GameObjects.Text;
   private overlay!: Phaser.GameObjects.Rectangle;
+  private cancel!: Phaser.GameObjects.Text;
   private rotateNotice!: Phaser.GameObjects.Container;
   private facingLeft = false;
   private finished = false;
@@ -90,6 +91,10 @@ export class DuelScene extends Phaser.Scene {
     this.overlay = this.toUi(this.add.rectangle(0, 0, VIEW_W, VIEW_H, 0x1b1420, 0.6).setOrigin(0).setDepth(90));
     this.banner = this.toUi(this.add.text(VIEW_W / 2, VIEW_H / 2 - 30, 'Conectando...', uiText(64)).setOrigin(0.5).setDepth(91));
     this.sub = this.toUi(this.add.text(VIEW_W / 2, VIEW_H / 2 + 50, '', uiText(30, '#ffffff')).setOrigin(0.5).setAlign('center').setDepth(91));
+    // Leaving the scene leaves the room (shutdown), which closes a room that is still waiting.
+    this.cancel = this.toUi(this.add.text(VIEW_W / 2, VIEW_H - 70, 'Voltar', uiText(36, '#ffe08a'))
+      .setOrigin(0.5).setDepth(92).setPadding(24, 12).setBackgroundColor('#3b2a3a')
+      .setInteractive({ useHandCursor: true }).on('pointerup', () => this.scene.start('MenuScene')));
     const shade = this.add.rectangle(0, 0, VIEW_W, VIEW_H, 0x1b1420, 0.92).setOrigin(0);
     const text = this.add.text(VIEW_W / 2, VIEW_H / 2, 'Gire o celular', uiText(64)).setOrigin(0.5);
     this.rotateNotice = this.toUi(this.add.container(0, 0, [shade, text]).setDepth(100).setVisible(false));
@@ -182,6 +187,9 @@ export class DuelScene extends Phaser.Scene {
     const room = this.room;
     if (!room || !this.predict || !this.wire) return;
     const state = room.state as any;
+    // The room exists a moment before its first state snapshot arrives. Drawing then
+    // would throw, and an exception in Phaser's frame callback stops the game loop.
+    if (!state?.players || !state?.bullets) return;
     const command = this.currentInput();
 
     // Send before reading: predict.tick() says how many fixed steps are due this frame.
@@ -202,6 +210,7 @@ export class DuelScene extends Phaser.Scene {
   }
 
   private showPhase(state: any) {
+    this.cancel.setVisible(!this.finished && state.phase === 'waiting');
     if (this.finished) return;
     if (state.phase === 'waiting') {
       this.banner.setText('Esperando oponente...');

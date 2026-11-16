@@ -54,9 +54,9 @@ export class MenuScene extends Phaser.Scene {
     this.button(260, 320, 'Criar sala · Melhor de 3', 30, () => this.startDuel({ mode: 'bo3' }));
     this.button(260, 410, 'Treinar sozinho', 30, () => this.scene.start('GameScene'));
 
-    this.add.text(560, 170, 'Salas abertas', uiText(36)).setOrigin(0, 0.5);
-    this.list = this.add.container(560, 220);
-    this.status = this.add.text(560, 220, 'Procurando salas...', uiText(26, '#cfc6b8'));
+    this.add.text(520, 170, 'Salas abertas', uiText(36)).setOrigin(0, 0.5);
+    this.list = this.add.container(520, 220);
+    this.status = this.add.text(520, 220, 'Procurando salas...', uiText(26, '#cfc6b8'));
     if (this.notice) {
       this.add.text(VIEW_W / 2, VIEW_H - 36, this.notice, uiText(28, '#ff9f8a')).setOrigin(0.5);
     }
@@ -82,7 +82,7 @@ export class MenuScene extends Phaser.Scene {
     rooms.forEach((r, i) => {
       const y = i * ROW_H;
       this.list.add(this.add.text(0, y, roomLabel(r), uiText(24, '#ffffff')).setOrigin(0, 0.5));
-      this.list.add(this.button(400, y, 'Entrar', 24, () => this.startDuel({ roomId: r.roomId }), 0));
+      this.list.add(this.button(370, y, 'Entrar', 24, () => this.startDuel({ roomId: r.roomId }), 0));
     });
   }
 

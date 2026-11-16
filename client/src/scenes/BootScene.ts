@@ -12,6 +12,8 @@ export const TEX = {
 export const ANIM = {
   playerIdle: 'player-idle',
   playerRun: 'player-run',
+  rivalIdle: 'rival-idle',
+  rivalRun: 'rival-run',
 } as const;
 
 /** One looping animation per enemy kind, keyed by the kind itself. */
@@ -38,6 +40,7 @@ export const ITEM_FRAME: Record<ItemId, string> = {
 
 export const FRAME = {
   playerHit: 'elf_f_hit_anim_f0',
+  rivalHit: 'knight_m_hit_anim_f0',
   heartFull: 'ui_heart_full',
   heartHalf: 'ui_heart_half',
   heartEmpty: 'ui_heart_empty',
@@ -59,6 +62,8 @@ export class BootScene extends Phaser.Scene {
     this.makeOrb(TEX.enemyBullet, 0x9b59d0, 0xe0b0ff);
     this.makeAnim(ANIM.playerIdle, 'elf_f_idle_anim_f', 8);
     this.makeAnim(ANIM.playerRun, 'elf_f_run_anim_f', 12);
+    this.makeAnim(ANIM.rivalIdle, 'knight_m_idle_anim_f', 8);
+    this.makeAnim(ANIM.rivalRun, 'knight_m_run_anim_f', 12);
     for (const [kind, [prefix, rate]] of Object.entries(ENEMY_ANIMS)) this.makeAnim(kind, prefix, rate);
     this.scene.start('MenuScene');
   }

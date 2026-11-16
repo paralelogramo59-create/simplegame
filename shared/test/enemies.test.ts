@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  createRoom, step, spawnEnemy, rand, DEFAULT_STATS, ENEMY, TILE, ROOM_W, ROOM_H,
+  createRoom, step, spawnEnemy, rand, DEFAULT_STATS, ENEMY, TILE, ROOM_W, ROOM_H, PLAYER_RADIUS,
   ENEMY_SHOT_SPEED, ENEMY_SHOT_RADIUS,
   type RoomState,
 } from '../src/index';
@@ -123,5 +123,81 @@ describe('bat', () => {
     step(s, idle, DEFAULT_STATS);
     expect([bat.vx, bat.vy]).not.toEqual([ENEMY.bat.speed, 0]);
     expect(Math.hypot(bat.vx, bat.vy)).toBeCloseTo(ENEMY.bat.speed, 5);
+  });
+});
+
+describe('crowding', () => {
+  const gap = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
+
+  it('keeps chasers walking at the player from piling onto each other', () => {
+    const s = emptyRoom();
+    s.player.x = 200;
+    s.player.y = 72;
+    const a = spawnEnemy(s, 'chaser', 40, 70);
+    const b = spawnEnemy(s, 'chaser', 40, 74);
+    const c = spawnEnemy(s, 'chaser', 42, 72);
+    run(s, 60);
+    for (const [p, q] of [[a, b], [a, c], [b, c]]) expect(gap(p, q)).toBeGreaterThanOrEqual(2 * ENEMY.chaser.radius - 0.5);
+  });
+
+  it('pushes a walker off a shooter, which stays where it stands', () => {
+    const s = emptyRoom();
+    s.player.x = 200;
+    s.player.y = 74;
+    const shooter = spawnEnemy(s, 'shooter', 100, 72);
+    const chaser = spawnEnemy(s, 'chaser', 60, 72);
+    for (let i = 0; i < 90; i++) {
+      step(s, idle, DEFAULT_STATS);
+      expect(gap(chaser, shooter)).toBeGreaterThanOrEqual(ENEMY.chaser.radius + ENEMY.shooter.radius - 0.01);
+    }
+    expect([shooter.x, shooter.y]).toEqual([100, 72]);
+  });
+
+  it('splits two walkers that stand on the same spot, inside the walls', () => {
+    const s = emptyRoom();
+    const a = spawnEnemy(s, 'chaser', TILE + 6, 72);
+    const b = spawnEnemy(s, 'chaser', TILE + 6, 72);
+    run(s, 1);
+    expect(gap(a, b)).toBeGreaterThan(0);
+    for (const e of [a, b]) expect(e.x).toBeGreaterThanOrEqual(TILE + ENEMY.chaser.radius);
+  });
+
+  const CROWD = [[30, 30], [30, 114], [210, 30], [210, 114], [30, 72], [34, 74]];
+
+  it('never pushes a member of a crowd onto the player', () => {
+    const s = emptyRoom();
+    s.player.x = 120;
+    s.player.y = 72;
+    s.player.invuln = 10_000;
+    const crowd = CROWD.map(([x, y]) => spawnEnemy(s, 'chaser', x, y));
+    for (let i = 0; i < 150; i++) {
+      step(s, idle, DEFAULT_STATS);
+      for (const e of crowd) expect(gap(e, s.player)).toBeGreaterThanOrEqual(ENEMY.chaser.radius + PLAYER_RADIUS - 1 - 0.01);
+    }
+  });
+
+  it('still hurts the player it surrounds, once per invulnerability', () => {
+    const s = emptyRoom();
+    s.player.x = 120;
+    s.player.y = 72;
+    s.player.hp = 100;
+    for (const [x, y] of CROWD) spawnEnemy(s, 'chaser', x, y);
+    run(s, 300);
+    // About 3 s to arrive, then one hit per second of invulnerability.
+    expect(s.player.hp).toBeLessThanOrEqual(100 - 5);
+  });
+
+  it('lets bats fly over other enemies', () => {
+    const s = emptyRoom();
+    s.player.x = 200;
+    s.player.y = 120;
+    const chaser = spawnEnemy(s, 'chaser', 60, 72);
+    const bat = spawnEnemy(s, 'bat', 60, 72);
+    bat.vx = 0;
+    bat.vy = 0;
+    bat.timer = 100;
+    run(s, 1);
+    expect([bat.x, bat.y]).toEqual([60, 72]);
+    expect(chaser.x).not.toBe(60);
   });
 });

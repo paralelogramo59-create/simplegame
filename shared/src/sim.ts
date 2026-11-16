@@ -89,7 +89,10 @@ export function step(state: RoomState, input: Input, stats: Stats): void {
   state.bullets = moveBullets(state.bullets);
   hitEnemies(state);
   const frozen = state.grace > 0;
-  if (!frozen) actEnemies(state);
+  if (!frozen) {
+    actEnemies(state);
+    separate(state);
+  }
   state.enemyBullets = moveBullets(state.enemyBullets);
   touchPlayer(state, frozen);
   hitPlayer(state);
@@ -172,6 +175,52 @@ function actEnemies(state: RoomState): void {
     else if (e.kind === 'shooter') shoot(state, e);
     else if (e.kind === 'charger') charge(state, e);
     else if (e.kind === 'boss') boss(state, e);
+  }
+}
+
+/** Ground enemies that get pushed apart. Shooters stand their ground; bats fly over everything. */
+const PUSHABLE: ReadonlySet<EnemyKind> = new Set<EnemyKind>(['chaser', 'charger', 'boss']);
+/** How far a pushed enemy may sink into the player: enough to touch (and hurt), never enough to cover them. */
+const CONTACT_DEPTH = 1;
+
+/**
+ * Pushes overlapping ground enemies apart so a group never merges into one sprite.
+ * When one of the two is a shooter, the other takes the whole push.
+ */
+function separate(state: RoomState): void {
+  const ground = state.enemies.filter((e) => e.kind !== 'bat');
+  for (let i = 0; i < ground.length; i++) {
+    for (let j = i + 1; j < ground.length; j++) {
+      const a = ground[i], b = ground[j];
+      const moveA = PUSHABLE.has(a.kind), moveB = PUSHABLE.has(b.kind);
+      if (!moveA && !moveB) continue;
+      const dist = Math.hypot(b.x - a.x, b.y - a.y);
+      const overlap = radiusOf(a) + radiusOf(b) - dist;
+      if (overlap <= 0) continue;
+      // On the very same spot there is no line between them: split them sideways.
+      const nx = dist > 0 ? (b.x - a.x) / dist : 1;
+      const ny = dist > 0 ? (b.y - a.y) / dist : 0;
+      const shareA = moveA && moveB ? 0.5 : moveA ? 1 : 0;
+      a.x -= nx * overlap * shareA;
+      a.y -= ny * overlap * shareA;
+      b.x += nx * overlap * (1 - shareA);
+      b.y += ny * overlap * (1 - shareA);
+    }
+  }
+  // For the enemies that walk at the player, the player is a fixed body too, or a crowd
+  // squeezes one of them onto the player. (A charger's dash goes through the player.)
+  const p = state.player;
+  for (const e of ground) {
+    if (!PUSHABLE.has(e.kind)) continue;
+    const r = radiusOf(e);
+    const min = r + PLAYER_RADIUS - CONTACT_DEPTH;
+    const dist = Math.hypot(e.x - p.x, e.y - p.y);
+    if (dist < min && e.kind !== 'charger') {
+      e.x = p.x + (dist > 0 ? (e.x - p.x) / dist : 1) * min;
+      e.y = p.y + (dist > 0 ? (e.y - p.y) / dist : 0) * min;
+    }
+    e.x = clamp(e.x, TILE + r, ROOM_W - TILE - r);
+    e.y = clamp(e.y, TILE + r, ROOM_H - TILE - r);
   }
 }
 

@@ -11,7 +11,8 @@ const game = new Phaser.Game({
   backgroundColor: '#1b1420',
   scale: {
     parent: 'game',
-    mode: Phaser.Scale.FIT,
+    // EXPAND fills the whole screen: wide phones get more dungeon around the room, not bars.
+    mode: Phaser.Scale.EXPAND,
     autoCenter: Phaser.Scale.CENTER_BOTH,
     width: VIEW_W,
     height: VIEW_H,

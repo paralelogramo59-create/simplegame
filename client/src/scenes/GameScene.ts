@@ -22,7 +22,8 @@ import { TouchSticks } from '../input/TouchSticks';
 import { isPortrait } from '../orientation';
 import { roomTiles } from '../room';
 import { facesLeft, isMoving } from '../facing';
-import { VIEW_H, VIEW_W, WORLD_H, WORLD_W, ZOOM, uiText } from '../view';
+import { BLEED, VIEW_H, VIEW_W, WORLD_W, ZOOM, fitCameras, uiText } from '../view';
+import { drawBackdrop } from '../backdrop';
 
 /** The room is 240 px wide; the world is 256. */
 export const ROOM_OFFSET_X = 8;
@@ -57,6 +58,7 @@ export class GameScene extends Phaser.Scene {
   private keys!: KeyState;
   private world!: Phaser.GameObjects.Layer;
   private ui!: Phaser.GameObjects.Layer;
+  private uiCam!: Phaser.Cameras.Scene2D.Camera;
   /** Tiles and doors of the room on screen; replaced on every room change. */
   private roomView: Phaser.GameObjects.GameObject[] = [];
   private closedDoors: Phaser.GameObjects.Image[] = [];
@@ -114,7 +116,7 @@ export class GameScene extends Phaser.Scene {
       shadow: this.makeShadow(12),
       sprite: this.toWorld(this.add.sprite(0, 0, TEX.atlas).setOrigin(0.5, 1).play(ANIM.playerIdle)),
     };
-    this.touch = new TouchSticks(this, this.ui);
+    this.touch = new TouchSticks(this, this.ui, this.uiCam);
     if (this.online) {
       this.rivalText = this.toUi(this.add.text(VIEW_W - 16, VIEW_H - 16, '', uiText(24, '#ffffff')).setOrigin(1, 1).setDepth(70));
       this.time.addEvent({ delay: PROGRESS_MS, loop: true, callback: () => this.reportProgress() });
@@ -149,9 +151,10 @@ export class GameScene extends Phaser.Scene {
     this.world = this.add.layer();
     this.ui = this.add.layer();
     const main = this.cameras.main;
-    main.setZoom(ZOOM).centerOn(WORLD_W / 2, WORLD_H / 2);
-    main.ignore(this.ui);
-    this.cameras.add(0, 0, VIEW_W, VIEW_H).ignore(this.world);
+    main.setZoom(ZOOM).ignore(this.ui);
+    this.uiCam = this.cameras.add(0, 0, VIEW_W, VIEW_H).ignore(this.world);
+    fitCameras(this, main, this.uiCam);
+    drawBackdrop(this, this.world);
   }
 
   private toWorld<T extends Phaser.GameObjects.GameObject>(obj: T): T {
@@ -169,7 +172,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private makeRotateNotice() {
-    const shade = this.add.rectangle(0, 0, VIEW_W, VIEW_H, 0x1b1420, 0.92).setOrigin(0);
+    const shade = this.add.rectangle(-BLEED, -BLEED, VIEW_W + 2 * BLEED, VIEW_H + 2 * BLEED, 0x1b1420, 0.92).setOrigin(0);
     const text = this.add.text(VIEW_W / 2, VIEW_H / 2, 'Gire o celular', uiText(64)).setOrigin(0.5);
     return this.toUi(this.add.container(0, 0, [shade, text]).setDepth(100).setVisible(false));
   }
@@ -194,7 +197,7 @@ export class GameScene extends Phaser.Scene {
     if (dead) this.player.sprite.stop().setFrame(FRAME.playerHit).setAlpha(0.7);
     else this.player.sprite.play(ANIM.playerIdle);
     this.ui.add([
-      this.add.rectangle(0, 0, VIEW_W, VIEW_H, 0x1b1420, 0.55).setOrigin(0).setDepth(90),
+      this.add.rectangle(-BLEED, -BLEED, VIEW_W + 2 * BLEED, VIEW_H + 2 * BLEED, 0x1b1420, 0.55).setOrigin(0).setDepth(90),
       this.add.text(VIEW_W / 2, VIEW_H / 2 - 60, dead ? 'Você caiu' : 'Andar concluído!', uiText(72)).setOrigin(0.5).setDepth(91),
       this.add.text(VIEW_W / 2, VIEW_H / 2 + 20, itemsLine(f.items), uiText(30, '#ffffff'))
         .setOrigin(0.5).setDepth(91).setWordWrapWidth(VIEW_W - 120).setAlign('center'),

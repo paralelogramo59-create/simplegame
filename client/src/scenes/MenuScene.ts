@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { ANIM, TEX } from './BootScene';
 import { makeNickname, openRooms, roomLabel, type ListedRoom } from '../lobby';
 import { watchLobby } from '../net';
-import { VIEW_H, VIEW_W, uiText } from '../view';
+import { VIEW_H, VIEW_W, fitCameras, uiText } from '../view';
 
 const NICK_KEY = 'simplegame.nick';
 const MAX_LISTED = 5;
@@ -41,7 +41,7 @@ export class MenuScene extends Phaser.Scene {
 
   create() {
     this.nick = loadNickname();
-    this.add.rectangle(0, 0, VIEW_W, VIEW_H, 0x1b1420).setOrigin(0);
+    fitCameras(this, null, this.cameras.main);
     this.add.text(VIEW_W / 2, 52, 'Duelo na Masmorra', uiText(64)).setOrigin(0.5);
     this.add.sprite(70, 470, TEX.atlas).setScale(4).play(ANIM.playerIdle);
 

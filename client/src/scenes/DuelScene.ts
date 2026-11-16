@@ -9,7 +9,8 @@ import { roomTiles } from '../room';
 import { facesLeft, isMoving } from '../facing';
 import { getClient } from '../net';
 import { buildLine, rivalProgressLine, roundTitle, scoreLine } from '../match';
-import { VIEW_H, VIEW_W, WORLD_H, WORLD_W, ZOOM, uiText } from '../view';
+import { BLEED, VIEW_H, VIEW_W, WORLD_W, ZOOM, fitCameras, uiText } from '../view';
+import { drawBackdrop } from '../backdrop';
 
 const ROOM_OFFSET_X = 8;
 const LERP_DELAY_MS = 100;
@@ -54,6 +55,7 @@ export class DuelScene extends Phaser.Scene {
   private touch!: TouchSticks;
   private world!: Phaser.GameObjects.Layer;
   private ui!: Phaser.GameObjects.Layer;
+  private uiCam!: Phaser.Cameras.Scene2D.Camera;
   private fighters = new Map<string, Fighter>();
   private bullets = new Map<string, Phaser.GameObjects.Image>();
   private myHearts: Phaser.GameObjects.Image[] = [];
@@ -108,15 +110,17 @@ export class DuelScene extends Phaser.Scene {
   create() {
     this.world = this.add.layer();
     this.ui = this.add.layer();
-    this.cameras.main.setZoom(ZOOM).centerOn(WORLD_W / 2, WORLD_H / 2).ignore(this.ui);
-    this.cameras.add(0, 0, VIEW_W, VIEW_H).ignore(this.world);
+    this.cameras.main.setZoom(ZOOM).ignore(this.ui);
+    this.uiCam = this.cameras.add(0, 0, VIEW_W, VIEW_H).ignore(this.world);
+    fitCameras(this, this.cameras.main, this.uiCam);
+    drawBackdrop(this, this.world);
     const rng = new Phaser.Math.RandomDataGenerator(['arena']);
     roomTiles(ROOM_COLS, ROOM_ROWS, () => rng.frac()).forEach((row, r) => row.forEach((frame, c) => {
       this.world.add(this.add.image(ROOM_OFFSET_X + c * TILE, r * TILE, TEX.atlas, frame).setOrigin(0));
     }));
     this.keys = this.input.keyboard!.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT') as KeyState;
-    this.touch = new TouchSticks(this, this.ui);
-    this.overlay = this.toUi(this.add.rectangle(0, 0, VIEW_W, VIEW_H, 0x1b1420, 0.6).setOrigin(0).setDepth(90));
+    this.touch = new TouchSticks(this, this.ui, this.uiCam);
+    this.overlay = this.toUi(this.add.rectangle(-BLEED, -BLEED, VIEW_W + 2 * BLEED, VIEW_H + 2 * BLEED, 0x1b1420, 0.6).setOrigin(0).setDepth(90));
     this.banner = this.toUi(this.add.text(VIEW_W / 2, VIEW_H / 2 - 40, 'Conectando...', uiText(64)).setOrigin(0.5).setDepth(91));
     this.sub = this.toUi(this.add.text(VIEW_W / 2, VIEW_H / 2 + 40, '', uiText(30, '#ffffff'))
       .setOrigin(0.5).setAlign('center').setDepth(91));
@@ -124,7 +128,7 @@ export class DuelScene extends Phaser.Scene {
     this.score = this.toUi(this.add.text(VIEW_W / 2, 12, '', uiText(26, '#ffffff')).setOrigin(0.5, 0).setDepth(80));
     // Leaving the scene leaves the room (shutdown), which closes a room that is still waiting.
     this.cancel = this.toUi(this.textButton(VIEW_W / 2, VIEW_H - 70, 'Voltar', () => this.scene.start('MenuScene')));
-    const shade = this.add.rectangle(0, 0, VIEW_W, VIEW_H, 0x1b1420, 0.92).setOrigin(0);
+    const shade = this.add.rectangle(-BLEED, -BLEED, VIEW_W + 2 * BLEED, VIEW_H + 2 * BLEED, 0x1b1420, 0.92).setOrigin(0);
     const text = this.add.text(VIEW_W / 2, VIEW_H / 2, 'Gire o celular', uiText(64)).setOrigin(0.5);
     this.rotateNotice = this.toUi(this.add.container(0, 0, [shade, text]).setDepth(100).setVisible(false));
 

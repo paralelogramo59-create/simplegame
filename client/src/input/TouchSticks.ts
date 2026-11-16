@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { stickVector } from './stick';
-import { ZOOM } from '../view';
+import { VIEW_W, ZOOM } from '../view';
 
 /** In canvas pixels (the UI layer is not zoomed). */
 export const STICK_RADIUS = 24 * ZOOM;
@@ -29,7 +29,8 @@ export class TouchSticks {
   private move: Stick;
   private aim: Stick;
 
-  constructor(private scene: Phaser.Scene, private layer: Phaser.GameObjects.Layer) {
+  /** `cam` is the camera that shows `layer`; sticks are placed in its coordinates. */
+  constructor(private scene: Phaser.Scene, private layer: Phaser.GameObjects.Layer, private cam: Phaser.Cameras.Scene2D.Camera) {
     this.move = this.makeStick();
     this.aim = this.makeStick();
     const opts = { passive: true };
@@ -62,15 +63,18 @@ export class TouchSticks {
     return { touchId: null, originX: 0, originY: 0, x: 0, y: 0, base, knob };
   }
 
-  /** Page coordinates to game coordinates; valid outside the canvas too. */
+  /** Page coordinates to the UI layer's coordinates; valid anywhere on the screen. */
   private toGame(t: Touch) {
-    return { x: this.scene.scale.transformX(t.pageX), y: this.scene.scale.transformY(t.pageY) };
+    return {
+      x: this.scene.scale.transformX(t.pageX) + this.cam.scrollX,
+      y: this.scene.scale.transformY(t.pageY) + this.cam.scrollY,
+    };
   }
 
   private onStart = (event: TouchEvent) => {
     for (const t of Array.from(event.changedTouches)) {
       const p = this.toGame(t);
-      const stick = p.x < this.scene.scale.width / 2 ? this.move : this.aim;
+      const stick = p.x < VIEW_W / 2 ? this.move : this.aim;
       if (stick.touchId !== null) continue;
       stick.touchId = t.identifier;
       stick.originX = p.x;

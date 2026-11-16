@@ -60,7 +60,7 @@ export class BootScene extends Phaser.Scene {
     this.makeAnim(ANIM.playerIdle, 'elf_f_idle_anim_f', 8);
     this.makeAnim(ANIM.playerRun, 'elf_f_run_anim_f', 12);
     for (const [kind, [prefix, rate]] of Object.entries(ENEMY_ANIMS)) this.makeAnim(kind, prefix, rate);
-    this.scene.start('GameScene');
+    this.scene.start('MenuScene');
   }
 
   private makeAnim(key: string, prefix: string, frameRate: number) {

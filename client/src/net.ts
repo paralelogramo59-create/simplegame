@@ -1,4 +1,5 @@
-import { Client, Callbacks } from '@colyseus/sdk';
+import { Client } from '@colyseus/sdk';
+import type { ListedRoom } from './lobby';
 
 export const SERVER_PORT = 2567;
 
@@ -7,20 +8,46 @@ export function serverUrl(envUrl: string | undefined, hostname: string): string 
   return envUrl ? envUrl : `http://${hostname}:${SERVER_PORT}`;
 }
 
+let client: Client | undefined;
+
+/** One Colyseus client for the whole page. */
+export function getClient(): Client {
+  client ??= new Client(serverUrl(import.meta.env.VITE_SERVER_URL, location.hostname));
+  return client;
+}
+
 /**
- * Joins (or creates) a "match" room and reports the player count on every change.
- * Never throws: any failure to join, and any later leave, calls onOffline.
+ * Joins the lobby, filtered to duel rooms, and reports the whole list on every change.
+ * Never throws: failing to join, or losing the lobby later, calls onOffline.
+ * Returns a function that leaves the lobby.
  */
-export async function connect(onCount: (n: number) => void, onOffline: () => void): Promise<void> {
+export async function watchLobby(
+  onList: (rooms: ListedRoom[]) => void,
+  onOffline: () => void,
+): Promise<() => void> {
   try {
-    const client = new Client(serverUrl(import.meta.env.VITE_SERVER_URL, location.hostname));
-    const room = await client.joinOrCreate('match');
-    const callbacks = Callbacks.get(room);
-    const report = () => onCount(room.state.players.size);
-    callbacks.onAdd('players', report);
-    callbacks.onRemove('players', report);
-    room.onLeave(() => onOffline());
+    const lobby = await getClient().joinOrCreate('lobby', { filter: { name: 'duel' } });
+    let rooms: ListedRoom[] = [];
+    lobby.onMessage('rooms', (list: ListedRoom[]) => {
+      rooms = list;
+      onList(rooms);
+    });
+    lobby.onMessage('+', ([roomId, room]: [string, ListedRoom]) => {
+      rooms = [...rooms.filter((r) => r.roomId !== roomId), room];
+      onList(rooms);
+    });
+    lobby.onMessage('-', (roomId: string) => {
+      rooms = rooms.filter((r) => r.roomId !== roomId);
+      onList(rooms);
+    });
+    let leaving = false;
+    lobby.onLeave(() => { if (!leaving) onOffline(); });
+    return () => {
+      leaving = true;
+      void lobby.leave();
+    };
   } catch {
     onOffline();
+    return () => {};
   }
 }

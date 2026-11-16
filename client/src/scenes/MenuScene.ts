@@ -1,0 +1,106 @@
+import Phaser from 'phaser';
+import { ANIM, TEX } from './BootScene';
+import { makeNickname, openRooms, roomLabel, type ListedRoom } from '../lobby';
+import { watchLobby } from '../net';
+import { VIEW_H, VIEW_W, uiText } from '../view';
+
+const NICK_KEY = 'simplegame.nick';
+const MAX_LISTED = 5;
+const ROW_H = 64;
+
+/** Reads the stored nickname, or makes and stores a new one. Storage can be unavailable. */
+export function loadNickname(): string {
+  try {
+    const saved = localStorage.getItem(NICK_KEY);
+    if (saved) return saved;
+  } catch { /* private mode or blocked storage */ }
+  return saveNickname(makeNickname(Math.random));
+}
+
+function saveNickname(nick: string): string {
+  try { localStorage.setItem(NICK_KEY, nick); } catch { /* not persisted */ }
+  return nick;
+}
+
+/** Title screen: who you are, create a room, the live list of open rooms, or train alone. */
+export class MenuScene extends Phaser.Scene {
+  private nick = '';
+  private notice?: string;
+  private list!: Phaser.GameObjects.Container;
+  private status!: Phaser.GameObjects.Text;
+  private stopLobby: () => void = () => {};
+
+  constructor() {
+    super('MenuScene');
+  }
+
+  init(data: { notice?: string } = {}) {
+    this.notice = data.notice;
+  }
+
+  create() {
+    this.nick = loadNickname();
+    this.add.rectangle(0, 0, VIEW_W, VIEW_H, 0x1b1420).setOrigin(0);
+    this.add.text(VIEW_W / 2, 52, 'Duelo na Masmorra', uiText(64)).setOrigin(0.5);
+    this.add.sprite(70, 470, TEX.atlas).setScale(4).play(ANIM.playerIdle);
+
+    const nickText = this.add.text(48, 120, `Você: ${this.nick}`, uiText(30, '#ffffff')).setOrigin(0, 0.5);
+    this.button(48 + nickText.width + 24, 120, 'trocar', 22, () => {
+      this.nick = saveNickname(makeNickname(Math.random));
+      nickText.setText(`Você: ${this.nick}`);
+    }, 0);
+
+    this.button(260, 230, 'Criar sala · 1 rodada', 30, () => this.startDuel({ mode: 'single' }));
+    this.button(260, 320, 'Criar sala · Melhor de 3', 30, () => this.startDuel({ mode: 'bo3' }));
+    this.button(260, 410, 'Treinar sozinho', 30, () => this.scene.start('GameScene'));
+
+    this.add.text(560, 170, 'Salas abertas', uiText(36)).setOrigin(0, 0.5);
+    this.list = this.add.container(560, 220);
+    this.status = this.add.text(560, 220, 'Procurando salas...', uiText(26, '#cfc6b8'));
+    if (this.notice) {
+      this.add.text(VIEW_W / 2, VIEW_H - 36, this.notice, uiText(28, '#ff9f8a')).setOrigin(0.5);
+    }
+
+    void watchLobby(
+      (rooms) => this.showRooms(rooms),
+      () => this.status.setText('Servidor offline').setVisible(true),
+    ).then((stop) => {
+      if (this.sys.isActive()) this.stopLobby = stop;
+      else stop();
+    });
+    this.events.once('shutdown', () => this.stopLobby());
+  }
+
+  private startDuel(target: { mode: 'single' | 'bo3' } | { roomId: string }) {
+    this.scene.start('DuelScene', { ...target, nick: this.nick });
+  }
+
+  private showRooms(all: ListedRoom[]) {
+    this.list.removeAll(true);
+    const rooms = openRooms(all).slice(0, MAX_LISTED);
+    this.status.setText('Nenhuma sala aberta. Crie uma!').setVisible(rooms.length === 0);
+    rooms.forEach((r, i) => {
+      const y = i * ROW_H;
+      this.list.add(this.add.text(0, y, roomLabel(r), uiText(24, '#ffffff')).setOrigin(0, 0.5));
+      this.list.add(this.button(400, y, 'Entrar', 24, () => this.startDuel({ roomId: r.roomId }), 0));
+    });
+  }
+
+  /** A tappable label on a dark panel. Fires on release so a drag off the button cancels. */
+  private button(x: number, y: number, label: string, size: number, onTap: () => void, originX = 0.5) {
+    const text = this.add.text(0, 0, label, uiText(size, '#ffe08a')).setOrigin(originX, 0.5);
+    const padX = 20, padY = 12;
+    const w = text.width + padX * 2, h = text.height + padY * 2;
+    const left = originX === 0.5 ? -w / 2 : -padX;
+    const bg = this.add.rectangle(left, -h / 2, w, h, 0x3b2a3a).setOrigin(0).setStrokeStyle(3, 0xffe08a, 0.6);
+    // The panel itself takes the taps: a Container's hit area is offset by half its size.
+    bg.setInteractive({ useHandCursor: true });
+    bg.on('pointerdown', () => bg.setFillStyle(0x5a4060));
+    bg.on('pointerout', () => bg.setFillStyle(0x3b2a3a));
+    bg.on('pointerup', () => {
+      bg.setFillStyle(0x3b2a3a);
+      onTap();
+    });
+    return this.add.container(x, y, [bg, text]);
+  }
+}

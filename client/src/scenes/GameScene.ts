@@ -64,7 +64,6 @@ export class GameScene extends Phaser.Scene {
   private touch!: TouchSticks;
   private rotateNotice!: Phaser.GameObjects.Container;
   private hearts: Phaser.GameObjects.Image[] = [];
-  private netText!: Phaser.GameObjects.Text;
   private minimap!: Phaser.GameObjects.Graphics;
   private banner?: Phaser.GameObjects.Container;
   private shownItems = 0;
@@ -103,7 +102,8 @@ export class GameScene extends Phaser.Scene {
       sprite: this.toWorld(this.add.sprite(0, 0, TEX.atlas).setOrigin(0.5, 1).play(ANIM.playerIdle)),
     };
     this.touch = new TouchSticks(this, this.ui);
-    this.netText = this.toUi(this.add.text(VIEW_W - 16, 10, '', uiText(28)).setOrigin(1, 0));
+    this.toUi(this.add.text(16, VIEW_H - 16, 'Menu', uiText(26, '#ffffff')).setOrigin(0, 1).setDepth(70)
+      .setInteractive().on('pointerup', () => this.scene.start('MenuScene')));
     this.minimap = this.toUi(this.add.graphics().setDepth(60).setAlpha(0.85));
     this.rotateNotice = this.makeRotateNotice();
     this.sync(IDLE);
@@ -114,7 +114,6 @@ export class GameScene extends Phaser.Scene {
   }
 
   update(_time: number, delta: number) {
-    this.netText.setText(String(this.registry.get('net') ?? ''));
     const portrait = isPortrait(window.innerWidth, window.innerHeight);
     this.rotateNotice.setVisible(portrait);
     if (portrait || this.ended) return;
@@ -168,13 +167,13 @@ export class GameScene extends Phaser.Scene {
       this.add.text(VIEW_W / 2, VIEW_H / 2 - 60, dead ? 'Você caiu' : 'Andar concluído!', uiText(72)).setOrigin(0.5).setDepth(91),
       this.add.text(VIEW_W / 2, VIEW_H / 2 + 20, itemsLine(f.items), uiText(30, '#ffffff'))
         .setOrigin(0.5).setDepth(91).setWordWrapWidth(VIEW_W - 120).setAlign('center'),
-      this.add.text(VIEW_W / 2, VIEW_H / 2 + 110, 'toque para jogar de novo', uiText(32, '#ffe08a')).setOrigin(0.5).setDepth(91),
+      this.add.text(VIEW_W / 2, VIEW_H / 2 + 110, 'toque para voltar ao menu', uiText(32, '#ffe08a')).setOrigin(0.5).setDepth(91),
     ]);
     // Only a new touch or key press restarts, after a short delay: lifting a thumb that was
     // already on a stick when the floor ended must not dismiss the screen. 'pointerdownoutside'
     // covers taps on the bars at the screen edges.
     this.time.delayedCall(RESTART_DELAY_MS, () => {
-      const restart = () => this.scene.restart();
+      const restart = () => this.scene.start('MenuScene');
       this.input.once('pointerdown', restart);
       this.input.once('pointerdownoutside', restart);
       this.input.keyboard!.once('keydown', restart);

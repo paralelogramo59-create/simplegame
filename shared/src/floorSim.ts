@@ -128,6 +128,9 @@ function dropRewards(f: FloorState): void {
  */
 function collectPickups(f: FloorState): void {
   const p = f.room.player;
+  // The exit stays shut while an item is still on the floor, so a stray step on the
+  // ladder can never end the floor before the boss item is taken.
+  const itemLeft = f.room.pickups.some((pick) => pick.kind === 'item');
   f.room.pickups = f.room.pickups.filter((pick) => {
     if (Math.hypot(pick.x - p.x, pick.y - p.y) > PICKUP_REACH) return true;
     if (pick.kind === 'item' && pick.item) {
@@ -142,7 +145,7 @@ function collectPickups(f: FloorState): void {
       p.hp = Math.min(f.stats.maxHp, p.hp + HEART_HEAL);
       return false;
     }
-    f.finished = true;
+    if (!itemLeft) f.finished = true;
     return true;
   });
 }

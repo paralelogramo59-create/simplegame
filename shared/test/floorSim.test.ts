@@ -143,7 +143,7 @@ describe('pickups', () => {
     expect(f.room.pickups.map((p) => [p.kind, p.item])).toEqual([['item', f.layout.items[0]]]);
   });
 
-  it('beating the boss drops its item and the exit; the exit ends the floor', () => {
+  it('beating the boss drops its item and the exit', () => {
     const f = createFloor(5);
     enterRoom(f, f.layout.bossId, null);
     expect(f.room.enemies.map((e) => e.kind)).toEqual(['boss']);
@@ -151,7 +151,20 @@ describe('pickups', () => {
     stepFloor(f, idle);
     const kinds = f.room.pickups.map((p) => [p.kind, p.item, p.x, p.y]);
     expect(kinds).toEqual([['item', f.layout.items[1], 120, 60], ['exit', undefined, 120, 96]]);
+  });
+
+  it('the exit waits until the boss item is taken', () => {
+    const f = createFloor(5);
+    enterRoom(f, f.layout.bossId, null);
     f.room.player.x = 120;
+    f.room.player.y = 96;
+    f.room.enemies = [];
+    stepFloor(f, idle);
+    expect(f.finished).toBe(false);
+    expect(f.room.pickups.filter((p) => p.kind === 'item')).toHaveLength(1);
+    f.room.player.y = 60;
+    stepFloor(f, idle);
+    expect(f.items).toEqual([f.layout.items[1]]);
     f.room.player.y = 96;
     stepFloor(f, idle);
     expect(f.finished).toBe(true);

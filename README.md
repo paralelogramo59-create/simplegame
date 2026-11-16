@@ -64,3 +64,34 @@ Server tests start a real in-process Colyseus server; nothing is mocked.
 ## Art
 
 [16x16 DungeonTileset II](https://0x72.itch.io/dungeontileset-ii) by 0x72, CC0 (see `client/public/assets/0x72/License.txt`). Bullets are drawn in code.
+
+## Publishing
+
+Two parts: the game server on a small always-on VM, and the web client on Netlify.
+
+### 1. Game server (Oracle Cloud, Always Free, São Paulo)
+
+1. In the Oracle Cloud console, create a compute instance in your home region: Ubuntu 24.04,
+   shape VM.Standard.A1.Flex (1 OCPU, 6 GB) or VM.Standard.E2.1.Micro if Ampere is out of
+   capacity. Let it generate an SSH key pair and save the private key.
+2. In the instance's subnet security list, add ingress rules for TCP 80 and 443 from 0.0.0.0/0.
+3. SSH in and run (replace the address with the VM's public IP, dashes instead of dots):
+
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/paralelogramo59-create/simplegame/main/deploy/setup-server.sh -o setup.sh
+   sudo bash setup.sh 129-151-1-2.sslip.io
+   ```
+
+   The script installs Node.js and Caddy, runs the server as a service, gets a TLS
+   certificate for the name, and opens the VM firewall. Later updates:
+   `sudo bash /opt/simplegame/deploy/update-server.sh`.
+
+### 2. Web client (Netlify)
+
+```bash
+VITE_SERVER_URL=https://129-151-1-2.sslip.io npm run build -w client
+npx netlify-cli deploy --prod --dir client/dist
+```
+
+Or connect the repo in Netlify (build settings come from `netlify.toml`) and set
+`VITE_SERVER_URL` in the site's environment variables.

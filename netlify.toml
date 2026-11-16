@@ -1,0 +1,15 @@
+# The web client is hosted on Netlify; the game server runs on the Oracle VM (see deploy/).
+# The server's address is baked into the build: set VITE_SERVER_URL (for example
+# https://129-151-1-2.sslip.io) in Netlify's environment variables, or export it before
+# building locally and deploy client/dist with `netlify deploy --prod --dir client/dist`.
+[build]
+  command = "npm ci && npm run build -w client"
+  publish = "client/dist"
+
+[build.environment]
+  NODE_VERSION = "24"
+
+[[headers]]
+  for = "/assets/*"
+  [headers.values]
+    Cache-Control = "public, max-age=31536000, immutable"

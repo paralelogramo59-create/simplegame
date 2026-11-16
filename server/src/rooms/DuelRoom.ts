@@ -1,12 +1,17 @@
 import { Room, CloseCode, type Client } from 'colyseus';
 import {
+  computeStats,
   createDuel,
+  duelHp,
   stepDuel,
+  validateBuild,
   DEFAULT_STATS,
   DUEL_SPAWN,
+  FLOOR_ROOMS,
   TICK_RATE,
   type DuelSim,
   type Input,
+  type ItemId,
 } from '@simplegame/shared';
 import { DuelBulletState, DuelInput, DuelPlayerState, DuelState } from './DuelState.js';
 
@@ -26,9 +31,20 @@ const ACTIVE_THRESHOLD = 0.1;
  * permanently behind. Dropped inputs still count as consumed, so the client reconciles.
  */
 const MAX_BACKLOG = 3;
+/** Best of 3 ends after this many rounds even if draws kept anyone from two wins. */
+const MAX_ROUNDS = 5;
+const WINS_NEEDED = 2;
+
+/** Phases in which a player leaving ends the match for them. */
+const PLAYING = new Set(['floor', 'countdown', 'fight', 'roundOver']);
 
 const cleanName = (name: unknown) =>
   (typeof name === 'string' ? name.trim().slice(0, 16) : '') || 'Jogador';
+
+interface Build {
+  items: ItemId[];
+  died: boolean;
+}
 
 export class DuelRoom extends Room<{ state: DuelState; metadata: { host: string; mode: DuelMode }; input: DuelInput }> {
   maxClients = 2;
@@ -37,17 +53,53 @@ export class DuelRoom extends Room<{ state: DuelState; metadata: { host: string;
     bufferMaxSize: 64,
     sanitize: { moveX: [-1, 1], moveY: [-1, 1], aimX: [-1, 1], aimY: [-1, 1] },
   });
-  /** The authoritative duel; copied into `state` after every step. */
+  /** The authoritative duel of the current round; copied into `state` after every step. */
   sim!: DuelSim;
   /** Timings. Never read from client options (a host could rig them); tests set them directly. */
   countdownMs = 3000;
   idleMs = 60000;
   reconnectS = 20;
+  roundOverMs = 3000;
   private lastActive = new Map<string, number>();
+  private builds = new Map<string, Build>();
+
+  messages = {
+    /** Floor progress from a phone: rooms cleared, and whether the player is actually playing. */
+    progress: (client: Client, msg: { cleared?: unknown; active?: unknown } = {}) => {
+      const p = this.state.players.get(client.sessionId);
+      if (!p || this.state.phase !== 'floor') return;
+      const cleared = Number(msg?.cleared);
+      if (Number.isFinite(cleared)) p.cleared = Math.max(0, Math.min(FLOOR_ROOMS, Math.floor(cleared)));
+      if (msg?.active === true) this.lastActive.set(client.sessionId, this.clock.currentTime);
+    },
+    /** The phone finished (or died on) this round's floor and reports its build. */
+    floorDone: (client: Client, msg: { items?: unknown; died?: unknown } = {}) => {
+      const p = this.state.players.get(client.sessionId);
+      if (!p || this.state.phase !== 'floor' || p.floorDone) return;
+      const build: Build = { items: validateBuild(this.state.seed, msg?.items), died: msg?.died === true };
+      this.builds.set(client.sessionId, build);
+      p.items.splice(0, p.items.length, ...build.items);
+      p.died = build.died;
+      p.floorDone = true;
+      if ([...this.state.players.values()].every((q) => q.floorDone)) this.startCountdown();
+    },
+    rematch: (client: Client) => {
+      const p = this.state.players.get(client.sessionId);
+      if (!p || this.state.phase !== 'over' || this.state.players.size < 2) return;
+      p.rematch = true;
+      if ([...this.state.players.values()].every((q) => q.rematch)) {
+        for (const q of this.state.players.values()) q.wins = 0;
+        this.state.round = 0;
+        this.startRound();
+      }
+    },
+  };
 
   onCreate(options: DuelCreateOptions = {}) {
-    this.setMetadata({ host: cleanName(options.name), mode: options.mode === 'bo3' ? 'bo3' : 'single' });
-    this.setFixedTimestep((ctx) => this.step(ctx.tick), TICK_RATE);
+    const mode: DuelMode = options.mode === 'bo3' ? 'bo3' : 'single';
+    this.state.mode = mode;
+    this.setMetadata({ host: cleanName(options.name), mode });
+    this.setFixedTimestep(() => this.step(), TICK_RATE);
   }
 
   onJoin(client: Client, options: { name?: string } = {}) {
@@ -59,7 +111,12 @@ export class DuelRoom extends Room<{ state: DuelState; metadata: { host: string;
     p.hp = p.maxHp = DEFAULT_STATS.maxHp;
     p.speed = DEFAULT_STATS.speed;
     this.state.players.set(client.sessionId, p);
-    if (this.state.players.size === 2) this.startCountdown();
+    if (this.state.players.size === 2) {
+      // Locked and unlisted for good: nobody else joins this match, even after someone leaves.
+      void this.lock();
+      void this.setPrivate(true);
+      this.startRound();
+    }
   }
 
   onDrop(client: Client) {
@@ -78,14 +135,41 @@ export class DuelRoom extends Room<{ state: DuelState; metadata: { host: string;
 
   onLeave(client: Client, code?: number) {
     const phase = this.state.phase;
-    if (phase === 'countdown' || phase === 'fight') {
+    if (PLAYING.has(phase)) {
       this.finish(this.otherThan(client.sessionId), code === CloseCode.CONSENTED ? 'saiu' : 'conexao');
+      return;
     }
-    if (phase === 'waiting') this.state.players.delete(client.sessionId);
+    // Waiting alone, or after the match: the player is simply gone.
+    this.state.players.delete(client.sessionId);
+  }
+
+  /** A new floor for both players: new seed, builds and floor progress reset. */
+  private startRound() {
+    this.state.round++;
+    this.state.seed = (Math.random() * 2 ** 32) >>> 0;
+    this.state.roundWinner = '';
+    this.state.winner = '';
+    this.state.reason = '';
+    this.state.bullets.clear();
+    this.builds.clear();
+    const now = this.clock.currentTime;
+    [...this.state.players.entries()].forEach(([id, p], i) => {
+      p.floorDone = false;
+      p.died = false;
+      p.cleared = 0;
+      p.rematch = false;
+      p.items.splice(0, p.items.length);
+      p.x = DUEL_SPAWN[i].x;
+      p.y = DUEL_SPAWN[i].y;
+      p.hp = p.maxHp = DEFAULT_STATS.maxHp;
+      p.speed = DEFAULT_STATS.speed;
+      p.invuln = 0;
+      this.lastActive.set(id, now);
+    });
+    this.state.phase = 'floor';
   }
 
   private startCountdown() {
-    this.setPrivate(true);
     this.state.phase = 'countdown';
     this.state.countdown = COUNTDOWN_STEPS;
     const tick = this.clock.setInterval(() => {
@@ -96,18 +180,34 @@ export class DuelRoom extends Room<{ state: DuelState; metadata: { host: string;
     }, this.countdownMs / COUNTDOWN_STEPS);
   }
 
+  /** Each player fights with the stats of the build they brought from the floor. */
   private startFight() {
     const ids = [...this.state.players.keys()];
-    this.sim = createDuel(ids.map((id) => ({ id, stats: DEFAULT_STATS })));
+    const builds = ids.map((id) => this.builds.get(id) ?? { items: [], died: false });
+    this.sim = createDuel(ids.map((id, i) => ({ id, stats: computeStats(DEFAULT_STATS, builds[i].items) })));
+    this.sim.players.forEach((p, i) => {
+      p.hp = duelHp(p.stats.maxHp, builds[i].died);
+      const s = this.state.players.get(p.id)!;
+      s.maxHp = p.stats.maxHp;
+      s.speed = p.stats.speed;
+    });
     const now = this.clock.currentTime;
     for (const id of ids) this.lastActive.set(id, now);
     this.state.phase = 'fight';
     this.syncState();
   }
 
-  private step(_tick: number) {
-    if (this.state.phase !== 'fight') return;
+  private step() {
     const now = this.clock.currentTime;
+    if (this.state.phase === 'floor') {
+      // Only players still on their floor can idle out; a finished one is just waiting.
+      const idle = [...this.state.players.entries()]
+        .filter(([id, p]) => !p.floorDone && now - (this.lastActive.get(id) ?? now) > this.idleMs)
+        .map(([id]) => id);
+      this.forfeitIdle(idle);
+      return;
+    }
+    if (this.state.phase !== 'fight') return;
     const inputs: Record<string, Input | undefined> = {};
     for (const id of this.state.players.keys()) {
       const buffer = this.inputs.get(id);
@@ -121,10 +221,33 @@ export class DuelRoom extends Room<{ state: DuelState; metadata: { host: string;
     }
     stepDuel(this.sim, inputs);
     this.syncState();
-    if (this.sim.over) return this.finish(this.sim.winner, 'ko');
-    const idle = [...this.state.players.keys()].filter((id) => now - (this.lastActive.get(id) ?? now) > this.idleMs);
+    if (this.sim.over) return this.endRound(this.sim.winner);
+    this.forfeitIdle([...this.state.players.keys()].filter((id) => now - (this.lastActive.get(id) ?? now) > this.idleMs));
+  }
+
+  private forfeitIdle(idle: string[]) {
     if (idle.length === 2) this.finish(null, 'inativo');
     else if (idle.length === 1) this.finish(this.otherThan(idle[0]), 'inativo');
+  }
+
+  /** Scores the round, shows its result, then plays the next floor or ends the match. */
+  private endRound(winner: string | null) {
+    this.state.roundWinner = winner ?? '';
+    if (winner) this.state.players.get(winner)!.wins++;
+    this.state.phase = 'roundOver';
+    this.clock.setTimeout(() => {
+      if (this.state.phase !== 'roundOver') return;
+      if (this.state.mode !== 'bo3') return this.finish(winner, 'ko');
+      const players = [...this.state.players.entries()];
+      const champion = players.find(([, p]) => p.wins >= WINS_NEEDED);
+      if (champion) return this.finish(champion[0], 'ko');
+      if (this.state.round >= MAX_ROUNDS) {
+        const [x, y] = players;
+        const leader = x[1].wins === y[1].wins ? null : x[1].wins > y[1].wins ? x[0] : y[0];
+        return this.finish(leader, 'ko');
+      }
+      this.startRound();
+    }, this.roundOverMs);
   }
 
   private finish(winner: string | null, reason: string) {
@@ -156,6 +279,7 @@ export class DuelRoom extends Room<{ state: DuelState; metadata: { host: string;
       if (!s) {
         s = new DuelBulletState();
         s.owner = b.owner;
+        s.radius = b.radius;
         this.state.bullets.set(key, s);
       }
       s.x = b.x;

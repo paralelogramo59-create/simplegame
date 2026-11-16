@@ -15,10 +15,19 @@ export const DuelPlayerState = schema({
   y: t.float32(),
   hp: t.float32(),
   maxHp: t.float32(),
-  invuln: t.uint8(),
+  invuln: t.uint8().default(0),
   /** px/s; the client's prediction step reads it. */
   speed: t.float32(),
   connected: t.boolean().default(true),
+  /** Round wins in this match. */
+  wins: t.uint8().default(0),
+  /** This round's floor: reported finished, died on it, rooms cleared, validated items. */
+  floorDone: t.boolean().default(false),
+  died: t.boolean().default(false),
+  cleared: t.uint8().default(0),
+  items: t.array('string'),
+  /** Asked for a rematch on the results screen. */
+  rematch: t.boolean().default(false),
 }, 'DuelPlayerState');
 export type DuelPlayerState = SchemaType<typeof DuelPlayerState>;
 
@@ -26,13 +35,21 @@ export const DuelBulletState = schema({
   x: t.float32(),
   y: t.float32(),
   owner: t.string(),
+  radius: t.float32(),
 }, 'DuelBulletState');
 export type DuelBulletState = SchemaType<typeof DuelBulletState>;
 
 export const DuelState = schema({
-  /** 'waiting' | 'countdown' | 'fight' | 'over' */
+  /** 'waiting' | 'floor' | 'countdown' | 'fight' | 'roundOver' | 'over' */
   phase: t.string().default('waiting'),
-  countdown: t.uint8(),
+  /** 'single' | 'bo3' */
+  mode: t.string().default('single'),
+  round: t.uint8().default(0),
+  /** This round's floor seed; both phones build the same floor from it. */
+  seed: t.uint32().default(0),
+  /** Winner of the round just played; '' on a draw. */
+  roundWinner: t.string(),
+  countdown: t.uint8().default(0),
   /** Session id of the winner; '' while running or on a draw. */
   winner: t.string(),
   /** Why it ended: 'ko' | 'saiu' | 'conexao' | 'inativo'. */

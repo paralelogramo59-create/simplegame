@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import { boot, type ColyseusTestServer } from '@colyseus/testing';
 import { matchMaker } from 'colyseus';
-import { DUEL_SPAWN } from '@simplegame/shared';
+import { computeStats, reachableItems, DEFAULT_STATS, DUEL_SPAWN, ITEMS, type ItemId } from '@simplegame/shared';
 import app from '../src/app.config';
 import type { DuelRoom } from '../src/rooms/DuelRoom';
 
@@ -16,22 +16,52 @@ async function until(cond: () => boolean, ms = 2000) {
   }
 }
 
+type Timing = Partial<Pick<DuelRoom, 'countdownMs' | 'idleMs' | 'reconnectS' | 'roundOverMs'>>;
+/** The parts of an SDK room these tests use. */
+interface Sdk {
+  sessionId: string;
+  send(type: string, message?: unknown): void;
+  input(options?: object): any;
+  leave(consented?: boolean): Promise<unknown>;
+  reconnection: { enabled: boolean; minUptime: number };
+}
+
 describe('DuelRoom', () => {
   let colyseus: ColyseusTestServer;
   beforeAll(async () => { colyseus = await boot(app); });
   afterAll(async () => { await colyseus.shutdown(); });
   beforeEach(async () => { await colyseus.cleanup(); });
 
-  const fightingRoom = async (timing: Partial<Pick<DuelRoom, 'countdownMs' | 'idleMs' | 'reconnectS'>> = {}) => {
-    const room = await colyseus.createRoom<DuelRoom>('duel', { name: 'Ana', mode: 'single' });
-    Object.assign(room, { countdownMs: 30 }, timing);
+  /** Two players in a room of the given mode, playing round 1's floor. */
+  const floorRoom = async (mode: 'single' | 'bo3' = 'single', timing: Timing = {}) => {
+    const room = await colyseus.createRoom<DuelRoom>('duel', { name: 'Ana', mode });
+    Object.assign(room, { countdownMs: 30, roundOverMs: 30 }, timing);
     const a = await colyseus.connectTo(room, { name: 'Ana' });
     const b = await colyseus.connectTo(room, { name: 'Bia' });
-    await until(() => room.state.phase === 'fight');
+    await until(() => room.state.phase === 'floor');
     return { room, a, b };
   };
+  /** Both players report their floor; resolves once the duel is on. */
+  const finishFloors = async (room: DuelRoom, a: Sdk, b: Sdk, aDone: object = {}, bDone: object = {}) => {
+    a.send('floorDone', { items: [], died: false, ...aDone });
+    b.send('floorDone', { items: [], died: false, ...bDone });
+    await until(() => room.state.phase === 'fight');
+  };
+  const fightingRoom = async (timing: Timing = {}, mode: 'single' | 'bo3' = 'single') => {
+    const { room, a, b } = await floorRoom(mode, timing);
+    await finishFloors(room, a, b);
+    return { room, a, b };
+  };
+  /** Ends the current duel round with `winner` knocking `loser` out. */
+  const knockOut = async (room: DuelRoom, winner: Sdk, loser: Sdk) => {
+    const target = room.sim.players.find((p) => p.id === loser.sessionId)!;
+    target.hp = 1;
+    target.invuln = 0;
+    room.sim.bullets.push({ id: 900 + room.state.round, owner: winner.sessionId, x: target.x - 6, y: target.y, vx: 140, vy: 0, ttl: 10, radius: 2, damage: 1, pierce: 0, hits: [] });
+    await until(() => room.state.phase === 'roundOver');
+  };
   /** Sends one input frame per server tick, as a real client does. */
-  const sendPaced = async (client: { input: (o?: object) => any }, count: number, data: Record<string, number>) => {
+  const sendPaced = async (client: Sdk, count: number, data: Record<string, number>) => {
     const input = client.input();
     for (let i = 0; i < count; i++) {
       Object.assign(input.data, { moveX: 0, moveY: 0, aimX: 0, aimY: 0 }, data);
@@ -40,7 +70,7 @@ describe('DuelRoom', () => {
     }
   };
   /** Sends `count` input frames with the given fields, all at once (a burst). */
-  const send = (client: { input: (o?: object) => any }, count: number, data: Record<string, number>) => {
+  const send = (client: Sdk, count: number, data: Record<string, number>) => {
     const input = client.input();
     for (let i = 0; i < count; i++) {
       Object.assign(input.data, { moveX: 0, moveY: 0, aimX: 0, aimY: 0 }, data);
@@ -61,15 +91,40 @@ describe('DuelRoom', () => {
     expect(await removed).toBe(room.roomId);
   });
 
-  it('counts down when the second player joins, then fights', async () => {
-    const room = await colyseus.createRoom<DuelRoom>('duel', { name: 'Ana', mode: 'single' });
-    room.countdownMs = 30;
+  it('starts round 1 on a seeded floor when the second player joins, and locks', async () => {
+    const room = await colyseus.createRoom<DuelRoom>('duel', { name: 'Ana', mode: 'bo3' });
     await colyseus.connectTo(room, { name: 'Ana' });
     expect(room.state.phase).toBe('waiting');
     await colyseus.connectTo(room, { name: 'Bia' });
-    expect(room.state.phase).toBe('countdown');
-    await until(() => room.state.phase === 'fight');
+    expect(room.state.phase).toBe('floor');
+    expect(room.state.round).toBe(1);
+    expect(room.state.mode).toBe('bo3');
+    expect(typeof room.state.seed).toBe('number');
+    expect(room.locked).toBe(true);
     expect([...room.state.players.values()].map((p) => p.name).sort()).toEqual(['Ana', 'Bia']);
+  });
+
+  it('records floor progress, clamped', async () => {
+    const { room, a } = await floorRoom();
+    a.send('progress', { cleared: 4, active: true });
+    await until(() => room.state.players.get(a.sessionId)!.cleared === 4);
+    a.send('progress', { cleared: 99, active: false });
+    await until(() => room.state.players.get(a.sessionId)!.cleared === 9);
+  });
+
+  it('duels with each player\'s validated build', async () => {
+    const { room, a, b } = await floorRoom();
+    const [first] = reachableItems(room.state.seed);
+    const other = (Object.keys(ITEMS) as ItemId[]).find((id) => !reachableItems(room.state.seed).includes(id))!;
+    await finishFloors(room, a, b, { items: [first, 'espada', first] }, { items: [other], died: true });
+    const simA = room.sim.players.find((p) => p.id === a.sessionId)!;
+    const simB = room.sim.players.find((p) => p.id === b.sessionId)!;
+    expect(simA.stats).toEqual(computeStats(DEFAULT_STATS, [first]));
+    expect(simB.stats).toEqual(DEFAULT_STATS);
+    expect(simB.hp).toBe(3);
+    expect([...room.state.players.get(a.sessionId)!.items]).toEqual([first]);
+    expect([...room.state.players.get(b.sessionId)!.items]).toEqual([]);
+    expect(room.state.players.get(a.sessionId)!.speed).toBe(simA.stats.speed);
   });
 
   it('refuses a third player', async () => {
@@ -89,17 +144,88 @@ describe('DuelRoom', () => {
     expect(pb.x).toBe(DUEL_SPAWN[1].x);
   });
 
-  it('ends with a knockout and names the winner', async () => {
+  it('single mode: a knockout shows the round result, then ends the match', async () => {
     const { room, a, b } = await fightingRoom();
-    const target = room.sim.players.find((p) => p.id === b.sessionId)!;
-    target.hp = 1;
-    room.sim.bullets.push({ id: 999, owner: a.sessionId, x: target.x - 6, y: target.y, vx: 140, vy: 0, ttl: 10, radius: 2, damage: 1, pierce: 0, hits: [] });
+    await knockOut(room, a, b);
+    expect(room.state.roundWinner).toBe(a.sessionId);
+    expect(room.state.players.get(a.sessionId)!.wins).toBe(1);
     await until(() => room.state.phase === 'over');
     expect(room.state.winner).toBe(a.sessionId);
     expect(room.state.reason).toBe('ko');
   });
 
-  it('gives the win to the player who stays when the other leaves', async () => {
+  it('best of 3: a new floor and fresh builds each round, two wins end the match', async () => {
+    const { room, a, b } = await floorRoom('bo3');
+    const firstSeed = room.state.seed;
+    await finishFloors(room, a, b, { items: reachableItems(firstSeed).slice(0, 1) });
+    await knockOut(room, a, b);
+    await until(() => room.state.phase === 'floor');
+    expect(room.state.round).toBe(2);
+    expect(room.state.seed).not.toBe(firstSeed);
+    expect([...room.state.players.get(a.sessionId)!.items]).toEqual([]);
+    expect(room.state.players.get(a.sessionId)!.floorDone).toBe(false);
+    await finishFloors(room, a, b);
+    await knockOut(room, a, b);
+    await until(() => room.state.phase === 'over');
+    expect(room.state.winner).toBe(a.sessionId);
+    expect(room.state.players.get(a.sessionId)!.wins).toBe(2);
+  });
+
+  it('best of 3: a drawn round scores nobody and the match goes on', async () => {
+    const { room } = await fightingRoom({}, 'bo3');
+    for (const p of room.sim.players) {
+      p.hp = 1;
+      p.invuln = 0;
+      const other = room.sim.players.find((q) => q.id !== p.id)!;
+      room.sim.bullets.push({ id: 800 + room.sim.nextId++, owner: other.id, x: p.x - 6, y: p.y, vx: 140, vy: 0, ttl: 10, radius: 2, damage: 1, pierce: 0, hits: [] });
+    }
+    await until(() => room.state.phase === 'roundOver');
+    expect(room.state.roundWinner).toBe('');
+    await until(() => room.state.phase === 'floor');
+    expect(room.state.round).toBe(2);
+    expect([...room.state.players.values()].map((p) => p.wins)).toEqual([0, 0]);
+  });
+
+  it('starts a rematch only when both players ask', async () => {
+    const { room, a, b } = await fightingRoom();
+    await knockOut(room, a, b);
+    await until(() => room.state.phase === 'over');
+    a.send('rematch');
+    await until(() => room.state.players.get(a.sessionId)!.rematch === true);
+    await sleep(100);
+    expect(room.state.phase).toBe('over');
+    b.send('rematch');
+    await until(() => room.state.phase === 'floor');
+    expect(room.state.round).toBe(1);
+    expect([...room.state.players.values()].map((p) => p.wins)).toEqual([0, 0]);
+  });
+
+  it('ends the match when a player leaves during the floor', async () => {
+    const { room, a, b } = await floorRoom();
+    await b.leave();
+    await until(() => room.state.phase === 'over');
+    expect(room.state.winner).toBe(a.sessionId);
+    expect(room.state.reason).toBe('saiu');
+  });
+
+  it('removes a player who leaves after the match, so the other sees them gone', async () => {
+    const { room, a, b } = await fightingRoom();
+    await knockOut(room, a, b);
+    await until(() => room.state.phase === 'over');
+    await b.leave();
+    await until(() => room.state.players.size === 1);
+    expect(room.state.players.has(a.sessionId)).toBe(true);
+  });
+
+  it('forfeits an idle player during the floor, but never one who already finished it', async () => {
+    const { room, a } = await floorRoom('single', { idleMs: 300 });
+    a.send('floorDone', { items: [], died: false });
+    await until(() => room.state.phase === 'over', 3000);
+    expect(room.state.winner).toBe(a.sessionId);
+    expect(room.state.reason).toBe('inativo');
+  });
+
+  it('gives the win to the player who stays when the other leaves the duel', async () => {
     const { room, a, b } = await fightingRoom();
     await b.leave();
     await until(() => room.state.phase === 'over');
@@ -107,7 +233,7 @@ describe('DuelRoom', () => {
     expect(room.state.reason).toBe('saiu');
   });
 
-  it('forfeits a player who sends no input for idleMs', async () => {
+  it('forfeits a player who sends no input for idleMs during the duel', async () => {
     const { room, a } = await fightingRoom({ idleMs: 300 });
     void sendPaced(a, 25, { moveY: 1 });
     await until(() => room.state.phase === 'over', 3000);
@@ -116,13 +242,12 @@ describe('DuelRoom', () => {
   });
 
   it('ignores timing options sent by a client', async () => {
-    const room = await colyseus.createRoom<DuelRoom>('duel', { name: 'Ana', mode: 'single', countdownMs: 0, idleMs: 0, reconnectS: 0 });
-    const a = await colyseus.connectTo(room, { name: 'Ana' });
+    const room = await colyseus.createRoom<DuelRoom>('duel', { name: 'Ana', mode: 'single', countdownMs: 0, idleMs: 0, reconnectS: 0, roundOverMs: 0 });
+    await colyseus.connectTo(room, { name: 'Ana' });
     await colyseus.connectTo(room, { name: 'Bia' });
-    send(a, 3, { moveX: 1 });
     await sleep(300);
-    expect(room.state.phase).toBe('countdown');
-    expect([room.countdownMs, room.idleMs, room.reconnectS]).toEqual([3000, 60000, 20]);
+    expect(room.state.phase).toBe('floor');
+    expect([room.countdownMs, room.idleMs, room.reconnectS, room.roundOverMs]).toEqual([3000, 60000, 20, 3000]);
   });
 
   it('removes the room at once when the host drops while waiting', async () => {
@@ -134,7 +259,7 @@ describe('DuelRoom', () => {
     expect(await matchMaker.query({ name: 'duel' })).toHaveLength(0);
   });
 
-  it('lets a player who drops mid-fight come back and keep fighting', async () => {
+  it('lets a player who drops come back and keep playing', async () => {
     const { room, b } = await fightingRoom();
     b.reconnection.minUptime = 0;
     b.leave(false);

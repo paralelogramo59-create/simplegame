@@ -75,16 +75,16 @@ Two parts: the game server on a small always-on VM, and the web client on Netlif
    shape VM.Standard.A1.Flex (1 OCPU, 6 GB) or VM.Standard.E2.1.Micro if Ampere is out of
    capacity. Let it generate an SSH key pair and save the private key.
 2. In the instance's subnet security list, add ingress rules for TCP 80 and 443 from 0.0.0.0/0.
-3. SSH in and run (replace the address with the VM's public IP, dashes instead of dots):
+3. From this PC, in Git Bash at the repo root (the VM's public IP, and the same IP with
+   dashes for the sslip.io name):
 
    ```bash
-   curl -fsSL https://raw.githubusercontent.com/paralelogramo59-create/simplegame/main/deploy/setup-server.sh -o setup.sh
-   sudo bash setup.sh 129-151-1-2.sslip.io
+   bash deploy/ship.sh ~/Downloads/ssh-key.key ubuntu@129.151.1.2 129-151-1-2.sslip.io
    ```
 
-   The script installs Node.js and Caddy, runs the server as a service, gets a TLS
-   certificate for the name, and opens the VM firewall. Later updates:
-   `sudo bash /opt/simplegame/deploy/update-server.sh`.
+   It copies the committed code to the VM (the repo can stay private) and runs
+   `deploy/setup-server.sh` there: Node.js, Caddy, the server as a service, a TLS
+   certificate for the name, and the VM firewall. Run it again to ship an update.
 
 ### 2. Web client (Netlify)
 

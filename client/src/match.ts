@@ -26,8 +26,9 @@ export function roundTitle(roundWinner: string, me: string): string {
  * server (it answered and refused); anything else means the server never answered.
  */
 export function joinErrorNotice(error: unknown, joining: boolean): string {
-  const answered = typeof (error as { code?: unknown })?.code === 'number';
-  if (!answered) return 'Servidor offline';
+  const code = (error as { code?: unknown })?.code;
+  // No code: the server never answered. 5xx: a proxy answered for a game server that is down.
+  if (typeof code !== 'number' || (code >= 500 && code < 600)) return 'Servidor offline';
   return joining ? 'Sala cheia ou fechada' : 'Não foi possível criar a sala';
 }
 
@@ -48,4 +49,31 @@ export function floorDoneResendDue(s: {
   lastSent: number;
 }): boolean {
   return s.phase === 'floor' && s.doneSeed === s.seed && !s.serverDone && s.now - s.lastSent >= FLOOR_DONE_RESEND_MS;
+}
+
+/**
+ * Why the match ended, from this player's side. `rivalLeft` matters for leaves: a match
+ * can end without a winner when the player who waited out the rival's floor leaves.
+ */
+export function reasonLine(reason: string, won: boolean, rivalLeft: boolean): string {
+  if (reason === 'saiu') return rivalLeft ? 'O oponente saiu' : 'Você saiu';
+  if (reason === 'conexao') return rivalLeft ? 'O oponente perdeu a conexão' : 'Você perdeu a conexão';
+  if (reason === 'inativo') return won ? 'Oponente inativo' : 'Você ficou inativo';
+  return '';
+}
+
+/**
+ * Two-tap confirmation for actions that cost the match ("Sair"): the first tap arms it,
+ * a second within `windowMs` confirms. Returns a tap handler that says whether to act.
+ */
+export function createTapConfirm(windowMs: number): (now: number) => boolean {
+  let armedAt: number | null = null;
+  return (now) => {
+    if (armedAt !== null && now - armedAt <= windowMs) {
+      armedAt = null;
+      return true;
+    }
+    armedAt = now;
+    return false;
+  };
 }

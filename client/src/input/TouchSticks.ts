@@ -21,9 +21,8 @@ interface Stick {
  * becomes the move stick at that point; on the right half, the aim stick.
  * Each stick follows its own touch until that touch ends.
  *
- * Reads raw DOM touch events on window instead of Phaser pointers: FIT scaling
- * leaves bars at the screen edges, where thumbs rest, and Phaser ignores touch
- * moves that are not over the canvas.
+ * Reads raw DOM touch events on window instead of Phaser pointers, so a stick keeps
+ * following its thumb anywhere on the page, including off the canvas.
  */
 export class TouchSticks {
   private move: Stick;

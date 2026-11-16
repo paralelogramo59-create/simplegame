@@ -3,7 +3,8 @@ import { ANIM, TEX } from './BootScene';
 import { makeNickname, openRooms, roomLabel, type ListedRoom } from '../lobby';
 import { watchLobby } from '../net';
 import { isMuted, play, setMuted } from '../sfx';
-import { VIEW_H, VIEW_W, fitCameras, uiText } from '../view';
+import { onTap as onPress } from '../press';
+import { BLEED, VIEW_H, VIEW_W, fitCameras, uiText } from '../view';
 
 const NICK_KEY = 'simplegame.nick';
 const MAX_LISTED = 5;
@@ -55,6 +56,7 @@ export class MenuScene extends Phaser.Scene {
     this.button(260, 230, 'Criar sala · 1 rodada', 30, () => this.startDuel({ mode: 'single' }));
     this.button(260, 320, 'Criar sala · Melhor de 3', 30, () => this.startDuel({ mode: 'bo3' }));
     this.button(260, 410, 'Treinar sozinho', 30, () => this.scene.start('GameScene'));
+    this.button(260, 500, 'Como jogar', 26, () => this.showHelp());
     if (this.sys.game.device.fullscreen.available) {
       // Fullscreen hides the browser bars on Android; must start from a tap (pointerup).
       this.button(VIEW_W - 48, 112, 'Tela cheia', 22, () => this.scale.toggleFullscreen(), 1);
@@ -91,6 +93,31 @@ export class MenuScene extends Phaser.Scene {
     this.time.delayedCall(LOBBY_RETRY_MS, () => this.connectLobby());
   }
 
+  /** How to play: controls and how a match goes, on a panel over the menu. */
+  private showHelp() {
+    const lines = [
+      'Controles: polegar esquerdo move, polegar direito mira e atira.',
+      'No computador: WASD move, setas miram e atiram.',
+      '',
+      'Partida: os dois jogam o mesmo andar da masmorra.',
+      'Limpe as salas, pegue itens e vença o chefe para descer a escada.',
+      'Depois vem o duelo 1x1 com os itens que você encontrou.',
+      'Morreu no andar? Você duela com metade da vida.',
+      'Melhor de 3: um andar novo a cada rodada.',
+    ];
+    const shade = this.add.rectangle(-BLEED, -BLEED, VIEW_W + 2 * BLEED, VIEW_H + 2 * BLEED, 0x1b1420, 0.94)
+      .setOrigin(0).setInteractive();
+    const title = this.add.text(VIEW_W / 2, 70, 'Como jogar', uiText(48)).setOrigin(0.5);
+    const body = this.add.text(VIEW_W / 2, 280, lines.join('\n'), uiText(24, '#ffffff'))
+      .setOrigin(0.5).setAlign('center').setLineSpacing(8);
+    const panel = this.add.container(0, 0, [shade, title, body]).setDepth(200);
+    const close = this.button(VIEW_W / 2, VIEW_H - 60, 'Fechar', 28, () => {
+      panel.destroy();
+      close.destroy();
+    });
+    close.setDepth(201);
+  }
+
   private startDuel(target: { mode: 'single' | 'bo3' } | { roomId: string }) {
     this.scene.start('DuelScene', { ...target, nick: this.nick });
   }
@@ -118,8 +145,8 @@ export class MenuScene extends Phaser.Scene {
     bg.setInteractive({ useHandCursor: true });
     bg.on('pointerdown', () => bg.setFillStyle(0x5a4060));
     bg.on('pointerout', () => bg.setFillStyle(0x3b2a3a));
-    bg.on('pointerup', () => {
-      bg.setFillStyle(0x3b2a3a);
+    bg.on('pointerup', () => bg.setFillStyle(0x3b2a3a));
+    onPress(bg, () => {
       play('click');
       onTap();
     });

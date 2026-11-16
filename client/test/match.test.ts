@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildLine, rivalProgressLine, scoreLine, roundTitle, joinErrorNotice, floorDoneResendDue } from '../src/match';
+import { buildLine, rivalProgressLine, scoreLine, roundTitle, joinErrorNotice, floorDoneResendDue, reasonLine, createTapConfirm } from '../src/match';
 
 describe('scoreLine', () => {
   it('shows round and score only in best of 3', () => {
@@ -57,5 +57,41 @@ describe('floorDoneResendDue', () => {
     expect(floorDoneResendDue({ ...base, phase: 'countdown' })).toBe(false);
     expect(floorDoneResendDue({ ...base, seed: 8 })).toBe(false);
     expect(floorDoneResendDue({ ...base, doneSeed: null })).toBe(false);
+  });
+});
+
+describe('reasonLine', () => {
+  it('names who left, whether the match was won or drawn', () => {
+    expect(reasonLine('saiu', true, true)).toBe('O oponente saiu');
+    expect(reasonLine('saiu', false, true)).toBe('O oponente saiu');
+    expect(reasonLine('saiu', false, false)).toBe('Você saiu');
+    expect(reasonLine('conexao', true, true)).toBe('O oponente perdeu a conexão');
+    expect(reasonLine('conexao', false, false)).toBe('Você perdeu a conexão');
+  });
+  it('explains idle forfeits and says nothing for a knockout', () => {
+    expect(reasonLine('inativo', true, false)).toBe('Oponente inativo');
+    expect(reasonLine('inativo', false, false)).toBe('Você ficou inativo');
+    expect(reasonLine('ko', true, false)).toBe('');
+  });
+});
+
+describe('createTapConfirm', () => {
+  it('needs a second tap within the window', () => {
+    const tap = createTapConfirm(3000);
+    expect(tap(1000)).toBe(false);
+    expect(tap(2500)).toBe(true);
+  });
+  it('starts over when the second tap comes too late', () => {
+    const tap = createTapConfirm(3000);
+    expect(tap(1000)).toBe(false);
+    expect(tap(5000)).toBe(false);
+    expect(tap(6000)).toBe(true);
+  });
+});
+
+describe('joinErrorNotice behind a proxy', () => {
+  it('treats a proxy error (5xx) as the server being offline', () => {
+    expect(joinErrorNotice(Object.assign(new Error('Bad Gateway'), { code: 502 }), true)).toBe('Servidor offline');
+    expect(joinErrorNotice(Object.assign(new Error('Unavailable'), { code: 503 }), false)).toBe('Servidor offline');
   });
 });

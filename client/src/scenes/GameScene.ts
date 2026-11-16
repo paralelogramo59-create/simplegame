@@ -19,6 +19,8 @@ import {
 import { minimapCells } from '../hud';
 import { play } from '../sfx';
 import { puff } from '../fx';
+import { onTap } from '../press';
+import { createTapConfirm } from '../match';
 import { ANIM, FRAME, ITEM_FRAME, TEX } from './BootScene';
 import { readKeyboard, type KeyState } from '../input/keyboard';
 import { TouchSticks } from '../input/TouchSticks';
@@ -39,6 +41,8 @@ const IDLE: Input = { moveX: 0, moveY: 0, aimX: 0, aimY: 0 };
 const BANNER_MS = 2500;
 /** How often an online floor reports progress (and activity) to the match. */
 const PROGRESS_MS = 2000;
+/** Window for the second tap that confirms leaving a match. */
+const LEAVE_CONFIRM_MS = 3000;
 const MAP_CELL_W = 24;
 const MAP_CELL_H = 16;
 const MAP_GAP = 4;
@@ -101,6 +105,8 @@ export class GameScene extends Phaser.Scene {
     this.online = data.online === true;
     this.floor = createFloor(data.seed ?? (Date.now() >>> 0));
     this.sawInput = false;
+    this.roomWasCleared = true;
+    this.chargerWindup = new Set();
     this.stepper = createStepper();
     this.roomView = [];
     this.closedDoors = [];
@@ -128,12 +134,20 @@ export class GameScene extends Phaser.Scene {
       this.rivalText = this.toUi(this.add.text(VIEW_W - 16, VIEW_H - 16, '', uiText(24, '#ffffff')).setOrigin(1, 1).setDepth(70));
       this.netText = this.toUi(this.add.text(VIEW_W / 2, 16, '', uiText(28, '#ff9f8a')).setOrigin(0.5, 0).setDepth(95));
       // Leaving mid-floor ends the match as a loss; DuelScene owns the room and does it.
-      this.toUi(this.add.text(16, VIEW_H - 16, 'Sair', uiText(26, '#ffffff')).setOrigin(0, 1).setDepth(70)
-        .setInteractive().on('pointerup', () => this.game.events.emit('leave-match')));
+      // Top-left under the hearts, over the wall, away from where thumbs rest; confirmed
+      // by a second tap.
+      const confirmLeave = createTapConfirm(LEAVE_CONFIRM_MS);
+      const leave = this.toUi(this.add.text(6, 74, 'Sair', uiText(24, '#ffffff'))
+        .setOrigin(0, 0).setPadding(10).setDepth(70).setInteractive());
+      onTap(leave, () => {
+        if (confirmLeave(this.time.now)) return this.game.events.emit('leave-match');
+        leave.setText('Toque de novo para sair');
+        this.time.delayedCall(LEAVE_CONFIRM_MS, () => { if (leave.active) leave.setText('Sair'); });
+      });
       this.time.addEvent({ delay: PROGRESS_MS, loop: true, callback: () => this.reportProgress() });
     } else {
-      this.toUi(this.add.text(16, VIEW_H - 16, 'Menu', uiText(26, '#ffffff')).setOrigin(0, 1).setDepth(70)
-        .setInteractive().on('pointerup', () => this.scene.start('MenuScene')));
+      const menu = this.toUi(this.add.text(16, VIEW_H - 16, 'Menu', uiText(26, '#ffffff')).setOrigin(0, 1).setDepth(70).setInteractive());
+      onTap(menu, () => this.scene.start('MenuScene'));
     }
     this.minimap = this.toUi(this.add.graphics().setDepth(60).setAlpha(0.85));
     this.rotateNotice = this.makeRotateNotice();

@@ -2,5 +2,5 @@
 # WebSocket upgrades through to the game server.
 __HOST__ {
 	encode zstd gzip
-	reverse_proxy localhost:2567
+	reverse_proxy 127.0.0.1:2567
 }

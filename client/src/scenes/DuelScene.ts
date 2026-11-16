@@ -10,7 +10,8 @@ import { facesLeft, isMoving } from '../facing';
 import { getClient } from '../net';
 import { play } from '../sfx';
 import { puff } from '../fx';
-import { buildLine, floorDoneResendDue, joinErrorNotice, rivalProgressLine, roundTitle, scoreLine } from '../match';
+import { buildLine, createTapConfirm, floorDoneResendDue, joinErrorNotice, reasonLine, rivalProgressLine, roundTitle, scoreLine } from '../match';
+import { onTap } from '../press';
 import { BLEED, VIEW_H, VIEW_W, WORLD_W, ZOOM, fitCameras, uiText } from '../view';
 import { drawBackdrop } from '../backdrop';
 
@@ -22,12 +23,8 @@ const MOVE_EPSILON = 0.2;
 const SNAP_PX = 40;
 /** Ticks of the 30-tick invulnerability during which a hit keeps its white flash. */
 const FLASH_TICKS = 3;
-const REASON: Record<string, (iWon: boolean) => string> = {
-  ko: () => '',
-  saiu: (won) => (won ? 'O oponente saiu' : 'Você saiu'),
-  conexao: (won) => (won ? 'O oponente perdeu a conexão' : 'Você perdeu a conexão'),
-  inativo: (won) => (won ? 'Oponente inativo' : 'Você ficou inativo'),
-};
+/** Window for the second tap that confirms leaving a match. */
+const LEAVE_CONFIRM_MS = 3000;
 
 type Target = { mode: 'single' | 'bo3' } | { roomId: string };
 
@@ -134,7 +131,16 @@ export class DuelScene extends Phaser.Scene {
     this.netNotice = this.toUi(this.add.text(VIEW_W / 2, 70, '', uiText(28, '#ff9f8a')).setOrigin(0.5).setDepth(95));
     this.score = this.toUi(this.add.text(VIEW_W / 2, 12, '', uiText(26, '#ffffff')).setOrigin(0.5, 0).setDepth(80));
     // Leaving the scene leaves the room (shutdown), which closes a room that is still waiting.
-    this.cancel = this.toUi(this.textButton(VIEW_W / 2, VIEW_H - 70, 'Voltar', () => this.scene.start('MenuScene')));
+    // 'Voltar' (no rival yet) just closes the room. 'Sair da partida' (rival still on the
+    // floor) ends the match, so it needs a second tap.
+    const confirmLeave = createTapConfirm(LEAVE_CONFIRM_MS);
+    this.cancel = this.toUi(this.textButton(VIEW_W / 2, VIEW_H - 70, 'Voltar', () => {
+      if (this.cancel.text === 'Voltar' || confirmLeave(this.time.now)) return this.scene.start('MenuScene');
+      this.cancel.setText('Toque de novo para sair');
+      this.time.delayedCall(LEAVE_CONFIRM_MS, () => {
+        if (this.cancel.active && this.cancel.text === 'Toque de novo para sair') this.cancel.setText('Sair da partida');
+      });
+    }));
     const shade = this.add.rectangle(-BLEED, -BLEED, VIEW_W + 2 * BLEED, VIEW_H + 2 * BLEED, 0x1b1420, 0.92).setOrigin(0);
     const text = this.add.text(VIEW_W / 2, VIEW_H / 2, 'Gire o celular', uiText(64)).setOrigin(0.5);
     this.rotateNotice = this.toUi(this.add.container(0, 0, [shade, text]).setDepth(100).setVisible(false));
@@ -162,10 +168,12 @@ export class DuelScene extends Phaser.Scene {
     return obj;
   }
 
-  private textButton(x: number, y: number, label: string, onTap: () => void) {
-    return this.add.text(x, y, label, uiText(34, '#ffe08a'))
+  private textButton(x: number, y: number, label: string, handler: () => void) {
+    const button = this.add.text(x, y, label, uiText(34, '#ffe08a'))
       .setOrigin(0.5).setDepth(92).setPadding(24, 12).setBackgroundColor('#3b2a3a')
-      .setInteractive({ useHandCursor: true }).on('pointerup', () => { play('click'); onTap(); });
+      .setInteractive({ useHandCursor: true });
+    onTap(button, () => { play('click'); handler(); });
+    return button;
   }
 
   private async connect() {
@@ -283,10 +291,11 @@ export class DuelScene extends Phaser.Scene {
     this.shownSeed = state.seed;
     this.results?.destroy();
     this.results = undefined;
-    // Waiting for a rival (closes the room) or for the rival's floor (leaves the match, a loss):
+    // Waiting for a rival (closes the room) or for the rival's floor (ends the match, a draw):
     // nobody can be held on a screen with no way out.
     const floorWait = state.phase === 'floor' && this.doneSeed === state.seed;
-    this.cancel.setText(floorWait ? 'Sair da partida' : 'Voltar').setVisible(state.phase === 'waiting' || floorWait);
+    if (!floorWait || this.cancel.text === 'Voltar') this.cancel.setText(floorWait ? 'Sair da partida' : 'Voltar');
+    this.cancel.setVisible(state.phase === 'waiting' || floorWait);
     if (state.phase !== 'floor' || this.doneSeed === state.seed) this.stopFloor();
     const duelVisible = state.phase !== 'floor' || this.doneSeed === state.seed;
     this.world.setVisible(duelVisible);
@@ -358,7 +367,7 @@ export class DuelScene extends Phaser.Scene {
     const rival = players.find(([id]) => id !== this.me)?.[1];
     const won = state.winner === this.me;
     this.banner.setText(state.winner === '' ? 'Empate' : won ? 'Você venceu!' : 'Você perdeu').setY(110);
-    const reason = REASON[state.reason]?.(won) ?? '';
+    const reason = reasonLine(state.reason, won, rival?.left === true);
     const lines = [
       reason,
       scoreLine(state.mode, state.round, mine?.wins ?? 0, rival?.wins ?? 0).replace(/^Rodada \d+ · /, 'Placar: '),
@@ -404,11 +413,15 @@ export class DuelScene extends Phaser.Scene {
     } else {
       f.sprite.stop().setFrame(mine ? FRAME.playerHit : FRAME.rivalHit);
     }
-    if (p.hp < f.lastHp && mine) {
+    // Health also drops when the duel is set up (a floor death halves it): only real hits
+    // get the hit feedback. The knockout arrives together with 'roundOver'.
+    const phase = (this.room?.state as any)?.phase;
+    const hit = p.hp < f.lastHp && (phase === 'fight' || phase === 'roundOver');
+    if (hit && mine) {
       this.cameras.main.shake(80, 0.004);
       play('hurt');
     }
-    if (p.hp < f.lastHp && !mine) play('hit');
+    if (hit && !mine) play('hit');
     if (p.hp <= 0 && f.lastHp > 0) puff(this, this.world, ROOM_OFFSET_X + x, feetY - 8, mine ? 0xffe08a : 0xb0d8ff, 10, 14);
     const flashing = p.hp > 0 && (p.hp < f.lastHp || p.invuln > 30 - FLASH_TICKS);
     if (flashing && !mine) f.sprite.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);

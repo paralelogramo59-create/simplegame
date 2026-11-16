@@ -242,6 +242,17 @@ describe('DuelRoom', () => {
     expect(room.state.phase).toBe('over');
   });
 
+  it('ends as a draw when a player who finished the floor leaves while the rival still plays it', async () => {
+    const { room, a, b } = await floorRoom();
+    a.send('floorDone', { items: [], died: false });
+    await until(() => room.state.players.get(a.sessionId)!.floorDone);
+    await a.leave();
+    await until(() => room.state.phase === 'over');
+    expect(room.state.winner).toBe('');
+    expect(room.state.reason).toBe('saiu');
+    expect(room.state.players.has(b.sessionId)).toBe(true);
+  });
+
   it('removes a player who leaves after the match, so the other sees them gone', async () => {
     const { room, a, b } = await fightingRoom();
     await knockOut(room, a, b);

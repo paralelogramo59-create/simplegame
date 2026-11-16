@@ -9,6 +9,8 @@ import { unlockAudio } from './sfx';
 const game = new Phaser.Game({
   type: Phaser.AUTO,
   pixelArt: true,
+  // Sound effects are synthesized in sfx.ts; Phaser's own audio system is not used.
+  audio: { noAudio: true },
   backgroundColor: '#1b1420',
   scale: {
     parent: 'game',
@@ -22,7 +24,10 @@ const game = new Phaser.Game({
 });
 
 // In fullscreen (Android), keep the phone in landscape.
-game.scale.on('enterfullscreen', () => game.scale.lockOrientation('landscape'));
+game.scale.on('enterfullscreen', () => {
+  const orientation = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> };
+  orientation?.lock?.('landscape').catch(() => { /* not supported here */ });
+});
 
 // Browsers allow audio only after a gesture; every tap or key press makes sure it is on.
 for (const event of ['pointerdown', 'touchend', 'keydown']) window.addEventListener(event, unlockAudio, { passive: true });

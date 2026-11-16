@@ -107,7 +107,9 @@ export function unlockAudio(): void {
       if (!Ctx) return;
       ctx = new Ctx();
     }
-    if (ctx.state === 'suspended') void ctx.resume();
+    // 'suspended' before the first gesture; iOS also reports 'interrupted' after a call or
+    // Siri. Anything but running gets a resume on the next tap.
+    if (ctx.state !== 'running') void ctx.resume();
   } catch { /* no audio on this device */ }
 }
 

@@ -30,7 +30,8 @@ const BACKDROP_ROWS = 4;
  * The scale mode expands the canvas to fill the screen; UI is laid out in design space.
  */
 export function uiScroll(width: number, height: number): { x: number; y: number } {
-  return { x: (VIEW_W - width) / 2, y: (VIEW_H - height) / 2 };
+  // Whole pixels keep text crisp; EXPAND can produce fractional canvas sizes.
+  return { x: Math.round((VIEW_W - width) / 2), y: Math.round((VIEW_H - height) / 2) };
 }
 
 /** Top-left corners (world px) of the outer wall tiles around the room. */

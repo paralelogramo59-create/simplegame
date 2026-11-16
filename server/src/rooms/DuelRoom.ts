@@ -142,7 +142,13 @@ export class DuelRoom extends Room<{ state: DuelState; metadata: { host: string;
         p.left = true;
         p.connected = false;
       }
-      this.finish(this.otherThan(client.sessionId), code === CloseCode.CONSENTED ? 'saiu' : 'conexao');
+      const reason = code === CloseCode.CONSENTED ? 'saiu' : 'conexao';
+      // Someone who finished the floor and gave up waiting for a rival still on it is not
+      // the loser: the match has no winner. Otherwise leaving forfeits.
+      const other = this.otherThan(client.sessionId);
+      const otherStillOnFloor = other !== null && this.state.players.get(other)?.floorDone === false;
+      const waitedOut = phase === 'floor' && p?.floorDone === true && otherStillOnFloor;
+      this.finish(waitedOut ? null : other, reason);
       return;
     }
     // Waiting alone, or after the match: the player is simply gone.

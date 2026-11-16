@@ -4,6 +4,7 @@ import { GameScene } from './scenes/GameScene';
 import { MenuScene } from './scenes/MenuScene';
 import { DuelScene } from './scenes/DuelScene';
 import { VIEW_H, VIEW_W } from './view';
+import { unlockAudio } from './sfx';
 
 const game = new Phaser.Game({
   type: Phaser.AUTO,
@@ -19,6 +20,9 @@ const game = new Phaser.Game({
   },
   scene: [BootScene, MenuScene, GameScene, DuelScene],
 });
+
+// Browsers allow audio only after a gesture; every tap or key press makes sure it is on.
+for (const event of ['pointerdown', 'touchend', 'keydown']) window.addEventListener(event, unlockAudio, { passive: true });
 
 // Dev-only handle so browser automation can read the simulation. Stripped from production builds.
 if (import.meta.env.DEV) (window as unknown as { game: Phaser.Game }).game = game;

@@ -8,6 +8,7 @@ import { isPortrait } from '../orientation';
 import { roomTiles } from '../room';
 import { facesLeft, isMoving } from '../facing';
 import { getClient } from '../net';
+import { play } from '../sfx';
 import { buildLine, joinErrorNotice, rivalProgressLine, roundTitle, scoreLine } from '../match';
 import { BLEED, VIEW_H, VIEW_W, WORLD_W, ZOOM, fitCameras, uiText } from '../view';
 import { drawBackdrop } from '../backdrop';
@@ -81,6 +82,7 @@ export class DuelScene extends Phaser.Scene {
   /** The connection is gone for good: only "back to the menu" is left. */
   private terminal = false;
   private leaving = false;
+  private lastCountdown = 0;
 
   constructor() {
     super('DuelScene');
@@ -153,7 +155,7 @@ export class DuelScene extends Phaser.Scene {
   private textButton(x: number, y: number, label: string, onTap: () => void) {
     return this.add.text(x, y, label, uiText(34, '#ffe08a'))
       .setOrigin(0.5).setDepth(92).setPadding(24, 12).setBackgroundColor('#3b2a3a')
-      .setInteractive({ useHandCursor: true }).on('pointerup', onTap);
+      .setInteractive({ useHandCursor: true }).on('pointerup', () => { play('click'); onTap(); });
   }
 
   private async connect() {
@@ -193,6 +195,7 @@ export class DuelScene extends Phaser.Scene {
     });
     callbacks.onRemove('players', (_p: unknown, key: unknown) => this.removeFighter(String(key)));
     callbacks.onAdd('bullets', (b: any, key: unknown) => {
+      play(b.owner === this.me ? 'shoot' : 'enemyShoot');
       const sprite = this.add.image(0, 0, b.owner === this.me ? TEX.bullet : TEX.enemyBullet).setDepth(400);
       sprite.setScale((b.radius + 1.5) / ORB_RADIUS);
       this.world.add(sprite);
@@ -265,6 +268,7 @@ export class DuelScene extends Phaser.Scene {
 
   /** Lays the screen out once for each phase (and each new round). */
   private enterPhase(state: any) {
+    const previous = this.shownPhase;
     this.shownPhase = state.phase;
     this.shownSeed = state.seed;
     this.results?.destroy();
@@ -286,10 +290,15 @@ export class DuelScene extends Phaser.Scene {
       this.scene.bringToTop('GameScene');
     } else if (state.phase === 'countdown') {
       this.meCtl?.reset();
+    } else if (state.phase === 'fight') {
+      play('go');
     } else if (state.phase === 'roundOver') {
       this.banner.setText(roundTitle(state.roundWinner, this.me));
+      if (state.roundWinner) play(state.roundWinner === this.me ? 'win' : 'lose');
     } else if (state.phase === 'over') {
       this.showResults(state);
+      // A knockout already played its jingle at the round result.
+      if (previous !== 'roundOver' && state.winner) play(state.winner === this.me ? 'win' : 'lose');
     }
   }
 
@@ -304,6 +313,8 @@ export class DuelScene extends Phaser.Scene {
       this.banner.setText('Esperando o oponente...');
       this.sub.setText(rival ? rivalProgressLine(rival.cleared, rival.floorDone) : '');
     } else if (state.phase === 'countdown') {
+      if (state.countdown !== this.lastCountdown && state.countdown > 0) play('beep');
+      this.lastCountdown = state.countdown;
       this.banner.setText(String(state.countdown || ''));
     } else if (state.phase === 'roundOver') {
       this.sub.setText(scoreLine(state.mode, state.round, mine?.wins ?? 0, rival?.wins ?? 0));
@@ -370,7 +381,11 @@ export class DuelScene extends Phaser.Scene {
     } else {
       f.sprite.stop().setFrame(mine ? FRAME.playerHit : FRAME.rivalHit);
     }
-    if (p.hp < f.lastHp && mine) this.cameras.main.shake(80, 0.004);
+    if (p.hp < f.lastHp && mine) {
+      this.cameras.main.shake(80, 0.004);
+      play('hurt');
+    }
+    if (p.hp < f.lastHp && !mine) play('hit');
     const flashing = p.hp > 0 && (p.hp < f.lastHp || p.invuln > 30 - FLASH_TICKS);
     if (flashing && !mine) f.sprite.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
     else f.sprite.clearTint();

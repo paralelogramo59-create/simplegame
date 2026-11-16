@@ -17,6 +17,7 @@ import {
   type ItemId,
 } from '@simplegame/shared';
 import { minimapCells } from '../hud';
+import { play } from '../sfx';
 import { ANIM, FRAME, ITEM_FRAME, TEX } from './BootScene';
 import { readKeyboard, type KeyState } from '../input/keyboard';
 import { TouchSticks } from '../input/TouchSticks';
@@ -75,6 +76,9 @@ export class GameScene extends Phaser.Scene {
   private enemyHp = new Map<number, number>();
   private flashes = new Map<number, number>();
   private lastPlayerHp = 0;
+  /** Whether the room on screen was already cleared at the last frame (for the door sound). */
+  private roomWasCleared = true;
+  private chargerWindup = new Set<number>();
   private facingLeft = false;
   private ended = false;
   private online = false;
@@ -191,6 +195,7 @@ export class GameScene extends Phaser.Scene {
     const dead = f.room.player.hp <= 0;
     if (!f.finished && !dead) return;
     this.ended = true;
+    play(dead ? 'lose' : 'win');
     if (this.online) {
       this.game.events.emit('floor-done', { items: [...f.items], died: dead });
       return;
@@ -256,15 +261,24 @@ export class GameScene extends Phaser.Scene {
       this.drawMinimap();
       if (!first) this.cameras.main.fadeIn(ROOM_FADE_MS, 27, 20, 32);
     }
-    if (f.items.length > this.shownItems) {
+    const gotItem = f.items.length > this.shownItems;
+    if (gotItem) {
       this.shownItems = f.items.length;
       this.showBanner(f.items[f.items.length - 1]);
+      play('pickup');
     }
     const s = f.room;
     const p = s.player;
     for (const door of this.closedDoors) door.setVisible(!f.cleared[f.roomId]);
+    if (f.cleared[f.roomId] && !this.roomWasCleared && f.roomId === this.shownRoomId) play('door');
+    this.roomWasCleared = f.cleared[f.roomId];
 
-    if (p.hp < this.lastPlayerHp) this.cameras.main.shake(80, 0.004);
+    if (p.hp < this.lastPlayerHp) {
+      this.cameras.main.shake(80, 0.004);
+      play('hurt');
+    } else if (p.hp > this.lastPlayerHp && !gotItem) {
+      play('heart');
+    }
     this.lastPlayerHp = p.hp;
     if (p.hp > 0) {
       this.facingLeft = facesLeft(input, this.facingLeft);
@@ -287,7 +301,15 @@ export class GameScene extends Phaser.Scene {
       this.place(body, e.x, e.y, radius);
       body.sprite.setFlipX(p.x < e.x);
       const before = this.enemyHp.get(e.id);
-      if (before !== undefined && e.hp < before) this.flashes.set(e.id, FLASH_FRAMES);
+      if (before !== undefined && e.hp < before) {
+        this.flashes.set(e.id, FLASH_FRAMES);
+        play('hit');
+      }
+      if (e.kind === 'charger') {
+        if (e.phase === 1 && !this.chargerWindup.has(e.id)) play('dash');
+        if (e.phase === 1) this.chargerWindup.add(e.id);
+        else this.chargerWindup.delete(e.id);
+      }
       this.enemyHp.set(e.id, e.hp);
       const flash = this.flashes.get(e.id) ?? 0;
       if (flash > 0) {
@@ -301,9 +323,15 @@ export class GameScene extends Phaser.Scene {
     }
     for (const b of s.bullets) {
       live.add(b.id);
-      const body = this.bodyFor(b.id, () => ({ sprite: this.toWorld(this.add.image(0, 0, TEX.bullet)) }));
+      const body = this.bodyFor(b.id, () => {
+        play('shoot');
+        return { sprite: this.toWorld(this.add.image(0, 0, TEX.bullet)) };
+      });
       body.sprite.setPosition(ROOM_OFFSET_X + b.x, b.y).setDepth(400).setScale((b.radius + 1.5) / ORB_RADIUS);
     }
+    const newEnemyShots = s.enemyBullets.filter((b) => !this.bodies.has(b.id)).length;
+    if (newEnemyShots >= 6) play('bossBurst');
+    else if (newEnemyShots > 0) play('enemyShoot');
     for (const b of s.enemyBullets) {
       live.add(b.id);
       const body = this.bodyFor(b.id, () => ({ sprite: this.toWorld(this.add.image(0, 0, TEX.enemyBullet)) }));
@@ -326,6 +354,7 @@ export class GameScene extends Phaser.Scene {
     }
     for (const [id, body] of this.bodies) {
       if (live.has(id)) continue;
+      if (this.enemyHp.has(id)) play('enemyDie');
       body.sprite.destroy();
       body.shadow?.destroy();
       this.bodies.delete(id);

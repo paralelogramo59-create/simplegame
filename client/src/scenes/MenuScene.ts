@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { ANIM, TEX } from './BootScene';
 import { makeNickname, openRooms, roomLabel, type ListedRoom } from '../lobby';
 import { watchLobby } from '../net';
+import { isMuted, play, setMuted } from '../sfx';
 import { VIEW_H, VIEW_W, fitCameras, uiText } from '../view';
 
 const NICK_KEY = 'simplegame.nick';
@@ -54,6 +55,11 @@ export class MenuScene extends Phaser.Scene {
     this.button(260, 230, 'Criar sala · 1 rodada', 30, () => this.startDuel({ mode: 'single' }));
     this.button(260, 320, 'Criar sala · Melhor de 3', 30, () => this.startDuel({ mode: 'bo3' }));
     this.button(260, 410, 'Treinar sozinho', 30, () => this.scene.start('GameScene'));
+    const soundLabel = () => (isMuted() ? 'Som: desligado' : 'Som: ligado');
+    const sound = this.button(VIEW_W - 48, 52, soundLabel(), 22, () => {
+      setMuted(!isMuted());
+      (sound.list[1] as Phaser.GameObjects.Text).setText(soundLabel());
+    }, 1);
 
     this.add.text(520, 170, 'Salas abertas', uiText(36)).setOrigin(0, 0.5);
     this.list = this.add.container(520, 220);
@@ -101,7 +107,8 @@ export class MenuScene extends Phaser.Scene {
     const text = this.add.text(0, 0, label, uiText(size, '#ffe08a')).setOrigin(originX, 0.5);
     const padX = 20, padY = 12;
     const w = text.width + padX * 2, h = text.height + padY * 2;
-    const left = originX === 0.5 ? -w / 2 : -padX;
+    // The panel wraps the text wherever its origin puts it (left, centre or right aligned).
+    const left = -text.width * originX - padX;
     const bg = this.add.rectangle(left, -h / 2, w, h, 0x3b2a3a).setOrigin(0).setStrokeStyle(3, 0xffe08a, 0.6);
     // The panel itself takes the taps: a Container's hit area is offset by half its size.
     bg.setInteractive({ useHandCursor: true });
@@ -109,6 +116,7 @@ export class MenuScene extends Phaser.Scene {
     bg.on('pointerout', () => bg.setFillStyle(0x3b2a3a));
     bg.on('pointerup', () => {
       bg.setFillStyle(0x3b2a3a);
+      play('click');
       onTap();
     });
     return this.add.container(x, y, [bg, text]);

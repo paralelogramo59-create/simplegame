@@ -33,6 +33,8 @@ const ORB_RADIUS = 3.5;
 const IDLE: Input = { moveX: 0, moveY: 0, aimX: 0, aimY: 0 };
 
 const BANNER_MS = 2500;
+/** How often an online floor reports progress (and activity) to the match. */
+const PROGRESS_MS = 2000;
 const MAP_CELL_W = 24;
 const MAP_CELL_H = 16;
 const MAP_GAP = 4;
@@ -72,13 +74,24 @@ export class GameScene extends Phaser.Scene {
   private lastPlayerHp = 0;
   private facingLeft = false;
   private ended = false;
+  private online = false;
+  /** Any real input since the last progress report (idle forfeits are judged from these). */
+  private sawInput = false;
+  private rivalText?: Phaser.GameObjects.Text;
 
   constructor() {
     super('GameScene');
   }
 
-  init() {
-    this.floor = createFloor(Date.now() >>> 0);
+  /**
+   * Training (no data): a random floor, its own end screen, back to the menu.
+   * Online ({ seed, online: true }): the match's floor; progress and the final build
+   * go out as game events for DuelScene, which owns the screen afterwards.
+   */
+  init(data: { seed?: number; online?: boolean } = {}) {
+    this.online = data.online === true;
+    this.floor = createFloor(data.seed ?? (Date.now() >>> 0));
+    this.sawInput = false;
     this.stepper = createStepper();
     this.roomView = [];
     this.closedDoors = [];
@@ -102,8 +115,13 @@ export class GameScene extends Phaser.Scene {
       sprite: this.toWorld(this.add.sprite(0, 0, TEX.atlas).setOrigin(0.5, 1).play(ANIM.playerIdle)),
     };
     this.touch = new TouchSticks(this, this.ui);
-    this.toUi(this.add.text(16, VIEW_H - 16, 'Menu', uiText(26, '#ffffff')).setOrigin(0, 1).setDepth(70)
-      .setInteractive().on('pointerup', () => this.scene.start('MenuScene')));
+    if (this.online) {
+      this.rivalText = this.toUi(this.add.text(VIEW_W - 16, VIEW_H - 16, '', uiText(24, '#ffffff')).setOrigin(1, 1).setDepth(70));
+      this.time.addEvent({ delay: PROGRESS_MS, loop: true, callback: () => this.reportProgress() });
+    } else {
+      this.toUi(this.add.text(16, VIEW_H - 16, 'Menu', uiText(26, '#ffffff')).setOrigin(0, 1).setDepth(70)
+        .setInteractive().on('pointerup', () => this.scene.start('MenuScene')));
+    }
     this.minimap = this.toUi(this.add.graphics().setDepth(60).setAlpha(0.85));
     this.rotateNotice = this.makeRotateNotice();
     this.sync(IDLE);
@@ -116,8 +134,10 @@ export class GameScene extends Phaser.Scene {
   update(_time: number, delta: number) {
     const portrait = isPortrait(window.innerWidth, window.innerHeight);
     this.rotateNotice.setVisible(portrait);
+    this.rivalText?.setText(String(this.registry.get('rival') ?? ''));
     if (portrait || this.ended) return;
     const input = this.getInput();
+    if (isMoving(input) || input.aimX !== 0 || input.aimY !== 0) this.sawInput = true;
     const ticks = this.stepper(delta);
     for (let i = 0; i < ticks; i++) stepFloor(this.floor, input);
     this.sync(input);
@@ -154,11 +174,22 @@ export class GameScene extends Phaser.Scene {
     return this.toUi(this.add.container(0, 0, [shade, text]).setDepth(100).setVisible(false));
   }
 
+  private reportProgress() {
+    if (this.ended) return;
+    const cleared = this.floor.cleared.filter(Boolean).length;
+    this.game.events.emit('floor-progress', { cleared, active: this.sawInput });
+    this.sawInput = false;
+  }
+
   private checkEnd() {
     const f = this.floor;
     const dead = f.room.player.hp <= 0;
     if (!f.finished && !dead) return;
     this.ended = true;
+    if (this.online) {
+      this.game.events.emit('floor-done', { items: [...f.items], died: dead });
+      return;
+    }
     this.banner?.destroy();
     if (dead) this.player.sprite.stop().setFrame(FRAME.playerHit).setAlpha(0.7);
     else this.player.sprite.play(ANIM.playerIdle);

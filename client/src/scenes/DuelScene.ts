@@ -8,13 +8,17 @@ import { isPortrait } from '../orientation';
 import { roomTiles } from '../room';
 import { facesLeft, isMoving } from '../facing';
 import { getClient } from '../net';
+import { buildLine, rivalProgressLine, roundTitle, scoreLine } from '../match';
 import { VIEW_H, VIEW_W, WORLD_H, WORLD_W, ZOOM, uiText } from '../view';
 
 const ROOM_OFFSET_X = 8;
 const LERP_DELAY_MS = 100;
 const ORB_RADIUS = 3.5;
-const BULLET_RADIUS_PX = 2;
 const MOVE_EPSILON = 0.2;
+/** A reconcile correction bigger than this (world px) pops instead of gliding: round starts. */
+const SNAP_PX = 40;
+/** Ticks of the 30-tick invulnerability during which a hit keeps its white flash. */
+const FLASH_TICKS = 3;
 const REASON: Record<string, (iWon: boolean) => string> = {
   ko: () => '',
   saiu: (won) => (won ? 'O oponente saiu' : 'Você saiu'),
@@ -32,12 +36,17 @@ interface Fighter {
   lastHp: number;
 }
 
-/** A real-time 1v1 on the server. Own movement is predicted; the rival and bullets are smoothed. */
+/**
+ * Owns a match from the lobby to the results: waiting for a rival, the floor (run as
+ * GameScene in online mode), the countdown, the real-time duel (own movement predicted,
+ * rival and bullets smoothed), round results, and the final results with a rematch.
+ */
 export class DuelScene extends Phaser.Scene {
   private target!: Target;
   private nick = '';
   private room?: Room;
   private predict?: Predict<any>;
+  private meCtl?: { reset(): void };
   /** The Colyseus input handle (named to avoid Phaser's Scene.input). */
   private wire?: { data: Input; send(): void };
   private me = '';
@@ -49,13 +58,26 @@ export class DuelScene extends Phaser.Scene {
   private bullets = new Map<string, Phaser.GameObjects.Image>();
   private myHearts: Phaser.GameObjects.Image[] = [];
   private rivalHearts: Phaser.GameObjects.Image[] = [];
+  private overlay!: Phaser.GameObjects.Rectangle;
   private banner!: Phaser.GameObjects.Text;
   private sub!: Phaser.GameObjects.Text;
-  private overlay!: Phaser.GameObjects.Rectangle;
+  private netNotice!: Phaser.GameObjects.Text;
+  private score!: Phaser.GameObjects.Text;
   private cancel!: Phaser.GameObjects.Text;
+  private results?: Phaser.GameObjects.Container;
+  private rematchBtn?: Phaser.GameObjects.Text;
   private rotateNotice!: Phaser.GameObjects.Container;
   private facingLeft = false;
-  private finished = false;
+  /** Phase/round last laid out, so each transition sets the screen up once. */
+  private shownPhase = '';
+  private shownSeed = -1;
+  /**
+   * Seed of the floor this phone already reported. Keyed by seed, not round number:
+   * a rematch starts again at round 1 but always on a new seed.
+   */
+  private doneSeed: number | null = null;
+  /** The connection is gone for good: only "back to the menu" is left. */
+  private terminal = false;
   private leaving = false;
 
   constructor() {
@@ -67,13 +89,19 @@ export class DuelScene extends Phaser.Scene {
     this.nick = data.nick;
     this.room = undefined;
     this.predict = undefined;
+    this.meCtl = undefined;
     this.wire = undefined;
     this.fighters = new Map();
     this.bullets = new Map();
     this.myHearts = [];
     this.rivalHearts = [];
+    this.results = undefined;
+    this.rematchBtn = undefined;
     this.facingLeft = false;
-    this.finished = false;
+    this.shownPhase = '';
+    this.shownSeed = -1;
+    this.doneSeed = null;
+    this.terminal = false;
     this.leaving = false;
   }
 
@@ -89,22 +117,39 @@ export class DuelScene extends Phaser.Scene {
     this.keys = this.input.keyboard!.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT') as KeyState;
     this.touch = new TouchSticks(this, this.ui);
     this.overlay = this.toUi(this.add.rectangle(0, 0, VIEW_W, VIEW_H, 0x1b1420, 0.6).setOrigin(0).setDepth(90));
-    this.banner = this.toUi(this.add.text(VIEW_W / 2, VIEW_H / 2 - 30, 'Conectando...', uiText(64)).setOrigin(0.5).setDepth(91));
-    this.sub = this.toUi(this.add.text(VIEW_W / 2, VIEW_H / 2 + 50, '', uiText(30, '#ffffff')).setOrigin(0.5).setAlign('center').setDepth(91));
+    this.banner = this.toUi(this.add.text(VIEW_W / 2, VIEW_H / 2 - 40, 'Conectando...', uiText(64)).setOrigin(0.5).setDepth(91));
+    this.sub = this.toUi(this.add.text(VIEW_W / 2, VIEW_H / 2 + 40, '', uiText(30, '#ffffff'))
+      .setOrigin(0.5).setAlign('center').setDepth(91));
+    this.netNotice = this.toUi(this.add.text(VIEW_W / 2, 70, '', uiText(28, '#ff9f8a')).setOrigin(0.5).setDepth(95));
+    this.score = this.toUi(this.add.text(VIEW_W / 2, 12, '', uiText(26, '#ffffff')).setOrigin(0.5, 0).setDepth(80));
     // Leaving the scene leaves the room (shutdown), which closes a room that is still waiting.
-    this.cancel = this.toUi(this.add.text(VIEW_W / 2, VIEW_H - 70, 'Voltar', uiText(36, '#ffe08a'))
-      .setOrigin(0.5).setDepth(92).setPadding(24, 12).setBackgroundColor('#3b2a3a')
-      .setInteractive({ useHandCursor: true }).on('pointerup', () => this.scene.start('MenuScene')));
+    this.cancel = this.toUi(this.textButton(VIEW_W / 2, VIEW_H - 70, 'Voltar', () => this.scene.start('MenuScene')));
     const shade = this.add.rectangle(0, 0, VIEW_W, VIEW_H, 0x1b1420, 0.92).setOrigin(0);
     const text = this.add.text(VIEW_W / 2, VIEW_H / 2, 'Gire o celular', uiText(64)).setOrigin(0.5);
     this.rotateNotice = this.toUi(this.add.container(0, 0, [shade, text]).setDepth(100).setVisible(false));
-    this.events.once('shutdown', () => this.leave());
+
+    const onProgress = (msg: { cleared: number; active: boolean }) => this.room?.send('progress', msg);
+    const onFloorDone = (msg: { items: string[]; died: boolean }) => this.floorDone(msg);
+    this.game.events.on('floor-progress', onProgress);
+    this.game.events.on('floor-done', onFloorDone);
+    this.events.once('shutdown', () => {
+      this.game.events.off('floor-progress', onProgress);
+      this.game.events.off('floor-done', onFloorDone);
+      this.stopFloor();
+      this.leave();
+    });
     void this.connect();
   }
 
   private toUi<T extends Phaser.GameObjects.GameObject>(obj: T): T {
     this.ui.add(obj);
     return obj;
+  }
+
+  private textButton(x: number, y: number, label: string, onTap: () => void) {
+    return this.add.text(x, y, label, uiText(34, '#ffe08a'))
+      .setOrigin(0.5).setDepth(92).setPadding(24, 12).setBackgroundColor('#3b2a3a')
+      .setInteractive({ useHandCursor: true }).on('pointerup', onTap);
   }
 
   private async connect() {
@@ -122,7 +167,7 @@ export class DuelScene extends Phaser.Scene {
     const room = this.room;
     this.me = room.sessionId;
     this.predict = Predict.get(room, { mode: 'lerp', delay: LERP_DELAY_MS });
-    this.predict.attachAll('players', { mode: 'lerp', fields: ['x', 'y'] });
+    this.predict.attachAll('players', { mode: 'lerp', fields: ['x', 'y'], snap: SNAP_PX } as never);
     this.predict.attachAll('bullets', { mode: 'lerp', fields: ['x', 'y'] });
     this.wire = room.input() as unknown as { data: Input; send(): void };
 
@@ -132,31 +177,31 @@ export class DuelScene extends Phaser.Scene {
       this.addFighter(id, p);
       if (id === this.me) {
         this.facingLeft = p.x > WORLD_W / 2;
-        this.predict!.reconciler(p, {
+        this.meCtl = this.predict!.reconciler(p, {
           input: this.wire as never,
           fields: ['x', 'y'],
+          snap: SNAP_PX,
           step: (_ctx: unknown, s: { x: number; y: number }, cmd: Input) => applyMove(s, cmd, p.speed),
-        } as never);
+        } as never) as unknown as { reset(): void };
       }
     });
     callbacks.onRemove('players', (_p: unknown, key: unknown) => this.removeFighter(String(key)));
     callbacks.onAdd('bullets', (b: any, key: unknown) => {
-      const id = String(key);
       const sprite = this.add.image(0, 0, b.owner === this.me ? TEX.bullet : TEX.enemyBullet).setDepth(400);
-      sprite.setScale((BULLET_RADIUS_PX + 1.5) / ORB_RADIUS);
+      sprite.setScale((b.radius + 1.5) / ORB_RADIUS);
       this.world.add(sprite);
-      this.bullets.set(id, sprite);
+      this.bullets.set(String(key), sprite);
     });
     callbacks.onRemove('bullets', (_b: unknown, key: unknown) => {
       this.bullets.get(String(key))?.destroy();
       this.bullets.delete(String(key));
     });
-    room.onDrop(() => this.sub.setText('Reconectando...'));
-    room.onReconnect(() => this.sub.setText(''));
+    room.onDrop(() => this.netNotice.setText('Reconectando...'));
+    room.onReconnect(() => this.netNotice.setText(''));
     room.onLeave((code: number) => {
-      if (this.leaving || this.finished) return;
-      if (code === CloseCode.FAILED_TO_RECONNECT) this.showResult('Conexão perdida', '');
-      else this.showResult('Desconectado', '');
+      if (this.leaving) return;
+      this.stopFloor();
+      this.endForGood(code === CloseCode.FAILED_TO_RECONNECT ? 'Conexão perdida' : 'Desconectado');
     });
   }
 
@@ -176,6 +221,9 @@ export class DuelScene extends Phaser.Scene {
     f.shadow.destroy();
     f.tag.destroy();
     this.fighters.delete(id);
+    for (const h of id === this.me ? this.myHearts : this.rivalHearts) h.destroy();
+    if (id === this.me) this.myHearts = [];
+    else this.rivalHearts = [];
   }
 
   private currentInput(): Input {
@@ -185,13 +233,14 @@ export class DuelScene extends Phaser.Scene {
   update(time: number) {
     this.rotateNotice.setVisible(isPortrait(window.innerWidth, window.innerHeight));
     const room = this.room;
-    if (!room || !this.predict || !this.wire) return;
+    if (!room || !this.predict || !this.wire || this.terminal) return;
     const state = room.state as any;
     // The room exists a moment before its first state snapshot arrives. Drawing then
     // would throw, and an exception in Phaser's frame callback stops the game loop.
     if (!state?.players || !state?.bullets) return;
-    const command = this.currentInput();
+    if (state.phase !== this.shownPhase || state.seed !== this.shownSeed) this.enterPhase(state);
 
+    const command = this.currentInput();
     // Send before reading: predict.tick() says how many fixed steps are due this frame.
     const steps = this.predict.tick(time);
     if (state.phase === 'fight') {
@@ -200,35 +249,102 @@ export class DuelScene extends Phaser.Scene {
         this.wire.send();
       }
     }
-
-    this.showPhase(state);
     for (const [id, p] of state.players as Map<string, any>) this.drawFighter(id, p, command);
     for (const [id, b] of state.bullets as Map<string, any>) {
       this.bullets.get(id)?.setPosition(ROOM_OFFSET_X + this.predict.value(b, 'x'), this.predict.value(b, 'y'));
     }
     this.drawHearts(state);
+    this.refreshTexts(state);
   }
 
-  private showPhase(state: any) {
-    this.cancel.setVisible(!this.finished && state.phase === 'waiting');
-    if (this.finished) return;
+  /** Lays the screen out once for each phase (and each new round). */
+  private enterPhase(state: any) {
+    this.shownPhase = state.phase;
+    this.shownSeed = state.seed;
+    this.results?.destroy();
+    this.results = undefined;
+    this.cancel.setVisible(state.phase === 'waiting');
+    if (state.phase !== 'floor' || this.doneSeed === state.seed) this.stopFloor();
+    const duelVisible = state.phase !== 'floor' || this.doneSeed === state.seed;
+    this.world.setVisible(duelVisible);
+    this.ui.setVisible(duelVisible);
+    this.overlay.setVisible(state.phase !== 'fight');
+    this.banner.setText('').setY(VIEW_H / 2 - 40);
+    this.sub.setText('').setY(VIEW_H / 2 + 40);
+
     if (state.phase === 'waiting') {
       this.banner.setText('Esperando oponente...');
-      this.sub.setText(this.sub.text === 'Reconectando...' ? this.sub.text : 'A sala aparece na lista para todos');
-      this.overlay.setVisible(true);
+      this.sub.setText('A sala aparece na lista para todos');
+    } else if (state.phase === 'floor' && this.doneSeed !== state.seed) {
+      this.scene.launch('GameScene', { seed: state.seed, online: true });
+      this.scene.bringToTop('GameScene');
+    } else if (state.phase === 'countdown') {
+      this.meCtl?.reset();
+    } else if (state.phase === 'roundOver') {
+      this.banner.setText(roundTitle(state.roundWinner, this.me));
+    } else if (state.phase === 'over') {
+      this.showResults(state);
+    }
+  }
+
+  /** Per-frame text: countdown digit, waiting progress, score, rematch status. */
+  private refreshTexts(state: any) {
+    const players = [...(state.players as Map<string, any>).entries()];
+    const mine = players.find(([id]) => id === this.me)?.[1];
+    const rival = players.find(([id]) => id !== this.me)?.[1];
+    this.registry.set('rival', rival ? rivalProgressLine(rival.cleared, rival.floorDone) : '');
+    this.score.setText(state.phase === 'waiting' ? '' : scoreLine(state.mode, state.round, mine?.wins ?? 0, rival?.wins ?? 0));
+    if (state.phase === 'floor' && this.doneSeed === state.seed) {
+      this.banner.setText('Esperando o oponente...');
+      this.sub.setText(rival ? rivalProgressLine(rival.cleared, rival.floorDone) : '');
     } else if (state.phase === 'countdown') {
       this.banner.setText(String(state.countdown || ''));
-      this.sub.setText('');
-      this.overlay.setVisible(true);
-    } else if (state.phase === 'fight') {
-      this.banner.setText('');
-      if (this.sub.text !== 'Reconectando...') this.sub.setText('');
-      this.overlay.setVisible(false);
-    } else if (state.phase === 'over') {
-      const won = state.winner === this.me;
-      const title = state.winner === '' ? 'Empate' : won ? 'Você venceu!' : 'Você perdeu';
-      this.showResult(title, REASON[state.reason]?.(won) ?? '');
+    } else if (state.phase === 'roundOver') {
+      this.sub.setText(scoreLine(state.mode, state.round, mine?.wins ?? 0, rival?.wins ?? 0));
+    } else if (state.phase === 'over' && this.rematchBtn) {
+      if (!rival) {
+        this.rematchBtn.setVisible(false);
+        this.sub.setText('O oponente saiu');
+      } else if (mine?.rematch) {
+        this.rematchBtn.setVisible(false);
+        this.sub.setText('Esperando o oponente aceitar...');
+      } else if (rival.rematch) {
+        this.sub.setText('O oponente quer revanche!');
+      }
     }
+  }
+
+  private showResults(state: any) {
+    const players = [...(state.players as Map<string, any>).entries()];
+    const mine = players.find(([id]) => id === this.me)?.[1];
+    const rival = players.find(([id]) => id !== this.me)?.[1];
+    const won = state.winner === this.me;
+    this.banner.setText(state.winner === '' ? 'Empate' : won ? 'Você venceu!' : 'Você perdeu').setY(110);
+    const reason = REASON[state.reason]?.(won) ?? '';
+    const lines = [
+      reason,
+      scoreLine(state.mode, state.round, mine?.wins ?? 0, rival?.wins ?? 0).replace(/^Rodada \d+ · /, 'Placar: '),
+      `Você: ${buildLine([...(mine?.items ?? [])])}`,
+      rival ? `${rival.name}: ${buildLine([...rival.items])}` : '',
+    ].filter(Boolean);
+    const body = this.add.text(VIEW_W / 2, 250, lines.join('\n'), uiText(28, '#ffffff')).setOrigin(0.5).setAlign('center');
+    this.rematchBtn = this.textButton(VIEW_W / 2 - 170, VIEW_H - 90, 'Revanche', () => this.room?.send('rematch'));
+    const back = this.textButton(VIEW_W / 2 + 170, VIEW_H - 90, 'Voltar ao menu', () => this.scene.start('MenuScene'));
+    this.results = this.toUi(this.add.container(0, 0, [body, this.rematchBtn, back]).setDepth(92));
+    this.sub.setY(VIEW_H - 160);
+  }
+
+  /** The phone finished (or died on) this round's floor: report it and wait for the rival. */
+  private floorDone(msg: { items: string[]; died: boolean }) {
+    const state = this.room?.state as any;
+    if (!state || state.phase !== 'floor' || this.doneSeed === state.seed) return;
+    this.doneSeed = state.seed;
+    this.room!.send('floorDone', msg);
+    this.shownPhase = '';
+  }
+
+  private stopFloor() {
+    if (this.scene.isActive('GameScene') || this.scene.isPaused('GameScene')) this.scene.stop('GameScene');
   }
 
   private drawFighter(id: string, p: any, command: Input) {
@@ -244,13 +360,14 @@ export class DuelScene extends Phaser.Scene {
     f.lastX = x;
     if (p.hp > 0) {
       const anim = moving ? (mine ? ANIM.playerRun : ANIM.rivalRun) : (mine ? ANIM.playerIdle : ANIM.rivalIdle);
-      if (f.sprite.anims.currentAnim?.key !== anim) f.sprite.play(anim);
+      if (f.sprite.anims.currentAnim?.key !== anim || !f.sprite.anims.isPlaying) f.sprite.play(anim);
     } else {
       f.sprite.stop().setFrame(mine ? FRAME.playerHit : FRAME.rivalHit);
     }
     if (p.hp < f.lastHp && mine) this.cameras.main.shake(80, 0.004);
-    if (p.hp < f.lastHp && !mine) f.sprite.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
-    else if (p.invuln < 27) f.sprite.clearTint();
+    const flashing = p.hp > 0 && (p.hp < f.lastHp || p.invuln > 30 - FLASH_TICKS);
+    if (flashing && !mine) f.sprite.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
+    else f.sprite.clearTint();
     f.lastHp = p.hp;
     const blinkOff = p.invuln > 0 && Math.floor(p.invuln / 3) % 2 === 1;
     f.sprite.setPosition(ROOM_OFFSET_X + x, feetY + 1).setDepth(100 + feetY).setFlipX(facingLeft)
@@ -259,18 +376,23 @@ export class DuelScene extends Phaser.Scene {
     f.tag.setPosition((ROOM_OFFSET_X + x) * ZOOM, (feetY - 30) * ZOOM);
   }
 
-  /** Own hearts top-left, the rival's top-right. */
+  /** Own hearts top-left, the rival's top-right; rebuilt when max health changes. */
   private drawHearts(state: any) {
     for (const [id, p] of state.players as Map<string, any>) {
       const mine = id === this.me;
-      const hearts = mine ? this.myHearts : this.rivalHearts;
       const count = Math.ceil(p.maxHp / 2);
-      while (hearts.length < count) {
-        const i = hearts.length;
-        const x = mine ? ROOM_OFFSET_X + 3 + i * 14 : WORLD_W - ROOM_OFFSET_X - 16 - i * 14;
-        const heart = this.add.image(x, 2, TEX.atlas, FRAME.heartFull).setOrigin(0).setDepth(500);
-        this.world.add(heart);
-        hearts.push(heart);
+      let hearts = mine ? this.myHearts : this.rivalHearts;
+      if (hearts.length !== count) {
+        for (const h of hearts) h.destroy();
+        hearts = [];
+        for (let i = 0; i < count; i++) {
+          const x = mine ? ROOM_OFFSET_X + 3 + i * 14 : WORLD_W - ROOM_OFFSET_X - 16 - i * 14;
+          const heart = this.add.image(x, 2, TEX.atlas, FRAME.heartFull).setOrigin(0).setDepth(500);
+          this.world.add(heart);
+          hearts.push(heart);
+        }
+        if (mine) this.myHearts = hearts;
+        else this.rivalHearts = hearts;
       }
       hearts.forEach((heart, i) => {
         const left = p.hp - i * 2;
@@ -279,12 +401,17 @@ export class DuelScene extends Phaser.Scene {
     }
   }
 
-  private showResult(title: string, reason: string) {
-    if (this.finished) return;
-    this.finished = true;
+  /** The match is unreachable: say why and only offer the way back. */
+  private endForGood(title: string) {
+    if (this.terminal) return;
+    this.terminal = true;
+    this.world.setVisible(true);
+    this.ui.setVisible(true);
+    this.results?.destroy();
+    this.cancel.setVisible(false);
     this.overlay.setVisible(true);
-    this.banner.setText(title);
-    this.sub.setText(reason ? `${reason}\n\ntoque para voltar` : 'toque para voltar');
+    this.banner.setText(title).setY(VIEW_H / 2 - 40);
+    this.sub.setText('toque para voltar').setY(VIEW_H / 2 + 40);
     this.time.delayedCall(600, () => {
       const back = () => this.scene.start('MenuScene');
       this.input.once('pointerdown', back);

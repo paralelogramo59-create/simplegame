@@ -1,0 +1,22 @@
+import { FLOOR_ROOMS, ITEMS, type ItemId } from '@simplegame/shared';
+
+/** "Rodada 2 · 1 x 0" in best of 3; nothing in a single-round match. */
+export function scoreLine(mode: string, round: number, mine: number, theirs: number): string {
+  return mode === 'bo3' ? `Rodada ${round} · ${mine} x ${theirs}` : '';
+}
+
+/** Item names of a build, as the results screen lists them. */
+export function buildLine(items: readonly string[]): string {
+  if (items.length === 0) return 'Sem itens';
+  return items.map((id) => ITEMS[id as ItemId]?.name ?? id).join(', ');
+}
+
+export function rivalProgressLine(cleared: number, done: boolean): string {
+  return done ? 'Oponente terminou o andar' : `Oponente: ${cleared}/${FLOOR_ROOMS} salas`;
+}
+
+/** Title of the round result; `roundWinner` is a session id, '' for a draw. */
+export function roundTitle(roundWinner: string, me: string): string {
+  if (roundWinner === '') return 'Rodada empatada';
+  return roundWinner === me ? 'Você venceu a rodada!' : 'Você perdeu a rodada';
+}

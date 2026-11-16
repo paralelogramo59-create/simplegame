@@ -15,15 +15,17 @@ export type DuelMode = 'single' | 'bo3';
 export interface DuelCreateOptions {
   name?: string;
   mode?: DuelMode;
-  /** The next three exist so tests can shorten real waits. */
-  countdownMs?: number;
-  idleMs?: number;
-  reconnectS?: number;
 }
 
 const COUNTDOWN_STEPS = 3;
 /** A stick push smaller than this does not count as activity. */
 const ACTIVE_THRESHOLD = 0.1;
+/**
+ * Inputs a player may have queued before the oldest are dropped unapplied. After a
+ * network stall a phone delivers a burst at once; replaying it would leave that player
+ * permanently behind. Dropped inputs still count as consumed, so the client reconciles.
+ */
+const MAX_BACKLOG = 3;
 
 const cleanName = (name: unknown) =>
   (typeof name === 'string' ? name.trim().slice(0, 16) : '') || 'Jogador';
@@ -37,15 +39,13 @@ export class DuelRoom extends Room<{ state: DuelState; metadata: { host: string;
   });
   /** The authoritative duel; copied into `state` after every step. */
   sim!: DuelSim;
-  private countdownMs = 3000;
-  private idleMs = 60000;
-  private reconnectS = 20;
+  /** Timings. Never read from client options (a host could rig them); tests set them directly. */
+  countdownMs = 3000;
+  idleMs = 60000;
+  reconnectS = 20;
   private lastActive = new Map<string, number>();
 
   onCreate(options: DuelCreateOptions = {}) {
-    this.countdownMs = options.countdownMs ?? this.countdownMs;
-    this.idleMs = options.idleMs ?? this.idleMs;
-    this.reconnectS = options.reconnectS ?? this.reconnectS;
     this.setMetadata({ host: cleanName(options.name), mode: options.mode === 'bo3' ? 'bo3' : 'single' });
     this.setFixedTimestep((ctx) => this.step(ctx.tick), TICK_RATE);
   }
@@ -63,6 +63,9 @@ export class DuelRoom extends Room<{ state: DuelState; metadata: { host: string;
   }
 
   onDrop(client: Client) {
+    // A host who drops while waiting alone is gone: holding the seat would leave a
+    // joinable room with nobody in it.
+    if (this.state.phase === 'waiting') return;
     const p = this.state.players.get(client.sessionId);
     if (p) p.connected = false;
     this.allowReconnection(client, this.reconnectS);
@@ -107,7 +110,9 @@ export class DuelRoom extends Room<{ state: DuelState; metadata: { host: string;
     const now = this.clock.currentTime;
     const inputs: Record<string, Input | undefined> = {};
     for (const id of this.state.players.keys()) {
-      const cmd = this.inputs.get(id).next();
+      const buffer = this.inputs.get(id);
+      if (buffer.size > MAX_BACKLOG) buffer.take(buffer.size - MAX_BACKLOG);
+      const cmd = buffer.next();
       if (!cmd) continue;
       inputs[id] = { moveX: cmd.moveX, moveY: cmd.moveY, aimX: cmd.aimX, aimY: cmd.aimY };
       if ([cmd.moveX, cmd.moveY, cmd.aimX, cmd.aimY].some((v) => Math.abs(v) > ACTIVE_THRESHOLD)) {

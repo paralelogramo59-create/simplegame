@@ -22,14 +22,24 @@ describe('DuelRoom', () => {
   afterAll(async () => { await colyseus.shutdown(); });
   beforeEach(async () => { await colyseus.cleanup(); });
 
-  const fightingRoom = async (opts: Record<string, unknown> = {}) => {
-    const room = await colyseus.createRoom<DuelRoom>('duel', { name: 'Ana', mode: 'single', countdownMs: 30, ...opts });
+  const fightingRoom = async (timing: Partial<Pick<DuelRoom, 'countdownMs' | 'idleMs' | 'reconnectS'>> = {}) => {
+    const room = await colyseus.createRoom<DuelRoom>('duel', { name: 'Ana', mode: 'single' });
+    Object.assign(room, { countdownMs: 30 }, timing);
     const a = await colyseus.connectTo(room, { name: 'Ana' });
     const b = await colyseus.connectTo(room, { name: 'Bia' });
     await until(() => room.state.phase === 'fight');
     return { room, a, b };
   };
-  /** Sends `count` input frames with the given fields. */
+  /** Sends one input frame per server tick, as a real client does. */
+  const sendPaced = async (client: { input: (o?: object) => any }, count: number, data: Record<string, number>) => {
+    const input = client.input();
+    for (let i = 0; i < count; i++) {
+      Object.assign(input.data, { moveX: 0, moveY: 0, aimX: 0, aimY: 0 }, data);
+      input.send();
+      await sleep(1000 / 30);
+    }
+  };
+  /** Sends `count` input frames with the given fields, all at once (a burst). */
   const send = (client: { input: (o?: object) => any }, count: number, data: Record<string, number>) => {
     const input = client.input();
     for (let i = 0; i < count; i++) {
@@ -52,7 +62,8 @@ describe('DuelRoom', () => {
   });
 
   it('counts down when the second player joins, then fights', async () => {
-    const room = await colyseus.createRoom<DuelRoom>('duel', { name: 'Ana', mode: 'single', countdownMs: 30 });
+    const room = await colyseus.createRoom<DuelRoom>('duel', { name: 'Ana', mode: 'single' });
+    room.countdownMs = 30;
     await colyseus.connectTo(room, { name: 'Ana' });
     expect(room.state.phase).toBe('waiting');
     await colyseus.connectTo(room, { name: 'Bia' });
@@ -70,9 +81,8 @@ describe('DuelRoom', () => {
 
   it('moves only the player who sent input, never faster than their speed', async () => {
     const { room, a } = await fightingRoom();
-    send(a, 10, { moveX: 127 });
-    await until(() => room.sim.tick >= 12);
-    await sleep(100);
+    await sendPaced(a, 10, { moveX: 127 });
+    await sleep(150);
     const pa = room.state.players.get(a.sessionId)!;
     const pb = [...room.state.players.entries()].find(([id]) => id !== a.sessionId)![1];
     expect(pa.x).toBeCloseTo(DUEL_SPAWN[0].x + (10 * 70) / 30, 1);
@@ -99,10 +109,54 @@ describe('DuelRoom', () => {
 
   it('forfeits a player who sends no input for idleMs', async () => {
     const { room, a } = await fightingRoom({ idleMs: 300 });
-    send(a, 25, { moveY: 1 });
+    void sendPaced(a, 25, { moveY: 1 });
     await until(() => room.state.phase === 'over', 3000);
     expect(room.state.winner).toBe(a.sessionId);
     expect(room.state.reason).toBe('inativo');
+  });
+
+  it('ignores timing options sent by a client', async () => {
+    const room = await colyseus.createRoom<DuelRoom>('duel', { name: 'Ana', mode: 'single', countdownMs: 0, idleMs: 0, reconnectS: 0 });
+    const a = await colyseus.connectTo(room, { name: 'Ana' });
+    await colyseus.connectTo(room, { name: 'Bia' });
+    send(a, 3, { moveX: 1 });
+    await sleep(300);
+    expect(room.state.phase).toBe('countdown');
+    expect([room.countdownMs, room.idleMs, room.reconnectS]).toEqual([3000, 60000, 20]);
+  });
+
+  it('removes the room at once when the host drops while waiting', async () => {
+    const room = await colyseus.createRoom<DuelRoom>('duel', { name: 'Ana', mode: 'single' });
+    const a = await colyseus.connectTo(room, { name: 'Ana' });
+    a.reconnection.enabled = false;
+    a.leave(false);
+    await sleep(300);
+    expect(await matchMaker.query({ name: 'duel' })).toHaveLength(0);
+  });
+
+  it('lets a player who drops mid-fight come back and keep fighting', async () => {
+    const { room, b } = await fightingRoom();
+    b.reconnection.minUptime = 0;
+    b.leave(false);
+    await until(() => room.state.players.get(b.sessionId)?.connected === false);
+    await until(() => room.state.players.get(b.sessionId)?.connected === true, 5000);
+    expect(room.state.phase).toBe('fight');
+  });
+
+  it('gives the win to the other player when a dropped player does not return', async () => {
+    const { room, a, b } = await fightingRoom({ reconnectS: 0.3 });
+    b.reconnection.enabled = false;
+    b.leave(false);
+    await until(() => room.state.phase === 'over', 3000);
+    expect(room.state.winner).toBe(a.sessionId);
+    expect(room.state.reason).toBe('conexao');
+  });
+
+  it('drops an input backlog so lag cannot build up', async () => {
+    const { room, a } = await fightingRoom();
+    send(a, 45, { moveX: 1 });
+    await sleep(200);
+    expect(room.inputs.get(a.sessionId).size).toBeLessThanOrEqual(4);
   });
 
   it('disappears when the host leaves while waiting', async () => {

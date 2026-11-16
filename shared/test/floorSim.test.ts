@@ -197,3 +197,26 @@ describe('pickups', () => {
     expect(f.room.tick).toBe(tick + 1);
   });
 });
+
+describe('edge cases', () => {
+  it('collects nothing on the tick the player dies', () => {
+    const f = createFloor(5);
+    f.room.player.hp = 1;
+    f.room.player.invuln = 0;
+    f.room.pickups.push({ id: 950, kind: 'heart', x: f.room.player.x, y: f.room.player.y });
+    f.room.enemyBullets.push({ id: 951, x: f.room.player.x + 4, y: f.room.player.y, vx: 0, vy: 0, ttl: 5, radius: 3, damage: 1, pierce: 0, hits: [] });
+    f.room.player.hp = 1;
+    stepFloor(f, idle);
+    expect(f.room.player.hp).toBe(0);
+    expect(f.room.pickups).toHaveLength(1);
+  });
+
+  it('clears enemy bullets in flight when the room is cleared', () => {
+    const f = createFloor(5);
+    enterRoom(f, f.layout.bossId, null);
+    f.room.enemyBullets.push({ id: 952, x: 40, y: 40, vx: 10, vy: 0, ttl: 60, radius: 3, damage: 1, pierce: 0, hits: [] });
+    f.room.enemies = [];
+    stepFloor(f, idle);
+    expect(f.room.enemyBullets).toHaveLength(0);
+  });
+});

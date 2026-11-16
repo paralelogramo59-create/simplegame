@@ -94,8 +94,12 @@ export function stepFloor(f: FloorState, input: Input): void {
     return;
   }
   step(room, input, f.stats);
+  // Dying ends the run on this tick: no pickup can bring the player back or finish the floor.
+  if (room.player.hp <= 0) return;
   if (room.cleared && !f.cleared[f.roomId]) {
     f.cleared[f.roomId] = true;
+    // Shots still in flight die with the room; a cleared room can no longer hurt.
+    room.enemyBullets = [];
     dropRewards(f);
   }
   collectPickups(f);

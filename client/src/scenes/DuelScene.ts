@@ -8,7 +8,7 @@ import { isPortrait } from '../orientation';
 import { roomTiles } from '../room';
 import { facesLeft, isMoving } from '../facing';
 import { getClient } from '../net';
-import { buildLine, rivalProgressLine, roundTitle, scoreLine } from '../match';
+import { buildLine, joinErrorNotice, rivalProgressLine, roundTitle, scoreLine } from '../match';
 import { BLEED, VIEW_H, VIEW_W, WORLD_W, ZOOM, fitCameras, uiText } from '../view';
 import { drawBackdrop } from '../backdrop';
 
@@ -162,12 +162,14 @@ export class DuelScene extends Phaser.Scene {
       this.room = 'roomId' in this.target
         ? await client.joinById(this.target.roomId, { name: this.nick })
         : await client.create('duel', { name: this.nick, mode: this.target.mode });
-    } catch {
-      const notice = 'roomId' in this.target ? 'Sala cheia ou fechada' : 'Servidor offline';
-      this.scene.start('MenuScene', { notice });
+    } catch (error) {
+      this.scene.start('MenuScene', { notice: joinErrorNotice(error, 'roomId' in this.target) });
       return;
     }
     if (!this.sys.isActive()) return void this.room.leave();
+    // Retry for about the server's 20 s reconnection window, then give up; and allow it
+    // even right after joining (the SDK's default refuses during the first 5 s).
+    Object.assign(this.room.reconnection, { minUptime: 1000, delay: 500, minDelay: 500, maxDelay: 2000, maxRetries: 12 });
     const room = this.room;
     this.me = room.sessionId;
     this.predict = Predict.get(room, { mode: 'lerp', delay: LERP_DELAY_MS });
@@ -235,7 +237,7 @@ export class DuelScene extends Phaser.Scene {
   }
 
   update(time: number) {
-    this.rotateNotice.setVisible(isPortrait(window.innerWidth, window.innerHeight));
+    this.rotateNotice.setVisible(this.sys.game.device.input.touch && isPortrait(window.innerWidth, window.innerHeight));
     const room = this.room;
     if (!room || !this.predict || !this.wire || this.terminal) return;
     const state = room.state as any;

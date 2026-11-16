@@ -20,3 +20,13 @@ export function roundTitle(roundWinner: string, me: string): string {
   if (roundWinner === '') return 'Rodada empatada';
   return roundWinner === me ? 'Você venceu a rodada!' : 'Você perdeu a rodada';
 }
+
+/**
+ * Message for a failed create or join. An error carrying a numeric `code` came from the
+ * server (it answered and refused); anything else means the server never answered.
+ */
+export function joinErrorNotice(error: unknown, joining: boolean): string {
+  const answered = typeof (error as { code?: unknown })?.code === 'number';
+  if (!answered) return 'Servidor offline';
+  return joining ? 'Sala cheia ou fechada' : 'Não foi possível criar a sala';
+}

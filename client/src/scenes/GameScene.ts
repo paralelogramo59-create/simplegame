@@ -5,6 +5,7 @@ import {
   stepFloor,
   DOOR_TILE,
   ENEMY,
+  FLOOR_GRID,
   ITEMS,
   PLAYER_RADIUS,
   ROOM_COLS,
@@ -134,7 +135,8 @@ export class GameScene extends Phaser.Scene {
   }
 
   update(_time: number, delta: number) {
-    const portrait = isPortrait(window.innerWidth, window.innerHeight);
+    // Only phones and tablets are asked to rotate; a tall desktop window just shows more dungeon.
+    const portrait = this.sys.game.device.input.touch && isPortrait(window.innerWidth, window.innerHeight);
     this.rotateNotice.setVisible(portrait);
     this.rivalText?.setText(String(this.registry.get('rival') ?? ''));
     if (portrait || this.ended) return;
@@ -334,11 +336,11 @@ export class GameScene extends Phaser.Scene {
 
   /** Seen rooms in the top-right corner: current room outlined, item room yellow, boss red. */
   private drawMinimap() {
+    // Anchored to the whole floor grid, so rooms never shift as new ones are discovered.
     const cells = minimapCells(this.floor);
-    const minGx = Math.min(...cells.map((c) => c.gx)), maxGx = Math.max(...cells.map((c) => c.gx));
-    const minGy = Math.min(...cells.map((c) => c.gy));
+    const minGx = 0, minGy = 0;
     const stepX = MAP_CELL_W + MAP_GAP, stepY = MAP_CELL_H + MAP_GAP;
-    const left = VIEW_W - 16 - (maxGx - minGx + 1) * stepX + MAP_GAP;
+    const left = VIEW_W - 16 - FLOOR_GRID * stepX + MAP_GAP;
     const top = 52;
     const g = this.minimap.clear();
     for (const c of cells) {
@@ -357,7 +359,11 @@ export class GameScene extends Phaser.Scene {
       this.add.text(0, 0, item.name, uiText(48)).setOrigin(0.5),
       this.add.text(0, 50, item.text, uiText(28, '#ffffff')).setOrigin(0.5),
     ]).setDepth(80));
-    this.tweens.add({ targets: this.banner, alpha: 0, delay: BANNER_MS - 400, duration: 400 });
+    const banner = this.banner;
+    this.tweens.add({
+      targets: banner, alpha: 0, delay: BANNER_MS - 400, duration: 400,
+      onComplete: () => { banner.destroy(); if (this.banner === banner) this.banner = undefined; },
+    });
   }
 
   /** One heart per two hit points of max health; rebuilt when max health changes. */

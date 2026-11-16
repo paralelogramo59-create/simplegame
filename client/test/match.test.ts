@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildLine, rivalProgressLine, scoreLine, roundTitle } from '../src/match';
+import { buildLine, rivalProgressLine, scoreLine, roundTitle, joinErrorNotice } from '../src/match';
 
 describe('scoreLine', () => {
   it('shows round and score only in best of 3', () => {
@@ -30,5 +30,18 @@ describe('roundTitle', () => {
     expect(roundTitle('me', 'me')).toBe('Você venceu a rodada!');
     expect(roundTitle('rival', 'me')).toBe('Você perdeu a rodada');
     expect(roundTitle('', 'me')).toBe('Rodada empatada');
+  });
+});
+
+describe('joinErrorNotice', () => {
+  it('blames the network when the server never answered', () => {
+    expect(joinErrorNotice(new TypeError('Failed to fetch'), true)).toBe('Servidor offline');
+    expect(joinErrorNotice(new TypeError('Failed to fetch'), false)).toBe('Servidor offline');
+  });
+  it('says the room is gone when the server refused the join', () => {
+    expect(joinErrorNotice(Object.assign(new Error('room is locked'), { code: 4212 }), true)).toBe('Sala cheia ou fechada');
+  });
+  it('says the room could not be created when the server refused that', () => {
+    expect(joinErrorNotice(Object.assign(new Error('nope'), { code: 4210 }), false)).toBe('Não foi possível criar a sala');
   });
 });

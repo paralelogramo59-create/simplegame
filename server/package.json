@@ -12,7 +12,8 @@
   "dependencies": {
     "@colyseus/schema": "^5.0.48",
     "@colyseus/tools": "^0.18.11",
-    "colyseus": "^0.18.12"
+    "colyseus": "^0.18.12",
+    "@simplegame/shared": "*"
   },
   "devDependencies": {
     "@colyseus/sdk": "^0.18.10",

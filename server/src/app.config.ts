@@ -1,9 +1,10 @@
-import { defineServer, defineRoom } from 'colyseus';
-import { MatchRoom } from './rooms/MatchRoom.js';
+import { defineServer, defineRoom, LobbyRoom } from 'colyseus';
+import { DuelRoom } from './rooms/DuelRoom.js';
 
 export const server = defineServer({
   rooms: {
-    match: defineRoom(MatchRoom),
+    lobby: defineRoom(LobbyRoom),
+    duel: defineRoom(DuelRoom).enableRealtimeListing(),
   },
 });
 

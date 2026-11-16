@@ -1,0 +1,16 @@
+[Unit]
+Description=Duelo na Masmorra game server (Colyseus)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=game
+WorkingDirectory=/opt/simplegame
+Environment=NODE_ENV=production
+ExecStart=/usr/bin/npm run start -w server
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

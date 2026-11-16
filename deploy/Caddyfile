@@ -1,0 +1,6 @@
+# Caddy obtains and renews the TLS certificate for this host by itself and passes
+# WebSocket upgrades through to the game server.
+__HOST__ {
+	encode zstd gzip
+	reverse_proxy localhost:2567
+}

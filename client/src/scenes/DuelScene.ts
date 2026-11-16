@@ -9,7 +9,8 @@ import { roomTiles } from '../room';
 import { facesLeft, isMoving } from '../facing';
 import { getClient } from '../net';
 import { play } from '../sfx';
-import { buildLine, joinErrorNotice, rivalProgressLine, roundTitle, scoreLine } from '../match';
+import { puff } from '../fx';
+import { buildLine, floorDoneResendDue, joinErrorNotice, rivalProgressLine, roundTitle, scoreLine } from '../match';
 import { BLEED, VIEW_H, VIEW_W, WORLD_W, ZOOM, fitCameras, uiText } from '../view';
 import { drawBackdrop } from '../backdrop';
 
@@ -83,6 +84,9 @@ export class DuelScene extends Phaser.Scene {
   private terminal = false;
   private leaving = false;
   private lastCountdown = 0;
+  /** This round's floor report, kept to re-send until the server shows it recorded. */
+  private floorReport?: { items: string[]; died: boolean };
+  private floorReportAt = 0;
 
   constructor() {
     super('DuelScene');
@@ -105,6 +109,7 @@ export class DuelScene extends Phaser.Scene {
     this.shownPhase = '';
     this.shownSeed = -1;
     this.doneSeed = null;
+    this.floorReport = undefined;
     this.terminal = false;
     this.leaving = false;
   }
@@ -136,11 +141,16 @@ export class DuelScene extends Phaser.Scene {
 
     const onProgress = (msg: { cleared: number; active: boolean }) => this.room?.send('progress', msg);
     const onFloorDone = (msg: { items: string[]; died: boolean }) => this.floorDone(msg);
+    const onLeaveMatch = () => this.scene.start('MenuScene');
     this.game.events.on('floor-progress', onProgress);
     this.game.events.on('floor-done', onFloorDone);
+    this.game.events.on('leave-match', onLeaveMatch);
+    this.registry.set('netNotice', '');
     this.events.once('shutdown', () => {
+      this.registry.set('netNotice', '');
       this.game.events.off('floor-progress', onProgress);
       this.game.events.off('floor-done', onFloorDone);
+      this.game.events.off('leave-match', onLeaveMatch);
       this.stopFloor();
       this.leave();
     });
@@ -205,8 +215,8 @@ export class DuelScene extends Phaser.Scene {
       this.bullets.get(String(key))?.destroy();
       this.bullets.delete(String(key));
     });
-    room.onDrop(() => this.netNotice.setText('Reconectando...'));
-    room.onReconnect(() => this.netNotice.setText(''));
+    room.onDrop(() => this.setNetNotice('Reconectando...'));
+    room.onReconnect(() => this.setNetNotice(''));
     room.onLeave((code: number) => {
       if (this.leaving) return;
       this.stopFloor();
@@ -273,7 +283,10 @@ export class DuelScene extends Phaser.Scene {
     this.shownSeed = state.seed;
     this.results?.destroy();
     this.results = undefined;
-    this.cancel.setVisible(state.phase === 'waiting');
+    // Waiting for a rival (closes the room) or for the rival's floor (leaves the match, a loss):
+    // nobody can be held on a screen with no way out.
+    const floorWait = state.phase === 'floor' && this.doneSeed === state.seed;
+    this.cancel.setText(floorWait ? 'Sair da partida' : 'Voltar').setVisible(state.phase === 'waiting' || floorWait);
     if (state.phase !== 'floor' || this.doneSeed === state.seed) this.stopFloor();
     const duelVisible = state.phase !== 'floor' || this.doneSeed === state.seed;
     this.world.setVisible(duelVisible);
@@ -308,6 +321,13 @@ export class DuelScene extends Phaser.Scene {
     const mine = players.find(([id]) => id === this.me)?.[1];
     const rival = players.find(([id]) => id !== this.me)?.[1];
     this.registry.set('rival', rival ? rivalProgressLine(rival.cleared, rival.floorDone) : '');
+    if (this.floorReport && floorDoneResendDue({
+      phase: state.phase, doneSeed: this.doneSeed, seed: state.seed,
+      serverDone: mine?.floorDone === true, now: this.time.now, lastSent: this.floorReportAt,
+    })) {
+      this.room?.send('floorDone', this.floorReport);
+      this.floorReportAt = this.time.now;
+    }
     this.score.setText(state.phase === 'waiting' ? '' : scoreLine(state.mode, state.round, mine?.wins ?? 0, rival?.wins ?? 0));
     if (state.phase === 'floor' && this.doneSeed === state.seed) {
       this.banner.setText('Esperando o oponente...');
@@ -319,9 +339,10 @@ export class DuelScene extends Phaser.Scene {
     } else if (state.phase === 'roundOver') {
       this.sub.setText(scoreLine(state.mode, state.round, mine?.wins ?? 0, rival?.wins ?? 0));
     } else if (state.phase === 'over' && this.rematchBtn) {
-      if (!rival) {
+      if (!rival || rival.left) {
         this.rematchBtn.setVisible(false);
-        this.sub.setText('O oponente saiu');
+        // A forfeit already says it in the results; only a leave after the match needs saying.
+        this.sub.setText(state.reason === 'saiu' || state.reason === 'conexao' ? '' : 'O oponente saiu');
       } else if (mine?.rematch) {
         this.rematchBtn.setVisible(false);
         this.sub.setText('Esperando o oponente aceitar...');
@@ -356,6 +377,8 @@ export class DuelScene extends Phaser.Scene {
     const state = this.room?.state as any;
     if (!state || state.phase !== 'floor' || this.doneSeed === state.seed) return;
     this.doneSeed = state.seed;
+    this.floorReport = msg;
+    this.floorReportAt = this.time.now;
     this.room!.send('floorDone', msg);
     this.shownPhase = '';
   }
@@ -386,6 +409,7 @@ export class DuelScene extends Phaser.Scene {
       play('hurt');
     }
     if (p.hp < f.lastHp && !mine) play('hit');
+    if (p.hp <= 0 && f.lastHp > 0) puff(this, this.world, ROOM_OFFSET_X + x, feetY - 8, mine ? 0xffe08a : 0xb0d8ff, 10, 14);
     const flashing = p.hp > 0 && (p.hp < f.lastHp || p.invuln > 30 - FLASH_TICKS);
     if (flashing && !mine) f.sprite.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
     else f.sprite.clearTint();
@@ -422,10 +446,17 @@ export class DuelScene extends Phaser.Scene {
     }
   }
 
+  /** Connection notice, shown on the duel screens and (through the registry) on the floor. */
+  private setNetNotice(text: string) {
+    this.netNotice.setText(text);
+    this.registry.set('netNotice', text);
+  }
+
   /** The match is unreachable: say why and only offer the way back. */
   private endForGood(title: string) {
     if (this.terminal) return;
     this.terminal = true;
+    this.setNetNotice('');
     this.world.setVisible(true);
     this.ui.setVisible(true);
     this.results?.destroy();

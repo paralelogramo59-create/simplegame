@@ -30,3 +30,22 @@ export function joinErrorNotice(error: unknown, joining: boolean): string {
   if (!answered) return 'Servidor offline';
   return joining ? 'Sala cheia ou fechada' : 'Não foi possível criar a sala';
 }
+
+/** Minimum time between two sends of the same floor report. */
+export const FLOOR_DONE_RESEND_MS = 3000;
+
+/**
+ * Whether to send this phone's floor report again. A message sent into a socket that is
+ * dying (e.g. Wi-Fi to 4G) is lost without an error, so the report repeats until the
+ * server's state shows it recorded. The server ignores duplicates.
+ */
+export function floorDoneResendDue(s: {
+  phase: string;
+  doneSeed: number | null;
+  seed: number;
+  serverDone: boolean;
+  now: number;
+  lastSent: number;
+}): boolean {
+  return s.phase === 'floor' && s.doneSeed === s.seed && !s.serverDone && s.now - s.lastSent >= FLOOR_DONE_RESEND_MS;
+}

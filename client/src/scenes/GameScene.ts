@@ -18,6 +18,7 @@ import {
 } from '@simplegame/shared';
 import { minimapCells } from '../hud';
 import { play } from '../sfx';
+import { puff } from '../fx';
 import { ANIM, FRAME, ITEM_FRAME, TEX } from './BootScene';
 import { readKeyboard, type KeyState } from '../input/keyboard';
 import { TouchSticks } from '../input/TouchSticks';
@@ -85,6 +86,7 @@ export class GameScene extends Phaser.Scene {
   /** Any real input since the last progress report (idle forfeits are judged from these). */
   private sawInput = false;
   private rivalText?: Phaser.GameObjects.Text;
+  private netText?: Phaser.GameObjects.Text;
 
   constructor() {
     super('GameScene');
@@ -124,6 +126,10 @@ export class GameScene extends Phaser.Scene {
     this.touch = new TouchSticks(this, this.ui, this.uiCam);
     if (this.online) {
       this.rivalText = this.toUi(this.add.text(VIEW_W - 16, VIEW_H - 16, '', uiText(24, '#ffffff')).setOrigin(1, 1).setDepth(70));
+      this.netText = this.toUi(this.add.text(VIEW_W / 2, 16, '', uiText(28, '#ff9f8a')).setOrigin(0.5, 0).setDepth(95));
+      // Leaving mid-floor ends the match as a loss; DuelScene owns the room and does it.
+      this.toUi(this.add.text(16, VIEW_H - 16, 'Sair', uiText(26, '#ffffff')).setOrigin(0, 1).setDepth(70)
+        .setInteractive().on('pointerup', () => this.game.events.emit('leave-match')));
       this.time.addEvent({ delay: PROGRESS_MS, loop: true, callback: () => this.reportProgress() });
     } else {
       this.toUi(this.add.text(16, VIEW_H - 16, 'Menu', uiText(26, '#ffffff')).setOrigin(0, 1).setDepth(70)
@@ -143,6 +149,7 @@ export class GameScene extends Phaser.Scene {
     const portrait = this.sys.game.device.input.touch && isPortrait(window.innerWidth, window.innerHeight);
     this.rotateNotice.setVisible(portrait);
     this.rivalText?.setText(String(this.registry.get('rival') ?? ''));
+    this.netText?.setText(String(this.registry.get('netNotice') ?? ''));
     if (portrait || this.ended) return;
     const input = this.getInput();
     if (isMoving(input) || input.aimX !== 0 || input.aimY !== 0) this.sawInput = true;
@@ -354,7 +361,10 @@ export class GameScene extends Phaser.Scene {
     }
     for (const [id, body] of this.bodies) {
       if (live.has(id)) continue;
-      if (this.enemyHp.has(id)) play('enemyDie');
+      if (this.enemyHp.has(id)) {
+        play('enemyDie');
+        puff(this, this.world, body.sprite.x, body.sprite.y - 6, 0xc8f5b0);
+      }
       body.sprite.destroy();
       body.shadow?.destroy();
       this.bodies.delete(id);

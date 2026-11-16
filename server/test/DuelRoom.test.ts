@@ -127,6 +127,29 @@ describe('DuelRoom', () => {
     expect(room.state.players.get(a.sessionId)!.speed).toBe(simA.stats.speed);
   });
 
+  it('shows the duel health of each player from the countdown on', async () => {
+    const { room, a, b } = await floorRoom('single', { countdownMs: 900 });
+    a.send('floorDone', { items: [], died: true });
+    b.send('floorDone', { items: [], died: false });
+    await until(() => room.state.phase === 'countdown');
+    await sleep(50);
+    expect(room.state.players.get(a.sessionId)!.hp).toBe(3);
+    expect(room.state.players.get(b.sessionId)!.hp).toBe(6);
+  });
+
+  it('starts each duel without inputs left over from before it', async () => {
+    const { room, a, b } = await floorRoom('bo3', { countdownMs: 300 });
+    await finishFloors(room, a, b);
+    await knockOut(room, a, b);
+    send(a, 6, { moveX: 1 });
+    await until(() => room.state.phase === 'floor');
+    a.send('floorDone', { items: [], died: false });
+    b.send('floorDone', { items: [], died: false });
+    await until(() => room.state.phase === 'fight', 3000);
+    await sleep(150);
+    expect(room.state.players.get(a.sessionId)!.x).toBe(DUEL_SPAWN[0].x);
+  });
+
   it('refuses a third player', async () => {
     const { room } = await fightingRoom();
     await expect(colyseus.connectTo(room, { name: 'Cris' })).rejects.toThrow();
@@ -206,6 +229,17 @@ describe('DuelRoom', () => {
     await until(() => room.state.phase === 'over');
     expect(room.state.winner).toBe(a.sessionId);
     expect(room.state.reason).toBe('saiu');
+  });
+
+  it('marks a player who left mid-match and refuses a rematch against them', async () => {
+    const { room, a, b } = await floorRoom();
+    await b.leave();
+    await until(() => room.state.phase === 'over');
+    expect(room.state.players.get(b.sessionId)?.left).toBe(true);
+    a.send('rematch');
+    await sleep(200);
+    expect(room.state.players.get(a.sessionId)!.rematch).toBe(false);
+    expect(room.state.phase).toBe('over');
   });
 
   it('removes a player who leaves after the match, so the other sees them gone', async () => {

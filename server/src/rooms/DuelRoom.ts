@@ -85,7 +85,8 @@ export class DuelRoom extends Room<{ state: DuelState; metadata: { host: string;
     },
     rematch: (client: Client) => {
       const p = this.state.players.get(client.sessionId);
-      if (!p || this.state.phase !== 'over' || this.state.players.size < 2) return;
+      const everyonePresent = this.state.players.size === 2 && [...this.state.players.values()].every((q) => !q.left);
+      if (!p || this.state.phase !== 'over' || !everyonePresent) return;
       p.rematch = true;
       if ([...this.state.players.values()].every((q) => q.rematch)) {
         for (const q of this.state.players.values()) q.wins = 0;
@@ -136,6 +137,11 @@ export class DuelRoom extends Room<{ state: DuelState; metadata: { host: string;
   onLeave(client: Client, code?: number) {
     const phase = this.state.phase;
     if (PLAYING.has(phase)) {
+      const p = this.state.players.get(client.sessionId);
+      if (p) {
+        p.left = true;
+        p.connected = false;
+      }
       this.finish(this.otherThan(client.sessionId), code === CloseCode.CONSENTED ? 'saiu' : 'conexao');
       return;
     }
@@ -170,6 +176,18 @@ export class DuelRoom extends Room<{ state: DuelState; metadata: { host: string;
   }
 
   private startCountdown() {
+    // Build the duel now, so both phones show each fighter's health and speed during
+    // the countdown instead of changing at "go".
+    const ids = [...this.state.players.keys()];
+    const builds = ids.map((id) => this.builds.get(id) ?? { items: [], died: false });
+    this.sim = createDuel(ids.map((id, i) => ({ id, stats: computeStats(DEFAULT_STATS, builds[i].items) })));
+    this.sim.players.forEach((p, i) => {
+      p.hp = duelHp(p.stats.maxHp, builds[i].died);
+      const s = this.state.players.get(p.id)!;
+      s.maxHp = p.stats.maxHp;
+      s.speed = p.stats.speed;
+    });
+    this.syncState();
     this.state.phase = 'countdown';
     this.state.countdown = COUNTDOWN_STEPS;
     const tick = this.clock.setInterval(() => {
@@ -180,19 +198,14 @@ export class DuelRoom extends Room<{ state: DuelState; metadata: { host: string;
     }, this.countdownMs / COUNTDOWN_STEPS);
   }
 
-  /** Each player fights with the stats of the build they brought from the floor. */
+  /** The duel built at the countdown starts; inputs sent before it are thrown away. */
   private startFight() {
     const ids = [...this.state.players.keys()];
-    const builds = ids.map((id) => this.builds.get(id) ?? { items: [], died: false });
-    this.sim = createDuel(ids.map((id, i) => ({ id, stats: computeStats(DEFAULT_STATS, builds[i].items) })));
-    this.sim.players.forEach((p, i) => {
-      p.hp = duelHp(p.stats.maxHp, builds[i].died);
-      const s = this.state.players.get(p.id)!;
-      s.maxHp = p.stats.maxHp;
-      s.speed = p.stats.speed;
-    });
     const now = this.clock.currentTime;
-    for (const id of ids) this.lastActive.set(id, now);
+    for (const id of ids) {
+      this.inputs.get(id).clear();
+      this.lastActive.set(id, now);
+    }
     this.state.phase = 'fight';
     this.syncState();
   }

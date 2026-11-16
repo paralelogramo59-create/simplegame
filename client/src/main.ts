@@ -21,6 +21,9 @@ const game = new Phaser.Game({
   scene: [BootScene, MenuScene, GameScene, DuelScene],
 });
 
+// In fullscreen (Android), keep the phone in landscape.
+game.scale.on('enterfullscreen', () => game.scale.lockOrientation('landscape'));
+
 // Browsers allow audio only after a gesture; every tap or key press makes sure it is on.
 for (const event of ['pointerdown', 'touchend', 'keydown']) window.addEventListener(event, unlockAudio, { passive: true });
 

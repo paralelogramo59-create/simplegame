@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildLine, rivalProgressLine, scoreLine, roundTitle, joinErrorNotice } from '../src/match';
+import { buildLine, rivalProgressLine, scoreLine, roundTitle, joinErrorNotice, floorDoneResendDue } from '../src/match';
 
 describe('scoreLine', () => {
   it('shows round and score only in best of 3', () => {
@@ -43,5 +43,19 @@ describe('joinErrorNotice', () => {
   });
   it('says the room could not be created when the server refused that', () => {
     expect(joinErrorNotice(Object.assign(new Error('nope'), { code: 4210 }), false)).toBe('Não foi possível criar a sala');
+  });
+});
+
+describe('floorDoneResendDue', () => {
+  const base = { phase: 'floor', doneSeed: 7, seed: 7, serverDone: false, now: 10_000, lastSent: 6_000 };
+  it('re-sends while the server has not recorded the floor, at most every 3 s', () => {
+    expect(floorDoneResendDue(base)).toBe(true);
+    expect(floorDoneResendDue({ ...base, lastSent: 8_000 })).toBe(false);
+  });
+  it('stops once the server has it, or the round moved on', () => {
+    expect(floorDoneResendDue({ ...base, serverDone: true })).toBe(false);
+    expect(floorDoneResendDue({ ...base, phase: 'countdown' })).toBe(false);
+    expect(floorDoneResendDue({ ...base, seed: 8 })).toBe(false);
+    expect(floorDoneResendDue({ ...base, doneSeed: null })).toBe(false);
   });
 });

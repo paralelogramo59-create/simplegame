@@ -28,6 +28,8 @@ export const DuelPlayerState = schema({
   items: t.array('string'),
   /** Asked for a rematch on the results screen. */
   rematch: t.boolean().default(false),
+  /** Left (or lost the connection) mid-match; kept so the results can still show their build. */
+  left: t.boolean().default(false),
 }, 'DuelPlayerState');
 export type DuelPlayerState = SchemaType<typeof DuelPlayerState>;
 

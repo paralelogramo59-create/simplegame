@@ -24,7 +24,7 @@ import {
   TILE,
 } from './constants';
 import { createRng, rand } from './rng';
-import type { Bullet, Enemy, EnemyKind, Input, RoomState, Stats } from './types';
+import type { Bullet, Enemy, EnemyKind, Input, Player, RoomState, Stats } from './types';
 
 /** Non-finite components become 0; vectors longer than 1 are scaled to length 1. */
 function sanitise(x: number, y: number): { x: number; y: number } {
@@ -83,11 +83,9 @@ export function step(state: RoomState, input: Input, stats: Stats): void {
   const p = state.player;
   if (p.hp <= 0) return;
 
-  const move = sanitise(input.moveX, input.moveY);
-  p.x = clamp(p.x + move.x * stats.speed * DT, TILE + PLAYER_RADIUS, ROOM_W - TILE - PLAYER_RADIUS);
-  p.y = clamp(p.y + move.y * stats.speed * DT, TILE + PLAYER_RADIUS, ROOM_H - TILE - PLAYER_RADIUS);
+  applyMove(p, input, stats.speed);
 
-  fire(state, input, stats);
+  fireShots(state, p, input, stats, state.bullets);
   state.bullets = moveBullets(state.bullets);
   hitEnemies(state);
   const frozen = state.grace > 0;
@@ -99,8 +97,15 @@ export function step(state: RoomState, input: Input, stats: Stats): void {
   state.cleared = state.enemies.length === 0;
 }
 
-function fire(state: RoomState, input: Input, stats: Stats): void {
-  const p = state.player;
+/** Moves a body by one tick of input at `speed` px/s and keeps it inside the walls. Shared with prediction. */
+export function applyMove(p: { x: number; y: number }, input: Input, speed: number): void {
+  const move = sanitise(input.moveX, input.moveY);
+  p.x = clamp(p.x + move.x * speed * DT, TILE + PLAYER_RADIUS, ROOM_W - TILE - PLAYER_RADIUS);
+  p.y = clamp(p.y + move.y * speed * DT, TILE + PLAYER_RADIUS, ROOM_H - TILE - PLAYER_RADIUS);
+}
+
+/** Counts the fire cooldown down and, when aiming and ready, appends the player's shots to `out`. */
+export function fireShots(state: { nextId: number }, p: Player, input: Input, stats: Stats, out: Bullet[]): void {
   if (p.fireCooldown > 0) p.fireCooldown--;
   const aim = sanitise(input.aimX, input.aimY);
   const len = Math.hypot(aim.x, aim.y);
@@ -109,7 +114,7 @@ function fire(state: RoomState, input: Input, stats: Stats): void {
   const ttl = Math.round((stats.range / stats.shotSpeed) * TICK_RATE);
   for (let i = 0; i < stats.shotCount; i++) {
     const angle = base + (i - (stats.shotCount - 1) / 2) * SPREAD;
-    state.bullets.push({
+    out.push({
       id: state.nextId++,
       x: p.x,
       y: p.y,
@@ -126,7 +131,7 @@ function fire(state: RoomState, input: Input, stats: Stats): void {
 }
 
 /** Moves bullets; removes those out of range or touching a wall. */
-function moveBullets(bullets: Bullet[]): Bullet[] {
+export function moveBullets(bullets: Bullet[]): Bullet[] {
   return bullets.filter((b) => {
     b.x += b.vx * DT;
     b.y += b.vy * DT;

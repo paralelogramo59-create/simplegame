@@ -6,3 +6,4 @@ export * from './stepper';
 export * from './items';
 export * from './floor';
 export * from './floorSim';
+export * from './duel';

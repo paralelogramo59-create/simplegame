@@ -1,4 +1,5 @@
 import { listen } from '@colyseus/tools';
 import app from './app.config.js';
 
-listen(app, 2567);
+// Port from the PORT environment variable when the host sets one (Render does), else 2567.
+listen(app);

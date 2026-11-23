@@ -67,9 +67,24 @@ Server tests start a real in-process Colyseus server; nothing is mocked.
 
 ## Publishing
 
-Two parts: the game server on a small always-on VM, and the web client on Netlify.
+Two parts: the game server, and the web client on Netlify.
 
-### 1. Game server (Oracle Cloud, Always Free, São Paulo)
+### 1. Game server on Render (free)
+
+`render.yaml` describes the service (free plan, Virginia region, Node from `.node-version`).
+
+1. Sign in to https://render.com with GitHub and let Render read this repo.
+2. **New > Blueprint**, pick this repo and the `main` branch, then **Deploy Blueprint**.
+3. When the deploy is live, opening the service URL (`https://<name>.onrender.com`) shows
+   `Colyseus <version>`. That URL is the server address for the client build below.
+
+Free services sleep after 15 minutes without traffic; the first visitor then waits about a
+minute while it wakes (the menu keeps retrying). Every push to `main` redeploys it.
+
+### 1b. Game server on your own Ubuntu VM (alternative)
+
+Oracle Cloud's Always Free VM in São Paulo is closer to Brazilian players, but in November
+2026 its sign-up from Brazil only offered the Corporate (CNPJ) customer type.
 
 1. In the Oracle Cloud console, create a compute instance in your home region: Ubuntu 24.04,
    shape VM.Standard.A1.Flex (1 OCPU, 6 GB) or VM.Standard.E2.1.Micro if Ampere is out of

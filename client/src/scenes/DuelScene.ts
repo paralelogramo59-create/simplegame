@@ -4,7 +4,7 @@ import { applyMove, PLAYER_RADIUS, ROOM_COLS, ROOM_ROWS, TILE, type Input } from
 import { ANIM, FRAME, TEX } from './BootScene';
 import { readKeyboard, type KeyState } from '../input/keyboard';
 import { TouchSticks } from '../input/TouchSticks';
-import { isPortrait } from '../orientation';
+import { askToRotate } from '../orientation';
 import { roomTiles } from '../room';
 import { facesLeft, isMoving } from '../facing';
 import { getClient } from '../net';
@@ -258,7 +258,7 @@ export class DuelScene extends Phaser.Scene {
   }
 
   update(time: number) {
-    this.rotateNotice.setVisible(this.sys.game.device.input.touch && isPortrait(window.innerWidth, window.innerHeight));
+    this.rotateNotice.setVisible(askToRotate(this.sys.game.device.os, window.innerWidth, window.innerHeight));
     const room = this.room;
     if (!room || !this.predict || !this.wire || this.terminal) return;
     const state = room.state as any;

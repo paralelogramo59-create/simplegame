@@ -24,7 +24,7 @@ import { createTapConfirm } from '../match';
 import { ANIM, FRAME, ITEM_FRAME, TEX } from './BootScene';
 import { readKeyboard, type KeyState } from '../input/keyboard';
 import { TouchSticks } from '../input/TouchSticks';
-import { isPortrait } from '../orientation';
+import { askToRotate } from '../orientation';
 import { roomTiles } from '../room';
 import { facesLeft, isMoving } from '../facing';
 import { BLEED, VIEW_H, VIEW_W, WORLD_W, ZOOM, fitCameras, uiText } from '../view';
@@ -160,7 +160,7 @@ export class GameScene extends Phaser.Scene {
 
   update(_time: number, delta: number) {
     // Only phones and tablets are asked to rotate; a tall desktop window just shows more dungeon.
-    const portrait = this.sys.game.device.input.touch && isPortrait(window.innerWidth, window.innerHeight);
+    const portrait = askToRotate(this.sys.game.device.os, window.innerWidth, window.innerHeight);
     this.rotateNotice.setVisible(portrait);
     this.rivalText?.setText(String(this.registry.get('rival') ?? ''));
     this.netText?.setText(String(this.registry.get('netNotice') ?? ''));

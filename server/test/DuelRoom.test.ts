@@ -102,6 +102,20 @@ describe('DuelRoom', () => {
     expect(await removed).toBe(room.roomId);
   });
 
+  it('a private room (invite) never reaches the lobby list, but joins by id and plays', async () => {
+    const lobby = await colyseus.sdk.joinOrCreate('lobby', { filter: { name: 'duel' } });
+    const seen: string[] = [];
+    lobby.onMessage('+', ([id]: [string]) => seen.push(id));
+    const hidden = await colyseus.createRoom<DuelRoom>('duel', { v: PROTOCOL_VERSION, name: 'Ana', private: true });
+    const open = await colyseus.createRoom<DuelRoom>('duel', { v: PROTOCOL_VERSION, name: 'Caio' });
+    await until(() => seen.includes(open.roomId));
+    await colyseus.connectTo(hidden, { v: PROTOCOL_VERSION, name: 'Ana' });
+    await colyseus.connectTo(hidden, { v: PROTOCOL_VERSION, name: 'Bia' });
+    expect(hidden.state.phase).toBe('floor');
+    await sleep(50);
+    expect(seen).not.toContain(hidden.roomId);
+  });
+
   it('starts round 1 on a seeded floor when the second player joins, and locks', async () => {
     const room = await colyseus.createRoom<DuelRoom>('duel', { v: PROTOCOL_VERSION, name: 'Ana', mode: 'bo3' });
     await colyseus.connectTo(room, { v: PROTOCOL_VERSION, name: 'Ana' });

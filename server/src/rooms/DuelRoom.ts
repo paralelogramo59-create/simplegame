@@ -28,6 +28,8 @@ export interface DuelCreateOptions {
   mode?: DuelMode;
   /** Client protocol version; must equal PROTOCOL_VERSION. */
   v?: number;
+  /** An invite room: kept out of the lobby list, joined only by its id (the invite link). */
+  private?: boolean;
 }
 
 const COUNTDOWN_STEPS = 3;
@@ -110,6 +112,7 @@ export class DuelRoom extends Room<{ state: DuelState; metadata: { host: string;
     const mode: DuelMode = options.mode === 'bo3' ? 'bo3' : 'single';
     this.state.mode = mode;
     this.setMetadata({ host: cleanName(options.name), mode });
+    if (options.private === true) void this.setPrivate(true);
     this.setFixedTimestep(() => this.step(), TICK_RATE);
   }
 

@@ -12,6 +12,7 @@ import { getClient } from '../net';
 import { play } from '../sfx';
 import { puff } from '../fx';
 import { inviteUrl, shareInvite, shareMessage } from '../invite';
+import { setMood } from '../music';
 import { addResult, countsOnLeave, leaveOutcome, localStore, outcomeOf, readRecord, saveRecord, shouldCount, type Outcome } from '../record';
 import { buildLine, createTapConfirm, floorDoneResendDue, joinErrorNotice, reasonLine, rivalProgressLine, roundTitle, scoreLine } from '../match';
 import { onTap } from '../press';
@@ -27,6 +28,9 @@ const SNAP_PX = 40;
 const FLASH_TICKS = 3;
 /** Window for the second tap that confirms leaving a match. */
 const LEAVE_CONFIRM_MS = 3000;
+
+/** Phases with the duel loop; waiting and the results go back to the calm one (the floor sets its own). */
+const DUEL_MUSIC = new Set(['countdown', 'fight', 'roundOver']);
 
 type Target = { mode: 'single' | 'bo3'; invite?: boolean } | { roomId: string };
 
@@ -327,6 +331,8 @@ export class DuelScene extends Phaser.Scene {
   private enterPhase(state: any) {
     const previous = this.shownPhase;
     this.shownPhase = state.phase;
+    if (DUEL_MUSIC.has(state.phase)) setMood('duel');
+    else if (state.phase !== 'floor') setMood('calm');
     this.shownSeed = state.seed;
     if (state.seed !== this.pillarSeed) {
       for (const obj of this.pillars) obj.destroy();

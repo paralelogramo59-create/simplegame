@@ -169,3 +169,8 @@ function noiseBuffer(audio: AudioContext): AudioBuffer {
   for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
   return noise;
 }
+
+/** The shared audio context once unlocked by a tap (the music plays through it too). */
+export function audioContext(): AudioContext | null {
+  return ctx;
+}

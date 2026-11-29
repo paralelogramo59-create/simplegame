@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { setMood } from '../music';
 import {
   createFloor,
   createStepper,
@@ -138,6 +139,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   create() {
+    setMood('calm');
     this.setUpCameras();
     this.keys = this.input.keyboard!.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT') as KeyState;
     this.player = {

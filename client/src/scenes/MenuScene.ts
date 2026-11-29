@@ -5,6 +5,7 @@ import { localStore, readRecord, recordLine } from '../record';
 import { makeNickname, openRooms, roomLabel, type ListedRoom } from '../lobby';
 import { watchLobby } from '../net';
 import { isMuted, play, setMuted } from '../sfx';
+import { isMusicOn, setMood, setMusicOn } from '../music';
 import { onTap as onPress } from '../press';
 import { BLEED, VIEW_H, VIEW_W, fitCameras, uiText } from '../view';
 
@@ -47,6 +48,7 @@ export class MenuScene extends Phaser.Scene {
   }
 
   create() {
+    setMood('calm');
     this.nick = loadNickname();
     const invited = invitedRoom(location.search);
     // Followed once: the address forgets the room, so a failed join (or a reload) lands
@@ -71,8 +73,14 @@ export class MenuScene extends Phaser.Scene {
     this.button(260, 500, 'Como jogar', 26, () => this.showHelp());
     if (this.sys.game.device.fullscreen.available) {
       // Fullscreen hides the browser bars on Android; must start from a tap (pointerup).
-      this.button(VIEW_W - 48, 112, 'Tela cheia', 22, () => this.scale.toggleFullscreen(), 1);
+      this.button(VIEW_W - 48, 172, 'Tela cheia', 22, () => this.scale.toggleFullscreen(), 1);
     }
+    // "Som" silences everything (music included); "Música" only the music.
+    const musicLabel = () => (isMusicOn() ? 'Música: ligada' : 'Música: desligada');
+    const music = this.button(VIEW_W - 48, 112, musicLabel(), 22, () => {
+      setMusicOn(!isMusicOn());
+      (music.list[1] as Phaser.GameObjects.Text).setText(musicLabel());
+    }, 1);
     const soundLabel = () => (isMuted() ? 'Som: desligado' : 'Som: ligado');
     const sound = this.button(VIEW_W - 48, 52, soundLabel(), 22, () => {
       setMuted(!isMuted());

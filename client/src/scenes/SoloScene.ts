@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { setMood } from '../music';
 import {
   arenaFor, botBuild, botInput, computeStats, createBot, createDuel, createStepper, duelHp, stepDuel,
   DEFAULT_STATS, PLAYER_RADIUS, ROOM_COLS, ROOM_ROWS, TILE,
@@ -82,6 +83,7 @@ export class SoloScene extends Phaser.Scene {
   }
 
   create() {
+    setMood('duel');
     // The phone picks the match; from here on the simulation is deterministic.
     const seed = (Date.now() >>> 0) || 1;
     this.botItems = botBuild(seed);

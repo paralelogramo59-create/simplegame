@@ -98,3 +98,56 @@ describe('demon', () => {
     expect(boss.y).toBeCloseTo(40 + ENEMY.demon.speed, 3);
   });
 });
+
+describe('ogre', () => {
+  const firstVolley = (s: RoomState, max = 400) => {
+    for (let t = 0; t < max && s.enemyBullets.length === 0; t++) run(s, 1);
+    return s.enemyBullets.length;
+  };
+  it('after three dashes fires a fan of 5 shots at the player', () => {
+    const s = room(220, 120);
+    spawnEnemy(s, 'ogre', 30, 30);
+    expect(firstVolley(s)).toBe(5);
+  });
+  it('enraged, the fan has 7 shots', () => {
+    const s = room(220, 120);
+    const ogre = spawnEnemy(s, 'ogre', 30, 30);
+    ogre.enraged = true;
+    expect(firstVolley(s)).toBe(7);
+  });
+  it('leaps for 30 ticks, untouchable, then lands with a ring of 10 shots', () => {
+    const s = room(220, 120);
+    const ogre = spawnEnemy(s, 'ogre', 30, 30);
+    ogre.timer2 = 1;
+    run(s, 1);
+    expect(ogre.air).toBe(true);
+    const hp = ogre.hp;
+    s.bullets.push({ id: s.nextId++, x: ogre.x, y: ogre.y, vx: 0, vy: 0, ttl: 3, radius: 2, damage: 1, pierce: 0, hits: [] });
+    run(s, 28);
+    expect(ogre.hp).toBe(hp);
+    expect(ogre.air).toBe(true);
+    run(s, 1);
+    expect(ogre.air).toBe(false);
+    expect(s.enemyBullets).toHaveLength(10);
+  });
+  it('lands on the player for a full heart', () => {
+    const s = room(120, 72);
+    s.player.invuln = 0;
+    const ogre = spawnEnemy(s, 'ogre', 100, 72);
+    ogre.timer2 = 1;
+    run(s, 31);
+    expect(s.player.hp).toBe(4);
+  });
+  it('enraged, leaps twice in a row', () => {
+    const s = room(220, 120);
+    const ogre = spawnEnemy(s, 'ogre', 30, 30);
+    ogre.enraged = true;
+    ogre.timer2 = 1;
+    run(s, 30);
+    expect(ogre.air).toBe(true);
+    run(s, 1);
+    expect(ogre.air).toBe(true);
+    run(s, 30);
+    expect(ogre.air).toBe(false);
+  });
+});

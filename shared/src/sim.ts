@@ -22,10 +22,23 @@ import {
   FIRE_SPREAD,
   FIRE_WARN,
   INVULN_TICKS,
+  OGRE_AIR,
+  OGRE_AIR_SPEED,
+  OGRE_DASHES,
+  OGRE_DASH_SPEED,
+  OGRE_DASH_TICKS,
+  OGRE_FAN,
+  OGRE_FAN_ENRAGED,
+  OGRE_FAN_SPREAD,
+  OGRE_LEAP_EVERY,
+  OGRE_REST,
   PLAYER_RADIUS,
   ROOM_H,
   ROOM_W,
   SHOOTER_DELAY,
+  SLAM_DAMAGE,
+  SLAM_RADIUS,
+  SLAM_SHOTS,
   SPAWN_MIN_DISTANCE,
   SPREAD,
   TICK_RATE,
@@ -88,6 +101,11 @@ export function spawnEnemy(state: RoomState, kind: EnemyKind, x: number, y: numb
     e.timer = DEMON_RING_EVERY;
     e.timer2 = DEMON_RAIN_EVERY;
   }
+  if (kind === 'ogre') {
+    e.timer = OGRE_REST;
+    e.timer2 = OGRE_LEAP_EVERY;
+    e.count = 0;
+  }
   state.enemies.push(e);
   return e;
 }
@@ -109,9 +127,11 @@ export function step(state: RoomState, input: Input, stats: Stats): void {
     separate(state);
   }
   state.enemyBullets = moveBullets(state.enemyBullets);
+  if (p.invuln > 0) p.invuln--;
+  // Telegraphed area hits resolve first: they are the big ones the player was warned about.
+  stepHazards(state, stats);
   touchPlayer(state, frozen, stats);
   hitPlayer(state, stats);
-  stepHazards(state, stats);
   if (state.grace > 0) state.grace--;
   state.cleared = state.enemies.length === 0;
   // A cleared room can no longer hurt: pending area attacks go with its last enemy.
@@ -224,6 +244,7 @@ function actEnemies(state: RoomState): void {
     else if (e.kind === 'shooter') shoot(state, e);
     else if (e.kind === 'charger') charge(state, e);
     else if (e.kind === 'demon') demon(state, e);
+    else if (e.kind === 'ogre') ogre(state, e);
     else if (isBoss(e.kind)) boss(state, e);
   }
 }
@@ -238,7 +259,7 @@ const CONTACT_DEPTH = 1;
  * When one of the two is a shooter, the other takes the whole push.
  */
 function separate(state: RoomState): void {
-  const ground = state.enemies.filter((e) => e.kind !== 'bat');
+  const ground = state.enemies.filter((e) => e.kind !== 'bat' && !e.air);
   for (let i = 0; i < ground.length; i++) {
     for (let j = i + 1; j < ground.length; j++) {
       const a = ground[i], b = ground[j];
@@ -352,6 +373,88 @@ function demon(state: RoomState, e: Enemy): void {
   }
 }
 
+/** Points the enemy's unit direction (vx, vy) at the player. */
+function aimAtPlayer(state: RoomState, e: Enemy): void {
+  const p = state.player;
+  const dx = p.x - e.x, dy = p.y - e.y;
+  const dist = Math.hypot(dx, dy) || 1;
+  e.vx = dx / dist;
+  e.vy = dy / dist;
+}
+
+function startLeap(e: Enemy): void {
+  e.phase = 3;
+  e.air = true;
+  e.timer = OGRE_AIR - 1;
+}
+
+/**
+ * Ogro. Phase 0 rests; 1 winds up a dash aimed at the player; 2 dashes; after OGRE_DASHES
+ * dashes it fires a fan. Phase 3 is Salto Esmagador: in the air (untouchable) its shadow
+ * chases the player, then it lands with a slam and a ring of shots. Enraged: a wider fan
+ * and two leaps in a row.
+ */
+function ogre(state: RoomState, e: Enemy): void {
+  const p = state.player;
+  if (e.phase === 3) {
+    const dx = p.x - e.x, dy = p.y - e.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist > 0) {
+      const travel = Math.min(OGRE_AIR_SPEED * DT, dist);
+      e.x += (dx / dist) * travel;
+      e.y += (dy / dist) * travel;
+    }
+    if (--e.timer > 0) return;
+    e.air = false;
+    state.hazards.push({ id: state.nextId++, kind: 'slam', x: e.x, y: e.y, radius: SLAM_RADIUS, warn: 0, ttl: 1, damage: SLAM_DAMAGE });
+    for (let i = 0; i < SLAM_SHOTS; i++) enemyShot(state, e, (i * 2 * Math.PI) / SLAM_SHOTS, BOSS_SHOT_SPEED);
+    e.count = (e.count ?? 1) - 1;
+    if (e.count > 0) return startLeap(e);
+    e.phase = 0;
+    e.timer = OGRE_REST;
+    return;
+  }
+  e.timer2 = (e.timer2 ?? OGRE_LEAP_EVERY) - 1;
+  if (e.timer2 <= 0 && e.phase === 0) {
+    e.timer2 = OGRE_LEAP_EVERY;
+    e.count = e.enraged ? 2 : 1;
+    return startLeap(e);
+  }
+  if (e.phase === 0) {
+    if (--e.timer > 0) return;
+    e.count = OGRE_DASHES;
+    e.phase = 1;
+    e.timer = CHARGER_WINDUP;
+    aimAtPlayer(state, e);
+    return;
+  }
+  if (e.phase === 1) {
+    if (--e.timer > 0) return;
+    e.phase = 2;
+    e.timer = OGRE_DASH_TICKS;
+    return;
+  }
+  const r = radiusOf(e), travel = OGRE_DASH_SPEED * DT;
+  const x = clamp(e.x + e.vx * travel, TILE + r, ROOM_W - TILE - r);
+  const y = clamp(e.y + e.vy * travel, TILE + r, ROOM_H - TILE - r);
+  const hitWall = x !== e.x + e.vx * travel || y !== e.y + e.vy * travel;
+  e.x = x;
+  e.y = y;
+  if (--e.timer > 0 && !hitWall) return;
+  e.count = (e.count ?? 1) - 1;
+  if (e.count > 0) {
+    e.phase = 1;
+    e.timer = CHARGER_WINDUP;
+    aimAtPlayer(state, e);
+    return;
+  }
+  const aim = Math.atan2(p.y - e.y, p.x - e.x);
+  const n = e.enraged ? OGRE_FAN_ENRAGED : OGRE_FAN;
+  for (let i = 0; i < n; i++) enemyShot(state, e, aim + (i - (n - 1) / 2) * OGRE_FAN_SPREAD, ENEMY_SHOT_SPEED);
+  e.phase = 0;
+  e.timer = OGRE_REST;
+}
+
 /** Stands still and fires one bullet at the player every SHOOTER_DELAY ticks. */
 function shoot(state: RoomState, e: Enemy): void {
   if (--e.timer > 0) return;
@@ -422,7 +525,6 @@ function turn(state: RoomState, e: Enemy): void {
 /** Contact damage. Enemies frozen by grace do not hurt. */
 function touchPlayer(state: RoomState, frozen: boolean, stats: Stats): void {
   const p = state.player;
-  if (p.invuln > 0) p.invuln--;
   if (frozen || !state.enemies.some((e) => !e.air && touching(e, state))) return;
   hurt(p, CONTACT_DAMAGE, stats);
 }

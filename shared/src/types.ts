@@ -51,6 +51,8 @@ export interface Enemy {
   air?: boolean;
   /** A second behaviour timer: a boss's signature attack. */
   timer2?: number;
+  /** Repeats left of the current attack (the ogre's dashes or leaps). */
+  count?: number;
 }
 
 /**

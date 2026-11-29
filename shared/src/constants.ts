@@ -60,6 +60,22 @@ export const FIRE_SPREAD = 40;
 export const FIRE_COUNT = 4;
 export const FIRE_COUNT_ENRAGED = 6;
 
+/** Ogro: rest, then three dashes, then a fan of shots; Salto Esmagador every OGRE_LEAP_EVERY ticks. */
+export const OGRE_REST = 40;
+export const OGRE_DASHES = 3;
+export const OGRE_DASH_SPEED = 140;
+export const OGRE_DASH_TICKS = 12;
+export const OGRE_FAN = 5;
+export const OGRE_FAN_ENRAGED = 7;
+export const OGRE_FAN_SPREAD = 0.25;
+export const OGRE_LEAP_EVERY = 180;
+/** Ticks in the air (the takeoff tick counts); its shadow chases the player at OGRE_AIR_SPEED. */
+export const OGRE_AIR = 30;
+export const OGRE_AIR_SPEED = 70;
+export const SLAM_RADIUS = 16;
+export const SLAM_DAMAGE = 2;
+export const SLAM_SHOTS = 10;
+
 /** speed and shotSpeed in px/s, fireDelay in ticks, range in px. */
 export const DEFAULT_STATS: Stats = {
   maxHp: 6,

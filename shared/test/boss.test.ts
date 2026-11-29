@@ -45,10 +45,10 @@ describe('charger', () => {
   });
 });
 
-describe('boss', () => {
+describe('demon', () => {
   it('fires 8 bullets 45 degrees apart on tick 75, the next burst rotated 22.5', () => {
     const s = room(120, 120);
-    spawnEnemy(s, 'boss', 120, 40);
+    spawnEnemy(s, 'demon', 120, 40);
     run(s, 74);
     expect(s.enemyBullets).toHaveLength(0);
     run(s, 1);
@@ -63,8 +63,8 @@ describe('boss', () => {
   });
   it('walks toward the player', () => {
     const s = room(120, 120);
-    const boss = spawnEnemy(s, 'boss', 120, 40);
+    const boss = spawnEnemy(s, 'demon', 120, 40);
     run(s, 30);
-    expect(boss.y).toBeCloseTo(40 + ENEMY.boss.speed, 3);
+    expect(boss.y).toBeCloseTo(40 + ENEMY.demon.speed, 3);
   });
 });

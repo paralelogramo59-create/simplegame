@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  generateFloor, floorItemPool, DOOR_POINT, FLOOR_GRID, FLOOR_ROOMS, ENEMY,
+  generateFloor, floorItemPool, isBoss, DOOR_POINT, FLOOR_GRID, FLOOR_ROOMS, ENEMY,
   type Dir, type FloorLayout,
 } from '../src/index';
 
@@ -73,7 +73,7 @@ describe('generateFloor', () => {
           continue;
         }
         if (r.kind === 'boss') {
-          expect(r.spawns.map((s) => s.kind)).toEqual(['boss']);
+          expect(r.spawns.map((s) => isBoss(s.kind))).toEqual([true]);
           const door = Object.keys(r.doors)[0] as Dir;
           const b = r.spawns[0];
           expect(Math.hypot(b.x - DOOR_POINT[door].x, b.y - DOOR_POINT[door].y)).toBeGreaterThanOrEqual(40);

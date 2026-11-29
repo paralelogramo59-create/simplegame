@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  createFloor, stepFloor, enterRoom, computeStats, DEFAULT_STATS, DOOR_POINT, OPPOSITE, ENTER_GRACE,
+  createFloor, stepFloor, enterRoom, isBoss, computeStats, DEFAULT_STATS, DOOR_POINT, OPPOSITE, ENTER_GRACE,
   type Dir, type FloorState, type Input, type ItemId,
 } from '../src/index';
 
@@ -176,7 +176,7 @@ describe('pickups', () => {
   it('beating the boss drops its item and the exit', () => {
     const f = createFloor(5);
     enterRoom(f, f.layout.bossId, null);
-    expect(f.room.enemies.map((e) => e.kind)).toEqual(['boss']);
+    expect(f.room.enemies.map((e) => isBoss(e.kind))).toEqual([true]);
     f.room.enemies = [];
     stepFloor(f, idle);
     const kinds = f.room.pickups.map((p) => [p.kind, p.item, p.x, p.y]);

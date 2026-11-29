@@ -28,8 +28,14 @@ export const ENEMY: Record<EnemyKind, { hp: number; radius: number; speed: numbe
   bat: { hp: 2, radius: 5, speed: 55 },
   shooter: { hp: 4, radius: 6, speed: 0 },
   charger: { hp: 5, radius: 6, speed: 150 },
-  boss: { hp: 40, radius: 12, speed: 22 },
+  demon: { hp: 50, radius: 12, speed: 24 },
+  ogre: { hp: 55, radius: 12, speed: 20 },
+  bigZombie: { hp: 60, radius: 12, speed: 14 },
 };
+
+/** One of these guards each floor's last room. */
+export const BOSS_KINDS: readonly EnemyKind[] = ['demon', 'ogre', 'bigZombie'];
+export const isBoss = (kind: EnemyKind): boolean => BOSS_KINDS.includes(kind);
 
 export const BAT_TURN_TICKS = 30;
 export const SHOOTER_DELAY = 60;

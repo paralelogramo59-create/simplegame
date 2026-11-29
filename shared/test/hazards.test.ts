@@ -1,0 +1,88 @@
+import { describe, it, expect } from 'vitest';
+import {
+  createRoom, step, hurt, stepHazards, spawnEnemy, isBoss, generateFloor,
+  BOSS_KINDS, DEFAULT_STATS, ENEMY, INVULN_TICKS, PLAYER_RADIUS,
+  type Hazard, type RoomState,
+} from '../src/index';
+
+const idle = { moveX: 0, moveY: 0, aimX: 0, aimY: 0 };
+const room = (): RoomState => {
+  const s = createRoom(7, DEFAULT_STATS);
+  s.enemies = [];
+  s.player.x = 120;
+  s.player.y = 72;
+  return s;
+};
+const fire = (s: RoomState, x: number, y: number): Hazard => {
+  const h: Hazard = { id: s.nextId++, kind: 'fire', x, y, radius: 12, warn: 30, ttl: 1, damage: 2 };
+  s.hazards.push(h);
+  return h;
+};
+
+describe('hurt', () => {
+  it('takes health once, then invulnerability blocks the next hit', () => {
+    const p = room().player;
+    expect(hurt(p, 2, DEFAULT_STATS)).toBe(true);
+    expect(p.hp).toBe(4);
+    expect(p.invuln).toBe(INVULN_TICKS);
+    expect(hurt(p, 2, DEFAULT_STATS)).toBe(false);
+    expect(p.hp).toBe(4);
+  });
+  it('never takes health below zero', () => {
+    const p = room().player;
+    p.hp = 1;
+    hurt(p, 2, DEFAULT_STATS);
+    expect(p.hp).toBe(0);
+  });
+});
+
+describe('hazards', () => {
+  it('a fire circle is harmless while it warns, then hurts once and is gone', () => {
+    const s = room();
+    fire(s, 120, 72);
+    for (let i = 0; i < 30; i++) stepHazards(s, DEFAULT_STATS);
+    expect(s.player.hp).toBe(6);
+    stepHazards(s, DEFAULT_STATS);
+    expect(s.player.hp).toBe(4);
+    expect(s.hazards).toEqual([]);
+  });
+  it('misses a player just outside its radius', () => {
+    const s = room();
+    fire(s, 120 + 12 + PLAYER_RADIUS + 1, 72);
+    for (let i = 0; i < 31; i++) stepHazards(s, DEFAULT_STATS);
+    expect(s.player.hp).toBe(6);
+  });
+  it('disappears when the room is cleared', () => {
+    const s = room();
+    fire(s, 40, 40);
+    step(s, idle, DEFAULT_STATS);
+    expect(s.hazards).toEqual([]);
+  });
+});
+
+describe('bosses', () => {
+  it('are the demon, the ogre and the big zombie', () => {
+    expect([...BOSS_KINDS].sort()).toEqual(['bigZombie', 'demon', 'ogre']);
+    for (const kind of BOSS_KINDS) expect(isBoss(kind)).toBe(true);
+    expect(isBoss('chaser')).toBe(false);
+  });
+  it('each floor picks one, and every boss shows up across floors', () => {
+    const seen = new Set<string>();
+    for (let seed = 1; seed <= 60; seed++) {
+      const f = generateFloor(seed);
+      const [spawn] = f.rooms[f.bossId].spawns;
+      expect(isBoss(spawn.kind)).toBe(true);
+      seen.add(spawn.kind);
+    }
+    expect(seen.size).toBe(3);
+  });
+  it('becomes enraged the tick its health drops to half', () => {
+    const s = room();
+    s.player.invuln = 100000;
+    const boss = spawnEnemy(s, 'demon', 60, 72);
+    boss.hp = ENEMY.demon.hp / 2 + 1;
+    s.bullets.push({ id: s.nextId++, x: 60, y: 72, vx: 0, vy: 0, ttl: 5, radius: 2, damage: 1, pierce: 0, hits: [] });
+    step(s, idle, DEFAULT_STATS);
+    expect(boss.enraged).toBe(true);
+  });
+});

@@ -22,7 +22,9 @@ const ENEMY_ANIMS: Record<EnemyKind, [prefix: string, frameRate: number]> = {
   bat: ['imp_run_anim_f', 12],
   shooter: ['necromancer_anim_f', 6],
   charger: ['goblin_run_anim_f', 10],
-  boss: ['big_demon_run_anim_f', 8],
+  demon: ['big_demon_run_anim_f', 8],
+  ogre: ['ogre_run_anim_f', 8],
+  bigZombie: ['big_zombie_run_anim_f', 8],
 };
 
 export const ITEM_FRAME: Record<ItemId, string> = {

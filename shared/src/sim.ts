@@ -22,6 +22,7 @@ import {
   SPREAD,
   TICK_RATE,
   TILE,
+  isBoss,
 } from './constants';
 import { createRng, rand } from './rng';
 import type { Bullet, Enemy, EnemyKind, Input, Player, RoomState, Stats } from './types';
@@ -46,6 +47,7 @@ export function createRoom(seed: number, stats: Stats): RoomState {
     enemies: [],
     bullets: [],
     enemyBullets: [],
+    hazards: [],
     pickups: [],
     nextId: 1,
     cleared: false,
@@ -73,7 +75,7 @@ export function spawnEnemy(state: RoomState, kind: EnemyKind, x: number, y: numb
   }
   if (kind === 'shooter') e.timer = SHOOTER_DELAY / 2;
   if (kind === 'charger') e.timer = CHARGER_REST;
-  if (kind === 'boss') e.timer = BOSS_BURST;
+  if (isBoss(kind)) e.timer = BOSS_BURST;
   state.enemies.push(e);
   return e;
 }
@@ -88,16 +90,20 @@ export function step(state: RoomState, input: Input, stats: Stats): void {
   fireShots(state, p, input, stats, state.bullets);
   state.bullets = moveBullets(state.bullets);
   hitEnemies(state);
+  enrage(state);
   const frozen = state.grace > 0;
   if (!frozen) {
     actEnemies(state);
     separate(state);
   }
   state.enemyBullets = moveBullets(state.enemyBullets);
-  touchPlayer(state, frozen);
-  hitPlayer(state);
+  touchPlayer(state, frozen, stats);
+  hitPlayer(state, stats);
+  stepHazards(state, stats);
   if (state.grace > 0) state.grace--;
   state.cleared = state.enemies.length === 0;
+  // A cleared room can no longer hurt: pending area attacks go with its last enemy.
+  if (state.cleared) state.hazards = [];
 }
 
 /** Moves a body by one tick of input at `speed` px/s and keeps it inside the walls. Shared with prediction. */
@@ -152,7 +158,7 @@ export function moveBullets(bullets: Bullet[]): Bullet[] {
 function hitEnemies(state: RoomState): void {
   state.bullets = state.bullets.filter((b) => {
     const target = state.enemies.find((e) =>
-      !b.hits.includes(e.id) && Math.hypot(e.x - b.x, e.y - b.y) < b.radius + radiusOf(e));
+      !e.air && !b.hits.includes(e.id) && Math.hypot(e.x - b.x, e.y - b.y) < b.radius + radiusOf(e));
     if (!target) return true;
     target.hp -= b.damage;
     if (b.pierce <= 0) return false;
@@ -164,6 +170,37 @@ function hitEnemies(state: RoomState): void {
 
 const radiusOf = (e: Enemy) => ENEMY[e.kind].radius;
 
+/** Bosses enter their second phase once, the tick their health first drops to half. */
+function enrage(state: RoomState): void {
+  for (const e of state.enemies) {
+    if (!e.enraged && isBoss(e.kind) && e.hp <= ENEMY[e.kind].hp / 2) e.enraged = true;
+  }
+}
+
+/**
+ * The one way a player loses health: nothing while invulnerable, otherwise the damage
+ * and a fresh invulnerability window. Returns whether health went down.
+ */
+export function hurt(p: Player, damage: number, _stats: Stats): boolean {
+  if (p.invuln > 0) return false;
+  p.hp = Math.max(0, p.hp - damage);
+  p.invuln = INVULN_TICKS;
+  return true;
+}
+
+/** Warnings count down; active hazards hurt a player inside them; spent ones are removed. */
+export function stepHazards(state: RoomState, stats: Stats): void {
+  const p = state.player;
+  state.hazards = state.hazards.filter((h) => {
+    if (h.warn > 0) {
+      h.warn--;
+      return true;
+    }
+    if (h.damage > 0 && Math.hypot(h.x - p.x, h.y - p.y) < h.radius + PLAYER_RADIUS) hurt(p, h.damage, stats);
+    return --h.ttl > 0;
+  });
+}
+
 function touching(e: Enemy, state: RoomState): boolean {
   return Math.hypot(e.x - state.player.x, e.y - state.player.y) < radiusOf(e) + PLAYER_RADIUS;
 }
@@ -174,12 +211,12 @@ function actEnemies(state: RoomState): void {
     else if (e.kind === 'bat') flutter(state, e);
     else if (e.kind === 'shooter') shoot(state, e);
     else if (e.kind === 'charger') charge(state, e);
-    else if (e.kind === 'boss') boss(state, e);
+    else if (isBoss(e.kind)) boss(state, e);
   }
 }
 
 /** Ground enemies that get pushed apart. Shooters stand their ground; bats fly over everything. */
-const PUSHABLE: ReadonlySet<EnemyKind> = new Set<EnemyKind>(['chaser', 'charger', 'boss']);
+const PUSHABLE: ReadonlySet<EnemyKind> = new Set<EnemyKind>(['chaser', 'charger', 'demon', 'ogre', 'bigZombie']);
 /** How far a pushed enemy may sink into the player: enough to touch (and hurt), never enough to cover them. */
 const CONTACT_DEPTH = 1;
 
@@ -294,14 +331,11 @@ function enemyShot(state: RoomState, e: Enemy, angle: number, speed: number): vo
 }
 
 /** An enemy bullet touching the player is used up; it hurts only when the player is not invulnerable. */
-function hitPlayer(state: RoomState): void {
+function hitPlayer(state: RoomState, stats: Stats): void {
   const p = state.player;
   state.enemyBullets = state.enemyBullets.filter((b) => {
     if (Math.hypot(b.x - p.x, b.y - p.y) >= b.radius + PLAYER_RADIUS) return true;
-    if (p.invuln === 0) {
-      p.hp = Math.max(0, p.hp - b.damage);
-      p.invuln = INVULN_TICKS;
-    }
+    hurt(p, b.damage, stats);
     return false;
   });
 }
@@ -341,10 +375,9 @@ function turn(state: RoomState, e: Enemy): void {
 }
 
 /** Contact damage. Enemies frozen by grace do not hurt. */
-function touchPlayer(state: RoomState, frozen: boolean): void {
+function touchPlayer(state: RoomState, frozen: boolean, stats: Stats): void {
   const p = state.player;
   if (p.invuln > 0) p.invuln--;
-  if (frozen || p.invuln > 0 || !state.enemies.some((e) => touching(e, state))) return;
-  p.hp = Math.max(0, p.hp - CONTACT_DAMAGE);
-  p.invuln = INVULN_TICKS;
+  if (frozen || !state.enemies.some((e) => !e.air && touching(e, state))) return;
+  hurt(p, CONTACT_DAMAGE, stats);
 }

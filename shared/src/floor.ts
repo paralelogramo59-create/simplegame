@@ -1,4 +1,4 @@
-import { DOOR_POINT, ENEMY, FLOOR_GRID, FLOOR_ROOMS, ROOM_H, ROOM_W, TILE } from './constants';
+import { BOSS_KINDS, DOOR_POINT, ENEMY, FLOOR_GRID, FLOOR_ROOMS, ROOM_H, ROOM_W, TILE } from './constants';
 import { floorItemPool } from './items';
 import { createRng } from './rng';
 import type { Dir, EnemyKind, FloorLayout, RoomSpec } from './types';
@@ -71,8 +71,9 @@ function tryLayout(seed: number, rng: () => number): FloorLayout | null {
 
   for (const room of rooms) {
     if (room.kind === 'normal') room.spawns = normalSpawns(room.depth, rng);
-    if (room.kind === 'boss') room.spawns = [bossSpawn(room)];
   }
+  // Drawn last, so the rest of the floor stays what it was for this seed.
+  boss.spawns = [bossSpawn(boss, BOSS_KINDS[Math.floor(rng() * BOSS_KINDS.length)])];
   return { seed, rooms, startId: start.id, bossId: boss.id, itemRoomId: item.id, items: floorItemPool(seed) };
 }
 
@@ -95,8 +96,8 @@ function normalSpawns(depth: number, rng: () => number): RoomSpec['spawns'] {
 }
 
 /** The boss stands past the room centre, on the side away from its only door. */
-function bossSpawn(room: RoomSpec): RoomSpec['spawns'][number] {
+function bossSpawn(room: RoomSpec, kind: EnemyKind): RoomSpec['spawns'][number] {
   const door = Object.keys(room.doors)[0] as Dir;
   const [dx, dy] = DELTA[door];
-  return { kind: 'boss', x: ROOM_W / 2 - dx * BOSS_OFFSET, y: ROOM_H / 2 - dy * BOSS_OFFSET };
+  return { kind, x: ROOM_W / 2 - dx * BOSS_OFFSET, y: ROOM_H / 2 - dy * BOSS_OFFSET };
 }

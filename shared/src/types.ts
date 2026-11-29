@@ -32,7 +32,7 @@ export interface Player {
   invuln: number;
 }
 
-export type EnemyKind = 'chaser' | 'bat' | 'shooter' | 'charger' | 'boss';
+export type EnemyKind = 'chaser' | 'bat' | 'shooter' | 'charger' | 'demon' | 'ogre' | 'bigZombie';
 
 export interface Enemy {
   id: number;
@@ -45,6 +45,25 @@ export interface Enemy {
   vy: number;
   timer: number;
   phase: number;
+  /** Second phase: set once when health first drops to half (bosses, the masked orc). */
+  enraged?: boolean;
+  /** Off the ground: bullets pass through it and touching it does not hurt. */
+  air?: boolean;
+}
+
+/**
+ * A telegraphed area attack: harmless for `warn` ticks (drawn as a warning), then active
+ * for `ttl` ticks, hurting a player inside its radius.
+ */
+export interface Hazard {
+  id: number;
+  kind: 'fire' | 'slam' | 'spit' | 'puddle';
+  x: number;
+  y: number;
+  radius: number;
+  warn: number;
+  ttl: number;
+  damage: number;
 }
 
 export interface Bullet {
@@ -104,6 +123,8 @@ export interface RoomState {
   /** Player bullets. */
   bullets: Bullet[];
   enemyBullets: Bullet[];
+  /** Telegraphed area attacks; emptied when the room is cleared. */
+  hazards: Hazard[];
   pickups: Pickup[];
   nextId: number;
   cleared: boolean;

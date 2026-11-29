@@ -7,12 +7,20 @@ import {
   CHARGER_REST,
   CHARGER_WINDUP,
   CONTACT_DAMAGE,
+  DEMON_RAIN_EVERY,
+  DEMON_RING_EVERY,
   DT,
   ENEMY,
   ENEMY_COUNT,
   ENEMY_SHOT_RADIUS,
   ENEMY_SHOT_RANGE,
   ENEMY_SHOT_SPEED,
+  FIRE_COUNT,
+  FIRE_COUNT_ENRAGED,
+  FIRE_DAMAGE,
+  FIRE_RADIUS,
+  FIRE_SPREAD,
+  FIRE_WARN,
   INVULN_TICKS,
   PLAYER_RADIUS,
   ROOM_H,
@@ -76,6 +84,10 @@ export function spawnEnemy(state: RoomState, kind: EnemyKind, x: number, y: numb
   if (kind === 'shooter') e.timer = SHOOTER_DELAY / 2;
   if (kind === 'charger') e.timer = CHARGER_REST;
   if (isBoss(kind)) e.timer = BOSS_BURST;
+  if (kind === 'demon') {
+    e.timer = DEMON_RING_EVERY;
+    e.timer2 = DEMON_RAIN_EVERY;
+  }
   state.enemies.push(e);
   return e;
 }
@@ -211,6 +223,7 @@ function actEnemies(state: RoomState): void {
     else if (e.kind === 'bat') flutter(state, e);
     else if (e.kind === 'shooter') shoot(state, e);
     else if (e.kind === 'charger') charge(state, e);
+    else if (e.kind === 'demon') demon(state, e);
     else if (isBoss(e.kind)) boss(state, e);
   }
 }
@@ -305,6 +318,38 @@ function boss(state: RoomState, e: Enemy): void {
   }
   e.phase = 1 - e.phase;
   e.timer = BOSS_BURST;
+}
+
+/**
+ * Demônio: walks at the player and fires a ring every DEMON_RING_EVERY ticks (rotated half
+ * a gap every other time); Chuva de Fogo every DEMON_RAIN_EVERY ticks. Enraged: more fire,
+ * one circle right on the player, and an aimed volley halfway between rings.
+ */
+function demon(state: RoomState, e: Enemy): void {
+  chase(state, e);
+  const p = state.player;
+  if (--e.timer <= 0) {
+    const offset = e.phase * (Math.PI / BOSS_SHOTS);
+    for (let i = 0; i < BOSS_SHOTS; i++) enemyShot(state, e, offset + (i * 2 * Math.PI) / BOSS_SHOTS, BOSS_SHOT_SPEED);
+    e.phase = 1 - e.phase;
+    e.timer = DEMON_RING_EVERY;
+  } else if (e.enraged && e.timer === DEMON_RING_EVERY / 2) {
+    const aim = Math.atan2(p.y - e.y, p.x - e.x);
+    for (let i = -1; i <= 1; i++) enemyShot(state, e, aim + i * SPREAD, ENEMY_SHOT_SPEED);
+  }
+  e.timer2 = (e.timer2 ?? DEMON_RAIN_EVERY) - 1;
+  if (e.timer2 > 0) return;
+  e.timer2 = DEMON_RAIN_EVERY;
+  const count = e.enraged ? FIRE_COUNT_ENRAGED : FIRE_COUNT;
+  for (let i = 0; i < count; i++) {
+    // Enraged, the first circle lands right where the player stands.
+    const onPlayer = e.enraged && i === 0;
+    const angle = rand(state) * Math.PI * 2;
+    const dist = onPlayer ? 0 : FIRE_RADIUS + rand(state) * (FIRE_SPREAD - FIRE_RADIUS);
+    const x = clamp(p.x + Math.cos(angle) * dist, TILE + FIRE_RADIUS, ROOM_W - TILE - FIRE_RADIUS);
+    const y = clamp(p.y + Math.sin(angle) * dist, TILE + FIRE_RADIUS, ROOM_H - TILE - FIRE_RADIUS);
+    state.hazards.push({ id: state.nextId++, kind: 'fire', x: onPlayer ? p.x : x, y: onPlayer ? p.y : y, radius: FIRE_RADIUS, warn: FIRE_WARN, ttl: 1, damage: FIRE_DAMAGE });
+  }
 }
 
 /** Stands still and fires one bullet at the player every SHOOTER_DELAY ticks. */

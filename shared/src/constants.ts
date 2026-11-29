@@ -49,6 +49,17 @@ export const BOSS_BURST = 75;
 export const BOSS_SHOTS = 8;
 export const BOSS_SHOT_SPEED = 60;
 
+/** Demônio: ring of BOSS_SHOTS every DEMON_RING_EVERY ticks; Chuva de Fogo every DEMON_RAIN_EVERY. */
+export const DEMON_RING_EVERY = 60;
+export const DEMON_RAIN_EVERY = 150;
+/** Fire circles: warning ticks, radius, damage, how far from the player they land, how many. */
+export const FIRE_WARN = 30;
+export const FIRE_RADIUS = 12;
+export const FIRE_DAMAGE = 2;
+export const FIRE_SPREAD = 40;
+export const FIRE_COUNT = 4;
+export const FIRE_COUNT_ENRAGED = 6;
+
 /** speed and shotSpeed in px/s, fireDelay in ticks, range in px. */
 export const DEFAULT_STATS: Stats = {
   maxHp: 6,

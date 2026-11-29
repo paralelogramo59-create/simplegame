@@ -46,20 +46,50 @@ describe('charger', () => {
 });
 
 describe('demon', () => {
-  it('fires 8 bullets 45 degrees apart on tick 75, the next burst rotated 22.5', () => {
+  it('fires 8 bullets 45 degrees apart on tick 60, the next burst rotated 22.5', () => {
     const s = room(120, 120);
     spawnEnemy(s, 'demon', 120, 40);
-    run(s, 74);
+    run(s, 59);
     expect(s.enemyBullets).toHaveLength(0);
     run(s, 1);
     expect(s.enemyBullets).toHaveLength(BOSS_SHOTS);
     const first = s.enemyBullets.map((b) => Math.round(degrees(b.vx, b.vy) * 10) / 10).sort((a, b) => a - b);
     expect(first).toEqual([0, 45, 90, 135, 180, 225, 270, 315]);
     const lastId = Math.max(...s.enemyBullets.map((b) => b.id));
-    run(s, 75);
+    run(s, 60);
     const second = s.enemyBullets.filter((b) => b.id > lastId)
       .map((b) => Math.round(degrees(b.vx, b.vy) * 10) / 10).sort((a, b) => a - b);
     expect(second).toEqual([22.5, 67.5, 112.5, 157.5, 202.5, 247.5, 292.5, 337.5]);
+  });
+  it('rains 4 warned fire circles near the player on tick 150', () => {
+    const s = room(120, 72);
+    spawnEnemy(s, 'demon', 60, 30);
+    run(s, 149);
+    expect(s.hazards).toEqual([]);
+    run(s, 1);
+    expect(s.hazards).toHaveLength(4);
+    for (const h of s.hazards) {
+      // The tick that creates a circle already counts as warning: 30 ticks in all before it lands.
+      expect(h).toMatchObject({ kind: 'fire', warn: 29, radius: 12, damage: 2 });
+      expect(Math.hypot(h.x - s.player.x, h.y - s.player.y)).toBeLessThanOrEqual(40);
+    }
+  });
+  it('enraged, rains 6 circles with one exactly on the player', () => {
+    const s = room(120, 72);
+    const demon = spawnEnemy(s, 'demon', 60, 30);
+    demon.enraged = true;
+    run(s, 150);
+    const rain = s.hazards.filter((h) => h.kind === 'fire');
+    expect(rain).toHaveLength(6);
+    expect(rain.some((h) => h.x === s.player.x && h.y === s.player.y)).toBe(true);
+  });
+  it('enraged, fires a 3-shot aimed volley halfway between rings', () => {
+    const s = room(120, 120);
+    const demon = spawnEnemy(s, 'demon', 120, 40);
+    demon.enraged = true;
+    run(s, 30);
+    expect(s.enemyBullets).toHaveLength(3);
+    for (const b of s.enemyBullets) expect(Math.abs(degrees(b.vx, b.vy) - 90)).toBeLessThan(15);
   });
   it('walks toward the player', () => {
     const s = room(120, 120);

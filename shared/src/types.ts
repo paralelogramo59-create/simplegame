@@ -49,6 +49,8 @@ export interface Enemy {
   enraged?: boolean;
   /** Off the ground: bullets pass through it and touching it does not hurt. */
   air?: boolean;
+  /** A second behaviour timer: a boss's signature attack. */
+  timer2?: number;
 }
 
 /**

@@ -29,8 +29,10 @@ export function joinErrorNotice(error: unknown, joining: boolean): string {
   const code = (error as { code?: unknown })?.code;
   // The page is older (or newer) than the server: only a reload fixes it.
   if (code === VERSION_MISMATCH) return 'Nova versão do jogo. Recarregue a página.';
-  // No code: the server never answered. 5xx: a proxy answered for a game server that is down.
-  if (typeof code !== 'number' || (code >= 500 && code < 600)) return 'Servidor offline';
+  // No code: the server never answered. 5xx: a proxy answered for a game server that is down,
+  // except 520-526, the codes Colyseus itself uses to refuse a room (full, closed, not found).
+  const refused = typeof code === 'number' && code >= 520 && code <= 526;
+  if (typeof code !== 'number' || (code >= 500 && code < 600 && !refused)) return 'Servidor offline';
   return joining ? 'Sala cheia ou fechada' : 'Não foi possível criar a sala';
 }
 

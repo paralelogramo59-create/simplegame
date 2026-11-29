@@ -104,3 +104,13 @@ describe('joinErrorNotice for an old page', () => {
     expect(joinErrorNotice(err, false)).toBe('Nova versão do jogo. Recarregue a página.');
   });
 });
+
+describe('joinErrorNotice with Colyseus 0.18 matchmaking codes (520-526)', () => {
+  it('says the room is full or gone when the server refused the join, not that it is offline', () => {
+    expect(joinErrorNotice(Object.assign(new Error('room "x" is locked'), { code: 522 }), true)).toBe('Sala cheia ou fechada');
+    expect(joinErrorNotice(Object.assign(new Error('room "x" not found'), { code: 522 }), true)).toBe('Sala cheia ou fechada');
+  });
+  it('says the room could not be created when the server refused that', () => {
+    expect(joinErrorNotice(Object.assign(new Error('no handler'), { code: 520 }), false)).toBe('Não foi possível criar a sala');
+  });
+});

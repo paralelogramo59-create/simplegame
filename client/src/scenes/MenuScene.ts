@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { ANIM, TEX } from './BootScene';
+import { invitedRoom } from '../invite';
 import { makeNickname, openRooms, roomLabel, type ListedRoom } from '../lobby';
 import { watchLobby } from '../net';
 import { isMuted, play, setMuted } from '../sfx';
@@ -46,6 +47,13 @@ export class MenuScene extends Phaser.Scene {
 
   create() {
     this.nick = loadNickname();
+    const invited = invitedRoom(location.search);
+    if (invited) {
+      // Followed once: the address forgets the room, so a failed join (or a reload) lands
+      // on the plain menu instead of trying again.
+      history.replaceState(null, '', location.pathname);
+      return this.startDuel({ roomId: invited });
+    }
     fitCameras(this, null, this.cameras.main);
     this.add.text(VIEW_W / 2, 52, 'Duelo na Masmorra', uiText(64)).setOrigin(0.5);
     this.add.sprite(70, 470, TEX.atlas).setScale(4).play(ANIM.playerIdle);
@@ -56,9 +64,10 @@ export class MenuScene extends Phaser.Scene {
       nickText.setText(`Você: ${this.nick}`);
     }, 0);
 
-    this.button(260, 230, 'Criar sala · 1 rodada', 30, () => this.startDuel({ mode: 'single' }));
-    this.button(260, 320, 'Criar sala · Melhor de 3', 30, () => this.startDuel({ mode: 'bo3' }));
-    this.button(260, 410, 'Treinar sozinho', 30, () => this.scene.start('GameScene', { online: false }));
+    this.button(260, 200, 'Criar sala · 1 rodada', 30, () => this.startDuel({ mode: 'single' }));
+    this.button(260, 275, 'Criar sala · Melhor de 3', 30, () => this.startDuel({ mode: 'bo3' }));
+    this.button(260, 350, 'Convidar amigo', 30, () => this.showInvite());
+    this.button(260, 425, 'Treinar sozinho', 30, () => this.scene.start('GameScene', { online: false }));
     this.button(260, 500, 'Como jogar', 26, () => this.showHelp());
     if (this.sys.game.device.fullscreen.available) {
       // Fullscreen hides the browser bars on Android; must start from a tap (pointerup).
@@ -124,7 +133,26 @@ export class MenuScene extends Phaser.Scene {
     close.setDepth(201);
   }
 
-  private startDuel(target: { mode: 'single' | 'bo3' } | { roomId: string }) {
+  /** Invite a friend: pick the match type; the room stays out of the list and is shared by link. */
+  private showInvite() {
+    const shade = this.add.rectangle(-BLEED, -BLEED, VIEW_W + 2 * BLEED, VIEW_H + 2 * BLEED, 0x1b1420, 0.94)
+      .setOrigin(0).setInteractive();
+    const title = this.add.text(VIEW_W / 2, 110, 'Convidar amigo', uiText(48)).setOrigin(0.5);
+    const body = this.add.text(VIEW_W / 2, 180, 'A sala não aparece na lista: só entra quem tiver o link.', uiText(24, '#ffffff'))
+      .setOrigin(0.5);
+    const panel = this.add.container(0, 0, [shade, title, body]).setDepth(200);
+    const buttons = [
+      this.button(VIEW_W / 2 - 170, 290, '1 rodada', 30, () => this.startDuel({ mode: 'single', invite: true })),
+      this.button(VIEW_W / 2 + 170, 290, 'Melhor de 3', 30, () => this.startDuel({ mode: 'bo3', invite: true })),
+      this.button(VIEW_W / 2, 420, 'Cancelar', 28, () => {
+        panel.destroy();
+        buttons.forEach((b) => b.destroy());
+      }),
+    ];
+    buttons.forEach((b) => b.setDepth(201));
+  }
+
+  private startDuel(target: { mode: 'single' | 'bo3'; invite?: boolean } | { roomId: string }) {
     this.scene.start('DuelScene', { ...target, nick: this.nick });
   }
 

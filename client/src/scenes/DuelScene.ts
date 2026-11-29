@@ -11,6 +11,7 @@ import { facesLeft, isMoving } from '../facing';
 import { getClient } from '../net';
 import { play } from '../sfx';
 import { puff } from '../fx';
+import { inviteUrl, shareInvite } from '../invite';
 import { buildLine, createTapConfirm, floorDoneResendDue, joinErrorNotice, reasonLine, rivalProgressLine, roundTitle, scoreLine } from '../match';
 import { onTap } from '../press';
 import { BLEED, VIEW_H, VIEW_W, WORLD_W, ZOOM, fitCameras, orbScale, uiText } from '../view';
@@ -26,7 +27,7 @@ const FLASH_TICKS = 3;
 /** Window for the second tap that confirms leaving a match. */
 const LEAVE_CONFIRM_MS = 3000;
 
-type Target = { mode: 'single' | 'bo3' } | { roomId: string };
+type Target = { mode: 'single' | 'bo3'; invite?: boolean } | { roomId: string };
 
 interface Fighter {
   sprite: Phaser.GameObjects.Sprite;
@@ -46,6 +47,7 @@ interface Fighter {
  */
 export class DuelScene extends Phaser.Scene {
   private target!: Target;
+  private shareBtn!: Phaser.GameObjects.Text;
   private nick = '';
   private room?: Room;
   private predict?: Predict<any>;
@@ -96,7 +98,7 @@ export class DuelScene extends Phaser.Scene {
   }
 
   init(data: Target & { nick: string }) {
-    this.target = 'roomId' in data ? { roomId: data.roomId } : { mode: data.mode };
+    this.target = 'roomId' in data ? { roomId: data.roomId } : { mode: data.mode, invite: data.invite === true };
     this.nick = data.nick;
     this.room = undefined;
     this.predict = undefined;
@@ -147,6 +149,9 @@ export class DuelScene extends Phaser.Scene {
         if (this.cancel.active && this.cancel.text === 'Toque de novo para sair') this.cancel.setText('Sair da partida');
       });
     }));
+    // Invite rooms: the share sheet opens only straight from a tap, so it has its own button.
+    this.shareBtn = this.toUi(this.textButton(VIEW_W / 2, VIEW_H / 2 + 130, 'Compartilhar convite', () => void this.shareLink()))
+      .setVisible(false);
     const shade = this.add.rectangle(-BLEED, -BLEED, VIEW_W + 2 * BLEED, VIEW_H + 2 * BLEED, 0x1b1420, 0.92).setOrigin(0);
     const text = this.add.text(VIEW_W / 2, VIEW_H / 2, 'Gire o celular', uiText(64)).setOrigin(0.5);
     this.rotateNotice = this.toUi(this.add.container(0, 0, [shade, text]).setDepth(100).setVisible(false));
@@ -169,6 +174,11 @@ export class DuelScene extends Phaser.Scene {
     void this.connect();
   }
 
+  /** Whether this phone made the room as an invite (private, shared by link). */
+  private get invite(): boolean {
+    return 'mode' in this.target && this.target.invite === true;
+  }
+
   private toUi<T extends Phaser.GameObjects.GameObject>(obj: T): T {
     this.ui.add(obj);
     return obj;
@@ -182,12 +192,22 @@ export class DuelScene extends Phaser.Scene {
     return button;
   }
 
+  private async shareLink() {
+    if (!this.room) return;
+    const url = inviteUrl(location.origin, this.room.roomId);
+    const result = await shareInvite(url, navigator);
+    if (!this.sys.isActive() || this.shownPhase !== 'waiting') return;
+    if (result === 'shared') this.sub.setText('Convite enviado! Esperando seu amigo...');
+    else if (result === 'copied') this.sub.setText('Link copiado! Cole numa conversa com seu amigo');
+    else if (result === 'shown') this.sub.setText(`Envie este link para seu amigo:\n${url}`);
+  }
+
   private async connect() {
     const client = getClient();
     try {
       this.room = 'roomId' in this.target
         ? await client.joinById(this.target.roomId, { name: this.nick, v: PROTOCOL_VERSION })
-        : await client.create('duel', { name: this.nick, mode: this.target.mode, v: PROTOCOL_VERSION });
+        : await client.create('duel', { name: this.nick, mode: this.target.mode, private: this.target.invite === true, v: PROTOCOL_VERSION });
     } catch (error) {
       this.scene.start('MenuScene', { notice: joinErrorNotice(error, 'roomId' in this.target) });
       return;
@@ -309,6 +329,7 @@ export class DuelScene extends Phaser.Scene {
     const floorWait = state.phase === 'floor' && this.doneSeed === state.seed;
     if (!floorWait || this.cancel.text === 'Voltar') this.cancel.setText(floorWait ? 'Sair da partida' : 'Voltar');
     this.cancel.setVisible(state.phase === 'waiting' || floorWait);
+    this.shareBtn.setVisible(state.phase === 'waiting' && this.invite);
     if (state.phase !== 'floor' || this.doneSeed === state.seed) this.stopFloor();
     const duelVisible = state.phase !== 'floor' || this.doneSeed === state.seed;
     this.world.setVisible(duelVisible);
@@ -319,7 +340,7 @@ export class DuelScene extends Phaser.Scene {
 
     if (state.phase === 'waiting') {
       this.banner.setText('Esperando oponente...');
-      this.sub.setText('A sala aparece na lista para todos');
+      this.sub.setText(this.invite ? 'Mande o convite para um amigo' : 'A sala aparece na lista para todos');
     } else if (state.phase === 'floor' && this.doneSeed !== state.seed) {
       // Each player has their own floor; state.seed only tells rounds apart.
       const mine = state.players.get(this.me);

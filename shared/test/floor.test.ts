@@ -79,8 +79,17 @@ describe('generateFloor', () => {
           expect(Math.hypot(b.x - DOOR_POINT[door].x, b.y - DOOR_POINT[door].y)).toBeGreaterThanOrEqual(40);
           continue;
         }
-        expect(r.spawns).toHaveLength(2 + Math.min(3, r.depth));
-        const allowed = ['chaser', 'bat', ...(r.depth >= 2 ? ['shooter'] : []), ...(r.depth >= 3 ? ['charger'] : [])];
+        // A group of 3 tiny zombies counts as 2; the last pick may overshoot by one.
+        const tinyCount = r.spawns.filter((s) => s.kind === 'tinyZombie').length;
+        expect(tinyCount % 3).toBe(0);
+        const weight = r.spawns.length - tinyCount + (tinyCount / 3) * 2;
+        expect(weight).toBeGreaterThanOrEqual(2 + Math.min(3, r.depth));
+        expect(weight).toBeLessThanOrEqual(3 + Math.min(3, r.depth));
+        const allowed = [
+          'chaser', 'bat', 'tinyZombie',
+          ...(r.depth >= 2 ? ['shooter', 'skeleton', 'pumpkin'] : []),
+          ...(r.depth >= 3 ? ['charger', 'orc'] : []),
+        ];
         r.spawns.forEach((s, i) => {
           expect(allowed).toContain(s.kind);
           const rad = ENEMY[s.kind].radius;
@@ -89,7 +98,10 @@ describe('generateFloor', () => {
           expect(s.y).toBeGreaterThanOrEqual(16 + rad);
           expect(s.y).toBeLessThanOrEqual(144 - 16 - rad);
           for (const p of Object.values(DOOR_POINT)) expect(Math.hypot(s.x - p.x, s.y - p.y)).toBeGreaterThanOrEqual(40);
-          r.spawns.slice(i + 1).forEach((o) => expect(Math.hypot(s.x - o.x, s.y - o.y)).toBeGreaterThanOrEqual(24));
+          r.spawns.slice(i + 1).forEach((o) => {
+            const min = s.kind === 'tinyZombie' && o.kind === 'tinyZombie' ? 10 : 24;
+            expect(Math.hypot(s.x - o.x, s.y - o.y)).toBeGreaterThanOrEqual(min);
+          });
         });
       }
     }

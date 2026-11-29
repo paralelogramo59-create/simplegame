@@ -77,20 +77,28 @@ function tryLayout(seed: number, rng: () => number): FloorLayout | null {
   return { seed, rooms, startId: start.id, bossId: boss.id, itemRoomId: item.id, items: floorItemPool(seed) };
 }
 
+/** Tiny zombies come in threes, this far apart, and the group counts as two enemies. */
+const TINY_GROUP = [[0, 0], [12, 0], [6, 10]] as const;
+
 function normalSpawns(depth: number, rng: () => number): RoomSpec['spawns'] {
-  const pool: EnemyKind[] = ['chaser', 'bat'];
-  if (depth >= 2) pool.push('shooter');
-  if (depth >= 3) pool.push('charger');
+  const pool: EnemyKind[] = ['chaser', 'bat', 'tinyZombie'];
+  if (depth >= 2) pool.push('shooter', 'skeleton', 'pumpkin');
+  if (depth >= 3) pool.push('charger', 'orc');
   const spawns: RoomSpec['spawns'] = [];
-  const count = 2 + Math.min(3, depth);
-  while (spawns.length < count) {
+  let budget = 2 + Math.min(3, depth);
+  while (budget > 0) {
     const kind = pool[Math.floor(rng() * pool.length)];
     const r = ENEMY[kind].radius;
-    const x = TILE + r + rng() * (ROOM_W - 2 * (TILE + r));
-    const y = TILE + r + rng() * (ROOM_H - 2 * (TILE + r));
-    const nearDoor = Object.values(DOOR_POINT).some((p) => Math.hypot(x - p.x, y - p.y) < DOOR_CLEARANCE);
-    const crowded = spawns.some((s) => Math.hypot(x - s.x, y - s.y) < SPAWN_SPACING);
-    if (!nearDoor && !crowded) spawns.push({ kind, x, y });
+    const group = kind === 'tinyZombie' ? TINY_GROUP : [[0, 0]] as const;
+    const x = TILE + r + rng() * (ROOM_W - 2 * (TILE + r) - 12);
+    const y = TILE + r + rng() * (ROOM_H - 2 * (TILE + r) - 10);
+    const members = group.map(([dx, dy]) => ({ kind, x: x + dx, y: y + dy }));
+    const ok = members.every((m) =>
+      !Object.values(DOOR_POINT).some((p) => Math.hypot(m.x - p.x, m.y - p.y) < DOOR_CLEARANCE)
+      && !spawns.some((s) => Math.hypot(m.x - s.x, m.y - s.y) < SPAWN_SPACING));
+    if (!ok) continue;
+    spawns.push(...members);
+    budget -= members.length === 3 ? 2 : 1;
   }
   return spawns;
 }

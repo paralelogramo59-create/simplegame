@@ -151,3 +151,50 @@ describe('ogre', () => {
     expect(ogre.air).toBe(false);
   });
 });
+
+describe('big zombie', () => {
+  const tiny = (s: RoomState) => s.enemies.filter((e) => e.kind === 'tinyZombie').length;
+  it('fires 3 aimed shots every 75 ticks, 5 when enraged', () => {
+    const s = room(220, 120);
+    spawnEnemy(s, 'bigZombie', 30, 30);
+    run(s, 75);
+    expect(s.enemyBullets).toHaveLength(3);
+    const t = room(220, 120);
+    const z = spawnEnemy(t, 'bigZombie', 30, 30);
+    z.enraged = true;
+    run(t, 75);
+    expect(t.enemyBullets).toHaveLength(5);
+  });
+  it('summons tiny zombies, never more than 4 alive, and again after one dies', () => {
+    const s = room(220, 120);
+    spawnEnemy(s, 'bigZombie', 30, 30);
+    run(s, 150 * 6);
+    expect(tiny(s)).toBe(4);
+    s.enemies.splice(s.enemies.findIndex((e) => e.kind === 'tinyZombie'), 1);
+    expect(tiny(s)).toBe(3);
+    run(s, 150);
+    expect(tiny(s)).toBe(4);
+  });
+  it('spits 2 warned blobs at 200 ticks that become puddles hurting 1 per window for 180 ticks', () => {
+    const s = room(120, 72);
+    const z = spawnEnemy(s, 'bigZombie', 30, 30);
+    z.timer2 = 100000;
+    run(s, 200);
+    expect(s.hazards.filter((h) => h.kind === 'spit')).toHaveLength(2);
+    run(s, 20);
+    const puddles = s.hazards.filter((h) => h.kind === 'puddle');
+    expect(puddles).toHaveLength(2);
+    expect(puddles[0]).toMatchObject({ radius: 12, damage: 1 });
+    s.player.invuln = 0;
+    s.player.x = puddles[0].x;
+    s.player.y = puddles[0].y;
+    const hp = s.player.hp;
+    run(s, 1);
+    expect(s.player.hp).toBe(hp - 1);
+    run(s, 10);
+    expect(s.player.hp).toBe(hp - 1);
+    s.player.invuln = 100000;
+    run(s, 180);
+    expect(s.hazards.filter((h) => h.kind === 'puddle')).toHaveLength(0);
+  });
+});

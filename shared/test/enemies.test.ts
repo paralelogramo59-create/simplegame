@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  createRoom, step, spawnEnemy, rand, DEFAULT_STATS, ENEMY, TILE, ROOM_W, ROOM_H, PLAYER_RADIUS,
+  createRoom, step, spawnEnemy, rand, isBoss, DEFAULT_STATS, ENEMY, TILE, ROOM_W, ROOM_H, PLAYER_RADIUS,
   ENEMY_SHOT_SPEED, ENEMY_SHOT_RADIUS,
   type RoomState,
 } from '../src/index';
@@ -199,5 +199,53 @@ describe('crowding', () => {
     run(s, 1);
     expect([bat.x, bat.y]).toEqual([60, 72]);
     expect(chaser.x).not.toBe(60);
+  });
+});
+
+describe('new enemies', () => {
+  const near = (s: RoomState) => { s.player.x = 200; s.player.y = 72; s.player.invuln = 100000; return s; };
+  it('skeleton fires a 3-shot spread every 60 ticks', () => {
+    const s = near(emptyRoom());
+    spawnEnemy(s, 'skeleton', 60, 72);
+    run(s, 59);
+    expect(s.enemyBullets).toHaveLength(0);
+    run(s, 1);
+    expect(s.enemyBullets).toHaveLength(3);
+    const lastId = Math.max(...s.enemyBullets.map((b) => b.id));
+    run(s, 59);
+    expect(s.enemyBullets.filter((b) => b.id > lastId)).toHaveLength(0);
+    run(s, 1);
+    expect(s.enemyBullets.filter((b) => b.id > lastId)).toHaveLength(3);
+  });
+  it('skeleton moves sideways to the player, not toward it', () => {
+    const s = near(emptyRoom());
+    const sk = spawnEnemy(s, 'skeleton', 60, 72);
+    const before = Math.hypot(s.player.x - sk.x, s.player.y - sk.y);
+    run(s, 20);
+    expect(Math.abs(sk.y - 72)).toBeGreaterThan(10);
+    expect(Math.hypot(s.player.x - sk.x, s.player.y - sk.y)).toBeGreaterThanOrEqual(before - 0.5);
+  });
+  it('tiny zombie is weak and fast', () => {
+    expect(ENEMY.tinyZombie).toMatchObject({ hp: 1, speed: 60 });
+  });
+  it('masked orc moves twice as fast once below half health', () => {
+    const s = near(emptyRoom());
+    const orc = spawnEnemy(s, 'orc', 40, 72);
+    run(s, 30);
+    const slow = orc.x - 40;
+    orc.hp = ENEMY.orc.hp / 2;
+    const x0 = orc.x;
+    run(s, 30);
+    expect(orc.enraged).toBe(true);
+    expect(orc.x - x0).toBeCloseTo(slow * 2, 0);
+  });
+  it('pumpkin bursts into a ring of 6 shots when it dies', () => {
+    const s = near(emptyRoom());
+    const pk = spawnEnemy(s, 'pumpkin', 60, 72);
+    pk.hp = 1;
+    s.bullets.push({ id: s.nextId++, x: 60, y: 72, vx: 0, vy: 0, ttl: 5, radius: 2, damage: 1, pierce: 0, hits: [] });
+    run(s, 1);
+    expect(s.enemies).toHaveLength(0);
+    expect(s.enemyBullets).toHaveLength(6);
   });
 });

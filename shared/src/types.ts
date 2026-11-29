@@ -32,7 +32,9 @@ export interface Player {
   invuln: number;
 }
 
-export type EnemyKind = 'chaser' | 'bat' | 'shooter' | 'charger' | 'demon' | 'ogre' | 'bigZombie';
+export type EnemyKind =
+  | 'chaser' | 'bat' | 'shooter' | 'charger' | 'skeleton' | 'tinyZombie' | 'orc' | 'pumpkin'
+  | 'demon' | 'ogre' | 'bigZombie';
 
 export interface Enemy {
   id: number;
@@ -53,6 +55,8 @@ export interface Enemy {
   timer2?: number;
   /** Repeats left of the current attack (the ogre's dashes or leaps). */
   count?: number;
+  /** A third behaviour timer (the big zombie's Gosma Tóxica). */
+  timer3?: number;
 }
 
 /**
@@ -68,6 +72,8 @@ export interface Hazard {
   warn: number;
   ttl: number;
   damage: number;
+  /** For a spit: how long the puddle it leaves on landing lasts. */
+  puddleTtl?: number;
 }
 
 export interface Bullet {

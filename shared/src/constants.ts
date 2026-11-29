@@ -28,6 +28,10 @@ export const ENEMY: Record<EnemyKind, { hp: number; radius: number; speed: numbe
   bat: { hp: 2, radius: 5, speed: 55 },
   shooter: { hp: 4, radius: 6, speed: 0 },
   charger: { hp: 5, radius: 6, speed: 150 },
+  skeleton: { hp: 4, radius: 6, speed: 30 },
+  tinyZombie: { hp: 1, radius: 4, speed: 60 },
+  orc: { hp: 6, radius: 7, speed: 25 },
+  pumpkin: { hp: 3, radius: 6, speed: 30 },
   demon: { hp: 50, radius: 12, speed: 24 },
   ogre: { hp: 55, radius: 12, speed: 20 },
   bigZombie: { hp: 60, radius: 12, speed: 14 },
@@ -75,6 +79,24 @@ export const OGRE_AIR_SPEED = 70;
 export const SLAM_RADIUS = 16;
 export const SLAM_DAMAGE = 2;
 export const SLAM_SHOTS = 10;
+
+/** Esqueleto: 3-shot spread every SKELETON_FIRE ticks; switches sides every SKELETON_TURN. */
+export const SKELETON_FIRE = 60;
+export const SKELETON_TURN = 45;
+export const SPREAD_WIDE = 0.25;
+/** Abóbora: shots in the ring it bursts into. */
+export const PUMPKIN_SHOTS = 6;
+/** Zumbi Gigante: aimed shots, summons (cap alive), Gosma Tóxica. */
+export const BIG_ZOMBIE_FIRE = 75;
+export const BIG_ZOMBIE_SUMMON = 150;
+export const BIG_ZOMBIE_SUMMON_ENRAGED = 90;
+export const BIG_ZOMBIE_MAX_TINY = 4;
+export const BIG_ZOMBIE_GOO = 200;
+export const SPIT_WARN = 20;
+export const SPIT_SPREAD = 30;
+export const PUDDLE_RADIUS = 12;
+export const PUDDLE_TTL = 180;
+export const PUDDLE_TTL_ENRAGED = 270;
 
 /** speed and shotSpeed in px/s, fireDelay in ticks, range in px. */
 export const DEFAULT_STATS: Stats = {

@@ -1,5 +1,10 @@
 import {
   BAT_TURN_TICKS,
+  BIG_ZOMBIE_FIRE,
+  BIG_ZOMBIE_GOO,
+  BIG_ZOMBIE_MAX_TINY,
+  BIG_ZOMBIE_SUMMON,
+  BIG_ZOMBIE_SUMMON_ENRAGED,
   BOSS_BURST,
   BOSS_SHOTS,
   BOSS_SHOT_SPEED,
@@ -33,20 +38,29 @@ import {
   OGRE_LEAP_EVERY,
   OGRE_REST,
   PLAYER_RADIUS,
+  PUDDLE_RADIUS,
+  PUDDLE_TTL,
+  PUDDLE_TTL_ENRAGED,
+  PUMPKIN_SHOTS,
   ROOM_H,
   ROOM_W,
   SHOOTER_DELAY,
+  SKELETON_FIRE,
+  SKELETON_TURN,
   SLAM_DAMAGE,
   SLAM_RADIUS,
   SLAM_SHOTS,
   SPAWN_MIN_DISTANCE,
+  SPIT_SPREAD,
+  SPIT_WARN,
   SPREAD,
+  SPREAD_WIDE,
   TICK_RATE,
   TILE,
   isBoss,
 } from './constants';
 import { createRng, rand } from './rng';
-import type { Bullet, Enemy, EnemyKind, Input, Player, RoomState, Stats } from './types';
+import type { Bullet, Enemy, EnemyKind, Hazard, Input, Player, RoomState, Stats } from './types';
 
 /** Non-finite components become 0; vectors longer than 1 are scaled to length 1. */
 function sanitise(x: number, y: number): { x: number; y: number } {
@@ -105,6 +119,15 @@ export function spawnEnemy(state: RoomState, kind: EnemyKind, x: number, y: numb
     e.timer = OGRE_REST;
     e.timer2 = OGRE_LEAP_EVERY;
     e.count = 0;
+  }
+  if (kind === 'skeleton') {
+    e.timer = SKELETON_FIRE;
+    e.timer2 = SKELETON_TURN;
+  }
+  if (kind === 'bigZombie') {
+    e.timer = BIG_ZOMBIE_FIRE;
+    e.timer2 = BIG_ZOMBIE_SUMMON;
+    e.timer3 = BIG_ZOMBIE_GOO;
   }
   state.enemies.push(e);
   return e;
@@ -197,6 +220,12 @@ function hitEnemies(state: RoomState): void {
     b.hits.push(target.id);
     return true;
   });
+  // A pumpkin bursts into a ring of shots as it dies.
+  for (const e of state.enemies) {
+    if (e.hp <= 0 && e.kind === 'pumpkin') {
+      for (let i = 0; i < PUMPKIN_SHOTS; i++) enemyShot(state, e, (i * 2 * Math.PI) / PUMPKIN_SHOTS, ENEMY_SHOT_SPEED);
+    }
+  }
   state.enemies = state.enemies.filter((e) => e.hp > 0);
 }
 
@@ -205,7 +234,7 @@ const radiusOf = (e: Enemy) => ENEMY[e.kind].radius;
 /** Bosses enter their second phase once, the tick their health first drops to half. */
 function enrage(state: RoomState): void {
   for (const e of state.enemies) {
-    if (!e.enraged && isBoss(e.kind) && e.hp <= ENEMY[e.kind].hp / 2) e.enraged = true;
+    if (!e.enraged && (isBoss(e.kind) || e.kind === 'orc') && e.hp <= ENEMY[e.kind].hp / 2) e.enraged = true;
   }
 }
 
@@ -223,14 +252,21 @@ export function hurt(p: Player, damage: number, _stats: Stats): boolean {
 /** Warnings count down; active hazards hurt a player inside them; spent ones are removed. */
 export function stepHazards(state: RoomState, stats: Stats): void {
   const p = state.player;
+  const landed: Hazard[] = [];
   state.hazards = state.hazards.filter((h) => {
     if (h.warn > 0) {
       h.warn--;
       return true;
     }
     if (h.damage > 0 && Math.hypot(h.x - p.x, h.y - p.y) < h.radius + PLAYER_RADIUS) hurt(p, h.damage, stats);
-    return --h.ttl > 0;
+    if (--h.ttl > 0) return true;
+    // A spit blob leaves a puddle where it lands.
+    if (h.kind === 'spit') {
+      landed.push({ id: state.nextId++, kind: 'puddle', x: h.x, y: h.y, radius: h.radius, warn: 0, ttl: h.puddleTtl ?? PUDDLE_TTL, damage: 1 });
+    }
+    return false;
   });
+  state.hazards.push(...landed);
 }
 
 function touching(e: Enemy, state: RoomState): boolean {
@@ -245,12 +281,18 @@ function actEnemies(state: RoomState): void {
     else if (e.kind === 'charger') charge(state, e);
     else if (e.kind === 'demon') demon(state, e);
     else if (e.kind === 'ogre') ogre(state, e);
+    else if (e.kind === 'bigZombie') bigZombie(state, e);
+    else if (e.kind === 'skeleton') skeleton(state, e);
+    else if (e.kind === 'tinyZombie' || e.kind === 'pumpkin') chase(state, e);
+    else if (e.kind === 'orc') chase(state, e, e.enraged ? ENEMY.orc.speed * 2 : ENEMY.orc.speed);
     else if (isBoss(e.kind)) boss(state, e);
   }
 }
 
 /** Ground enemies that get pushed apart. Shooters stand their ground; bats fly over everything. */
-const PUSHABLE: ReadonlySet<EnemyKind> = new Set<EnemyKind>(['chaser', 'charger', 'demon', 'ogre', 'bigZombie']);
+const PUSHABLE: ReadonlySet<EnemyKind> = new Set<EnemyKind>([
+  'chaser', 'charger', 'skeleton', 'tinyZombie', 'orc', 'pumpkin', 'demon', 'ogre', 'bigZombie',
+]);
 /** How far a pushed enemy may sink into the player: enough to touch (and hurt), never enough to cover them. */
 const CONTACT_DEPTH = 1;
 
@@ -455,6 +497,72 @@ function ogre(state: RoomState, e: Enemy): void {
   e.timer = OGRE_REST;
 }
 
+/** Esqueleto: keeps its distance by moving sideways to the player, fires a 3-shot spread. */
+function skeleton(state: RoomState, e: Enemy): void {
+  const p = state.player;
+  e.timer2 = (e.timer2 ?? SKELETON_TURN) - 1;
+  if (e.timer2 <= 0) {
+    e.phase = rand(state) < 0.5 ? 0 : 1;
+    e.timer2 = SKELETON_TURN;
+  }
+  const dx = p.x - e.x, dy = p.y - e.y;
+  const dist = Math.hypot(dx, dy) || 1;
+  const side = e.phase === 0 ? 1 : -1;
+  const r = radiusOf(e), travel = ENEMY.skeleton.speed * DT;
+  e.x = clamp(e.x + (-dy / dist) * side * travel, TILE + r, ROOM_W - TILE - r);
+  e.y = clamp(e.y + (dx / dist) * side * travel, TILE + r, ROOM_H - TILE - r);
+  if (--e.timer > 0) return;
+  const aim = Math.atan2(dy, dx);
+  for (let i = -1; i <= 1; i++) enemyShot(state, e, aim + i * SPREAD_WIDE, ENEMY_SHOT_SPEED);
+  e.timer = SKELETON_FIRE;
+}
+
+/**
+ * Zumbi Gigante: walks slowly at the player, fires aimed shots, summons tiny zombies (never
+ * more than BIG_ZOMBIE_MAX_TINY alive) and spits Gosma Toxica: warned blobs that land as
+ * puddles. Enraged: more shots, faster summons, more and longer-lasting puddles.
+ */
+function bigZombie(state: RoomState, e: Enemy): void {
+  chase(state, e);
+  const p = state.player;
+  if (--e.timer <= 0) {
+    const aim = Math.atan2(p.y - e.y, p.x - e.x);
+    const n = e.enraged ? 5 : 3;
+    for (let i = 0; i < n; i++) enemyShot(state, e, aim + (i - (n - 1) / 2) * SPREAD, ENEMY_SHOT_SPEED);
+    e.timer = BIG_ZOMBIE_FIRE;
+  }
+  e.timer2 = (e.timer2 ?? BIG_ZOMBIE_SUMMON) - 1;
+  if (e.timer2 <= 0) {
+    e.timer2 = e.enraged ? BIG_ZOMBIE_SUMMON_ENRAGED : BIG_ZOMBIE_SUMMON;
+    const alive = state.enemies.filter((o) => o.kind === 'tinyZombie').length;
+    if (alive < BIG_ZOMBIE_MAX_TINY) {
+      const r = ENEMY.tinyZombie.radius;
+      const side = rand(state) < 0.5 ? -1 : 1;
+      const x = clamp(e.x + side * (radiusOf(e) + r + 2), TILE + r, ROOM_W - TILE - r);
+      spawnEnemy(state, 'tinyZombie', x, clamp(e.y, TILE + r, ROOM_H - TILE - r));
+    }
+  }
+  e.timer3 = (e.timer3 ?? BIG_ZOMBIE_GOO) - 1;
+  if (e.timer3 > 0) return;
+  e.timer3 = BIG_ZOMBIE_GOO;
+  const blobs = e.enraged ? 3 : 2;
+  for (let i = 0; i < blobs; i++) {
+    const angle = rand(state) * Math.PI * 2;
+    const dist = rand(state) * SPIT_SPREAD;
+    state.hazards.push({
+      id: state.nextId++,
+      kind: 'spit',
+      x: clamp(p.x + Math.cos(angle) * dist, TILE + PUDDLE_RADIUS, ROOM_W - TILE - PUDDLE_RADIUS),
+      y: clamp(p.y + Math.sin(angle) * dist, TILE + PUDDLE_RADIUS, ROOM_H - TILE - PUDDLE_RADIUS),
+      radius: PUDDLE_RADIUS,
+      warn: SPIT_WARN,
+      ttl: 1,
+      damage: 0,
+      puddleTtl: e.enraged ? PUDDLE_TTL_ENRAGED : PUDDLE_TTL,
+    });
+  }
+}
+
 /** Stands still and fires one bullet at the player every SHOOTER_DELAY ticks. */
 function shoot(state: RoomState, e: Enemy): void {
   if (--e.timer > 0) return;
@@ -489,12 +597,12 @@ function hitPlayer(state: RoomState, stats: Stats): void {
 }
 
 /** Walks straight at the player; stops when touching. */
-function chase(state: RoomState, e: Enemy): void {
+function chase(state: RoomState, e: Enemy, speed = ENEMY[e.kind].speed): void {
   if (touching(e, state)) return;
   const p = state.player;
   const dx = p.x - e.x, dy = p.y - e.y;
   const dist = Math.hypot(dx, dy);
-  const travel = Math.min(ENEMY[e.kind].speed * DT, dist);
+  const travel = Math.min(speed * DT, dist);
   e.x += (dx / dist) * travel;
   e.y += (dy / dist) * travel;
 }

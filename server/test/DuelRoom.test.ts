@@ -482,6 +482,27 @@ describe('DuelRoom', () => {
     expect(await matchMaker.query({ name: 'duel' })).toHaveLength(0);
   });
 
+  it('an invite room keeps its host through a drop while waiting (sending the link), and the friend still joins', async () => {
+    const room = await colyseus.createRoom<DuelRoom>('duel', { v: PROTOCOL_VERSION, name: 'Ana', private: true });
+    const a = await colyseus.connectTo(room, { v: PROTOCOL_VERSION, name: 'Ana' });
+    a.reconnection.minUptime = 0;
+    a.leave(false);
+    await until(() => room.state.players.get(a.sessionId)?.connected === false);
+    await until(() => room.state.players.get(a.sessionId)?.connected === true, 5000);
+    await colyseus.connectTo(room, { v: PROTOCOL_VERSION, name: 'Bia' });
+    expect(room.state.phase).toBe('floor');
+  });
+
+  it('an invite room stays joinable while its host is away', async () => {
+    const room = await colyseus.createRoom<DuelRoom>('duel', { v: PROTOCOL_VERSION, name: 'Ana', private: true });
+    const a = await colyseus.connectTo(room, { v: PROTOCOL_VERSION, name: 'Ana' });
+    a.reconnection.enabled = false;
+    a.leave(false);
+    await until(() => room.state.players.get(a.sessionId)?.connected === false);
+    await colyseus.connectTo(room, { v: PROTOCOL_VERSION, name: 'Bia' });
+    expect(room.state.phase).toBe('floor');
+  });
+
   it('lets a player who drops come back and keep playing', async () => {
     const { room, b } = await fightingRoom();
     b.reconnection.minUptime = 0;

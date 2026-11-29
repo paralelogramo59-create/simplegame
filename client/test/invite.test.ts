@@ -47,3 +47,14 @@ describe('sharing an invite', () => {
     expect(await shareInvite(url, { clipboard: { writeText: async () => { throw new Error('denied'); } } })).toBe('shown');
   });
 });
+
+describe('shareMessage', () => {
+  const url = 'https://x.test/?sala=AbCd1';
+  it('says what happened, and shows the link whenever the player has to paste or send it', async () => {
+    const { shareMessage } = await import('../src/invite');
+    expect(shareMessage('shared', url)).toBe('Convite enviado! Esperando seu amigo...');
+    expect(shareMessage('copied', url)).toBe(`Link copiado! Cole numa conversa com seu amigo:\n${url}`);
+    expect(shareMessage('shown', url)).toBe(`Envie este link para seu amigo:\n${url}`);
+    expect(shareMessage('cancelled', url)).toBeNull();
+  });
+});

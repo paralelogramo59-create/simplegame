@@ -92,3 +92,16 @@ describe('leaveOutcome: leaving before the results, by the same rule as the serv
     expect(leaveOutcome(view({ phase: 'roundOver', mode: 'bo3', round: 2, roundWinner: 'me', players: [{ id: 'me', wins: 2, floorDone: true }, { id: 'rival', wins: 0, floorDone: true }] }))).toBe('win');
   });
 });
+
+describe('countsOnLeave', () => {
+  it('a server restart (a deploy) is nobody\'s loss', async () => {
+    const { countsOnLeave } = await import('../src/record');
+    expect(countsOnLeave(4001)).toBe(false);
+  });
+  it('leaving, or a connection lost for good, still counts', async () => {
+    const { countsOnLeave } = await import('../src/record');
+    expect(countsOnLeave(undefined)).toBe(true);
+    expect(countsOnLeave(4000)).toBe(true);
+    expect(countsOnLeave(4003)).toBe(true);
+  });
+});

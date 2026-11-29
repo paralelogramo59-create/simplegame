@@ -11,8 +11,8 @@ import { facesLeft, isMoving } from '../facing';
 import { getClient } from '../net';
 import { play } from '../sfx';
 import { puff } from '../fx';
-import { inviteUrl, shareInvite } from '../invite';
-import { addResult, leaveOutcome, localStore, outcomeOf, readRecord, saveRecord, shouldCount, type Outcome } from '../record';
+import { inviteUrl, shareInvite, shareMessage } from '../invite';
+import { addResult, countsOnLeave, leaveOutcome, localStore, outcomeOf, readRecord, saveRecord, shouldCount, type Outcome } from '../record';
 import { buildLine, createTapConfirm, floorDoneResendDue, joinErrorNotice, reasonLine, rivalProgressLine, roundTitle, scoreLine } from '../match';
 import { onTap } from '../press';
 import { BLEED, VIEW_H, VIEW_W, WORLD_W, ZOOM, fitCameras, orbScale, uiText } from '../view';
@@ -49,6 +49,8 @@ interface Fighter {
 export class DuelScene extends Phaser.Scene {
   private target!: Target;
   private shareBtn!: Phaser.GameObjects.Text;
+  /** How the room connection ended (a server restart doesn't count as anyone's loss). */
+  private closeCode?: number;
   private nick = '';
   private room?: Room;
   private predict?: Predict<any>;
@@ -118,6 +120,7 @@ export class DuelScene extends Phaser.Scene {
     this.floorReport = undefined;
     this.terminal = false;
     this.leaving = false;
+    this.closeCode = undefined;
   }
 
   create() {
@@ -198,10 +201,9 @@ export class DuelScene extends Phaser.Scene {
     if (!this.room) return;
     const url = inviteUrl(location.origin, this.room.roomId);
     const result = await shareInvite(url, navigator);
-    if (!this.sys.isActive() || this.shownPhase !== 'waiting') return;
-    if (result === 'shared') this.sub.setText('Convite enviado! Esperando seu amigo...');
-    else if (result === 'copied') this.sub.setText('Link copiado! Cole numa conversa com seu amigo');
-    else if (result === 'shown') this.sub.setText(`Envie este link para seu amigo:\n${url}`);
+    if (!this.sys.isActive() || this.shownPhase !== 'waiting' || this.terminal) return;
+    const message = shareMessage(result, url);
+    if (message) this.sub.setText(message);
   }
 
   private async connect() {
@@ -252,9 +254,16 @@ export class DuelScene extends Phaser.Scene {
       this.bullets.get(String(key))?.destroy();
       this.bullets.delete(String(key));
     });
-    room.onDrop(() => this.setNetNotice('Reconectando...'));
-    room.onReconnect(() => this.setNetNotice(''));
+    room.onDrop(() => {
+      this.setNetNotice('Reconectando...');
+      this.shareBtn.setVisible(false);
+    });
+    room.onReconnect(() => {
+      this.setNetNotice('');
+      this.shareBtn.setVisible(this.shownPhase === 'waiting' && this.invite);
+    });
     room.onLeave((code: number) => {
+      this.closeCode = code;
       if (this.leaving) return;
       this.stopFloor();
       this.endForGood(code === CloseCode.FAILED_TO_RECONNECT ? 'Conexão perdida' : 'Desconectado');
@@ -513,6 +522,7 @@ export class DuelScene extends Phaser.Scene {
   private endForGood(title: string) {
     if (this.terminal) return;
     this.terminal = true;
+    this.shareBtn.setVisible(false);
     this.setNetNotice('');
     this.world.setVisible(true);
     this.ui.setVisible(true);
@@ -540,7 +550,7 @@ export class DuelScene extends Phaser.Scene {
    */
   private countLeave() {
     const state = this.room?.state as any;
-    if (!state || !this.me) return;
+    if (!state || !this.me || !countsOnLeave(this.closeCode)) return;
     const players = [...(state.players as Map<string, any>).entries()]
       .map(([id, p]) => ({ id, wins: p.wins, floorDone: p.floorDone }));
     const result = leaveOutcome({ phase: state.phase, mode: state.mode, round: state.round, roundWinner: state.roundWinner, me: this.me, players });

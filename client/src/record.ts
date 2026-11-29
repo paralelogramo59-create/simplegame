@@ -86,3 +86,11 @@ export function leaveOutcome(v: MatchView): Outcome | null {
   if (v.phase === 'floor' && mine?.floorDone === true && rival?.floorDone === false) return 'draw';
   return 'loss';
 }
+
+/** Colyseus close code for a server shutting down (a deploy restarts it). */
+const SERVER_SHUTDOWN = 4001;
+
+/** Whether leaving with this close code counts by the leave rule: a server restart is nobody's loss. */
+export function countsOnLeave(closeCode: number | undefined): boolean {
+  return closeCode !== SERVER_SHUTDOWN;
+}

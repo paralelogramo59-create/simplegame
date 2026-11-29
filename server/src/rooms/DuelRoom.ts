@@ -42,7 +42,6 @@ const ACTIVE_THRESHOLD = 0.1;
  * permanently behind. Dropped inputs still count as consumed, so the client reconciles.
  */
 const MAX_BACKLOG = 3;
-/** Best of 3 ends after this many rounds even if draws kept anyone from two wins. */
 
 /** Phases in which a player leaving ends the match for them. */
 const PLAYING = new Set(['floor', 'countdown', 'fight', 'roundOver']);
@@ -68,7 +67,14 @@ export class DuelRoom extends Room<{ state: DuelState; metadata: { host: string;
   countdownMs = 3000;
   idleMs = 60000;
   reconnectS = 20;
+  /**
+   * An invite host waiting for their friend may leave the browser to send the link (the
+   * phone suspends the page): the room keeps their seat this long.
+   */
+  inviteHoldS = 180;
   roundOverMs = 3000;
+  /** Made from "Convidar amigo": private, and kept while its host is briefly away. */
+  private invite = false;
   private lastActive = new Map<string, number>();
   private builds = new Map<string, Build>();
 
@@ -111,7 +117,8 @@ export class DuelRoom extends Room<{ state: DuelState; metadata: { host: string;
     const mode: DuelMode = options.mode === 'bo3' ? 'bo3' : 'single';
     this.state.mode = mode;
     this.setMetadata({ host: cleanName(options.name), mode });
-    if (options.private === true) void this.setPrivate(true);
+    this.invite = options.private === true;
+    if (this.invite) void this.setPrivate(true);
     this.setFixedTimestep(() => this.step(), TICK_RATE);
   }
 
@@ -138,12 +145,13 @@ export class DuelRoom extends Room<{ state: DuelState; metadata: { host: string;
   }
 
   onDrop(client: Client) {
-    // A host who drops while waiting alone is gone: holding the seat would leave a
-    // joinable room with nobody in it.
-    if (this.state.phase === 'waiting') return;
+    // A listed room's host who drops while waiting alone is gone: holding the seat would
+    // leave a joinable room with nobody in it. An invite host is sending the link.
+    const waiting = this.state.phase === 'waiting';
+    if (waiting && !this.invite) return;
     const p = this.state.players.get(client.sessionId);
     if (p) p.connected = false;
-    this.allowReconnection(client, this.reconnectS);
+    this.allowReconnection(client, waiting ? this.inviteHoldS : this.reconnectS);
   }
 
   onReconnect(client: Client) {

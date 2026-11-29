@@ -41,3 +41,11 @@ export async function shareInvite(url: string, nav: ShareNav): Promise<ShareResu
   }
   return 'shown';
 }
+
+/** The waiting screen's line after sharing; null keeps the current one (sheet closed). */
+export function shareMessage(result: ShareResult, url: string): string | null {
+  if (result === 'shared') return 'Convite enviado! Esperando seu amigo...';
+  if (result === 'copied') return `Link copiado! Cole numa conversa com seu amigo:\n${url}`;
+  if (result === 'shown') return `Envie este link para seu amigo:\n${url}`;
+  return null;
+}

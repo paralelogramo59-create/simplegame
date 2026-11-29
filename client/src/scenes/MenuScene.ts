@@ -49,12 +49,9 @@ export class MenuScene extends Phaser.Scene {
   create() {
     this.nick = loadNickname();
     const invited = invitedRoom(location.search);
-    if (invited) {
-      // Followed once: the address forgets the room, so a failed join (or a reload) lands
-      // on the plain menu instead of trying again.
-      history.replaceState(null, '', location.pathname);
-      return this.startDuel({ roomId: invited });
-    }
+    // Followed once: the address forgets the room, so a failed join (or a reload) lands
+    // on the plain menu instead of trying again.
+    if (invited) history.replaceState(null, '', location.pathname);
     fitCameras(this, null, this.cameras.main);
     this.add.text(VIEW_W / 2, 52, 'Duelo na Masmorra', uiText(64)).setOrigin(0.5);
     this.add.sprite(70, 470, TEX.atlas).setScale(4).play(ANIM.playerIdle);
@@ -94,6 +91,30 @@ export class MenuScene extends Phaser.Scene {
 
     this.connectLobby();
     this.events.once('shutdown', () => this.stopLobby());
+    if (invited) this.showInvited(invited);
+  }
+
+  /**
+   * Opened from an invite link: one tap to go in. The tap lets a phone go fullscreen (and
+   * lock landscape) before the floor starts, which the menu's "Tela cheia" would otherwise
+   * be the only way to do.
+   */
+  private showInvited(roomId: string) {
+    const shade = this.add.rectangle(-BLEED, -BLEED, VIEW_W + 2 * BLEED, VIEW_H + 2 * BLEED, 0x1b1420, 0.94)
+      .setOrigin(0).setInteractive();
+    const title = this.add.text(VIEW_W / 2, 150, 'Você foi convidado para um duelo!', uiText(48)).setOrigin(0.5);
+    const panel = this.add.container(0, 0, [shade, title]).setDepth(200);
+    const os = this.sys.game.device.os;
+    const phone = os.android || os.iOS;
+    const enter = this.button(VIEW_W / 2, 300, 'Entrar', 40, () => {
+      if (phone && this.sys.game.device.fullscreen.available && !this.scale.isFullscreen) this.scale.startFullscreen();
+      this.startDuel({ roomId });
+    }).setDepth(201);
+    const cancel = this.button(VIEW_W / 2, 430, 'Agora não', 26, () => {
+      panel.destroy();
+      enter.destroy();
+      cancel.destroy();
+    }).setDepth(201);
   }
 
   private connectLobby() {

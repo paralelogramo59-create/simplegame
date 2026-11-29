@@ -131,8 +131,10 @@ export class GameScene extends Phaser.Scene {
     };
     this.touch = new TouchSticks(this, this.ui, this.uiCam);
     if (this.online) {
-      this.rivalText = this.toUi(this.add.text(VIEW_W - 16, VIEW_H - 16, '', uiText(24, '#ffffff')).setOrigin(1, 1).setDepth(70));
-      this.netText = this.toUi(this.add.text(VIEW_W / 2, 16, '', uiText(28, '#ff9f8a')).setOrigin(0.5, 0).setDepth(95));
+      // Top centre, over the wall: the bottom-right corner belongs to the aim stick (and,
+      // on Netlify's free plan, to its badge).
+      this.rivalText = this.toUi(this.add.text(VIEW_W / 2, 16, '', uiText(24, '#ffffff')).setOrigin(0.5, 0).setDepth(70));
+      this.netText = this.toUi(this.add.text(VIEW_W / 2, 52, '', uiText(28, '#ff9f8a')).setOrigin(0.5, 0).setDepth(95));
       // Leaving mid-floor ends the match as a loss; DuelScene owns the room and does it.
       // Top-left under the hearts, over the wall, away from where thumbs rest; confirmed
       // by a second tap.

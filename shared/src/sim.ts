@@ -30,6 +30,7 @@ import {
   HOMING_TURN,
   INVULN_TICKS,
   OGRE_AIR,
+  OGRE_AIR_LOCK,
   OGRE_AIR_SPEED,
   OGRE_DASHES,
   OGRE_DASH_SPEED,
@@ -60,6 +61,7 @@ import {
   SPREAD_WIDE,
   TICK_RATE,
   TILE,
+  VAMPIRE_COOLDOWN,
   VAMPIRE_HITS,
   isBoss,
 } from './constants';
@@ -142,14 +144,18 @@ export function step(state: RoomState, input: Input, stats: Stats): void {
   const p = state.player;
   if (p.hp <= 0) return;
   tickShield(p, stats);
+  tickVampire(p);
 
   applyMove(p, input, stats.speed);
 
   fireShots(state, p, input, stats, state.bullets);
-  steerBullets(state.bullets, () => state.enemies.filter((e) => !e.air));
+  // A pierced enemy is no longer a target: the shot goes on to the next one.
+  steerBullets(state.bullets, (b) => state.enemies.filter((e) => !e.air && !b.hits.includes(e.id)));
   state.bullets = moveBullets(state.bullets);
   hitEnemies(state, stats);
   enrage(state);
+  // Only bosses make area attacks; when the boss dies, its fire, blobs and puddles go with it.
+  if (state.hazards.length > 0 && !state.enemies.some((e) => isBoss(e.kind))) state.hazards = [];
   const frozen = state.grace > 0;
   if (!frozen) {
     actEnemies(state);
@@ -317,11 +323,21 @@ export function tickShield(p: Player, stats: Stats): void {
   if (p.shieldTimer === 0) p.shield = 1;
 }
 
-/** Vampiro: every VAMPIRE_HITS landed hits heal half a heart, up to max health. */
+/**
+ * Vampiro: VAMPIRE_HITS landed hits heal half a heart, up to max health, at most once every
+ * VAMPIRE_COOLDOWN ticks (so it never out-heals a boss fight).
+ */
 export function landedHit(p: Player, stats: Stats): void {
   if (stats.vampire <= 0) return;
   p.hits = (p.hits ?? 0) + 1;
-  if (p.hits % VAMPIRE_HITS === 0) p.hp = Math.min(stats.maxHp, p.hp + 1);
+  if (p.hits < VAMPIRE_HITS || (p.healCooldown ?? 0) > 0) return;
+  p.hp = Math.min(stats.maxHp, p.hp + 1);
+  p.hits = 0;
+  p.healCooldown = VAMPIRE_COOLDOWN;
+}
+
+export function tickVampire(p: Player): void {
+  if ((p.healCooldown ?? 0) > 0) p.healCooldown = (p.healCooldown ?? 0) - 1;
 }
 
 /** Warnings count down; active hazards hurt a player inside them; spent ones are removed. */
@@ -516,7 +532,7 @@ function ogre(state: RoomState, e: Enemy): void {
   if (e.phase === 3) {
     const dx = p.x - e.x, dy = p.y - e.y;
     const dist = Math.hypot(dx, dy);
-    if (dist > 0) {
+    if (dist > 0 && e.timer > OGRE_AIR_LOCK) {
       const travel = Math.min(OGRE_AIR_SPEED * DT, dist);
       e.x += (dx / dist) * travel;
       e.y += (dy / dist) * travel;

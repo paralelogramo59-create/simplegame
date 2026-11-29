@@ -198,3 +198,30 @@ describe('big zombie', () => {
     expect(s.hazards.filter((h) => h.kind === 'puddle')).toHaveLength(0);
   });
 });
+
+describe('review fixes', () => {
+  it('a player walking straight away at 58 px/s escapes a leap that starts 20 px away', () => {
+    const s = room(120, 72);
+    s.player.invuln = 0;
+    const ogre = spawnEnemy(s, 'ogre', 100, 72);
+    ogre.timer2 = 1;
+    for (let t = 0; t < 32; t++) {
+      const dx = s.player.x - ogre.x, dy = s.player.y - ogre.y, d = Math.hypot(dx, dy) || 1;
+      step(s, { moveX: dx / d, moveY: dy / d, aimX: 0, aimY: 0 }, { ...DEFAULT_STATS, speed: 58 });
+    }
+    expect(s.player.hp).toBe(6);
+  });
+  it('puddles and pending blobs vanish the moment the big zombie dies, even with summons alive', () => {
+    const s = room(120, 72);
+    const z = spawnEnemy(s, 'bigZombie', 40, 40);
+    spawnEnemy(s, 'tinyZombie', 200, 120);
+    s.hazards.push({ id: 900, kind: 'puddle', x: 120, y: 72, radius: 12, warn: 0, ttl: 180, damage: 1 });
+    s.hazards.push({ id: 901, kind: 'spit', x: 100, y: 72, radius: 12, warn: 10, ttl: 1, damage: 0 });
+    z.hp = 1;
+    s.bullets.push({ id: 902, x: z.x, y: z.y, vx: 0, vy: 0, ttl: 5, radius: 2, damage: 1, pierce: 0, hits: [] });
+    s.player.invuln = 0;
+    step(s, idle, DEFAULT_STATS);
+    expect(s.hazards).toEqual([]);
+    expect(s.player.hp).toBe(6);
+  });
+});

@@ -43,8 +43,10 @@ export interface Player {
   shield?: number;
   /** Ticks until the shield comes back. */
   shieldTimer?: number;
-  /** Landed hits so far (Vampiro). */
+  /** Landed hits since the last heal (Vampiro). */
   hits?: number;
+  /** Ticks until Vampiro can heal again. */
+  healCooldown?: number;
 }
 
 export type EnemyKind =

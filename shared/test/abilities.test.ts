@@ -114,6 +114,7 @@ describe('Escudo', () => {
     const s: RoomState = createRoom(7, DEFAULT_STATS);
     s.enemies = [];
     spawnEnemy(s, 'shooter', 30, 30);
+    spawnEnemy(s, 'demon', 210, 30);
     const stats = withItems(['escudo']);
     step(s, idle, stats);
     s.player.invuln = 0;
@@ -180,5 +181,33 @@ describe('abilities in the duel', () => {
     step(s, idle, withItems(['escudo']));
     expect(s.player.shield).toBe(1);
     expect(stepHazards).toBeTypeOf('function');
+  });
+});
+
+describe('review fixes', () => {
+  it('Vampiro heals at most once every VAMPIRE_COOLDOWN ticks on the floor', () => {
+    const s = createRoom(7, DEFAULT_STATS);
+    s.enemies = [];
+    const stats = withItems(['vampiro']);
+    s.player.hp = 2;
+    const target = spawnEnemy(s, 'shooter', 60, 30);
+    target.hp = 1000;
+    for (let i = 0; i < 30; i++) {
+      s.bullets.push(bullet({ id: 600 + i, x: 60, y: 30 }));
+      step(s, idle, stats);
+    }
+    expect(s.player.hp).toBe(3);
+  });
+  it('a homing shot that pierced an enemy does not turn back toward it', () => {
+    const b = bullet({ x: 130, y: 72, vx: 140, homing: HOMING_TURN, pierce: 1, hits: [42] });
+    steerBullets([b], () => []);
+    const s = createRoom(7, DEFAULT_STATS);
+    s.enemies = [];
+    const e = spawnEnemy(s, 'shooter', 110, 80);
+    s.bullets.push({ ...b, hits: [e.id] });
+    const stats = withItems(['teleguiado', 'agulha']);
+    step(s, idle, stats);
+    expect(s.bullets[0].vx).toBeGreaterThan(0);
+    expect(Math.abs(s.bullets[0].vy)).toBeLessThan(1e-9);
   });
 });

@@ -73,9 +73,14 @@ export const OGRE_FAN = 5;
 export const OGRE_FAN_ENRAGED = 7;
 export const OGRE_FAN_SPREAD = 0.25;
 export const OGRE_LEAP_EVERY = 180;
-/** Ticks in the air (the takeoff tick counts); its shadow chases the player at OGRE_AIR_SPEED. */
+/**
+ * Ticks in the air (the takeoff tick counts). Its shadow chases the player at OGRE_AIR_SPEED,
+ * slower than any build walks, and stops for the last OGRE_AIR_LOCK ticks: a player who
+ * moves away always gets out from under it.
+ */
 export const OGRE_AIR = 30;
-export const OGRE_AIR_SPEED = 70;
+export const OGRE_AIR_SPEED = 45;
+export const OGRE_AIR_LOCK = 10;
 export const SLAM_RADIUS = 16;
 export const SLAM_DAMAGE = 2;
 export const SLAM_SHOTS = 10;
@@ -120,8 +125,9 @@ export const HOMING_TURN = 2.5;
 export const HOMING_RANGE = 80;
 /** Escudo: ticks without being hit before the shield comes back. */
 export const SHIELD_RECHARGE = 240;
-/** Vampiro: landed hits per half heart healed. */
+/** Vampiro: landed hits per half heart healed, and at most one heal per VAMPIRE_COOLDOWN ticks. */
 export const VAMPIRE_HITS = 3;
+export const VAMPIRE_COOLDOWN = 90;
 
 export const FLOOR_GRID = 7;
 export const FLOOR_ROOMS = 9;

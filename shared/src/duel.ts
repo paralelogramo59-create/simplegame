@@ -1,5 +1,5 @@
 import { INVULN_TICKS, PLAYER_RADIUS } from './constants';
-import { applyMove, fireShots, hurt, landedHit, moveBullets, steerBullets, tickShield } from './sim';
+import { applyMove, fireShots, hurt, landedHit, moveBullets, steerBullets, tickShield, tickVampire } from './sim';
 import type { Bullet, Input, Player, Stats } from './types';
 
 /** Where each player starts: left and right of the arena's centre line. */
@@ -56,7 +56,10 @@ export function stepDuel(sim: DuelSim, inputs: Record<string, Input | undefined>
   sim.tick++;
   if (sim.over) return;
 
-  for (const p of sim.players) tickShield(p, p.stats);
+  for (const p of sim.players) {
+    tickShield(p, p.stats);
+    tickVampire(p);
+  }
   for (const p of sim.players) {
     const input = inputs[p.id];
     if (p.hp <= 0 || !input) {

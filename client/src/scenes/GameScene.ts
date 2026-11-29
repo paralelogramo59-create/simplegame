@@ -9,6 +9,7 @@ import {
   ITEMS,
   OGRE_AIR,
   PLAYER_RADIUS,
+  SLAM_RADIUS,
   ROOM_COLS,
   ROOM_ROWS,
   TILE,
@@ -91,6 +92,8 @@ export class GameScene extends Phaser.Scene {
   private lastShield = 0;
   /** Enemies seen in the air last frame (the ogre's leap): landing plays the slam. */
   private airIds = new Set<number>();
+  /** The landing area drawn under a leaping ogre, by enemy id. */
+  private slamRings = new Map<number, Phaser.GameObjects.Arc>();
   private flashes = new Map<number, number>();
   private lastPlayerHp = 0;
   /** Whether the room on screen was already cleared at the last frame (for the door sound). */
@@ -304,6 +307,8 @@ export class GameScene extends Phaser.Scene {
     this.hazardViews.clear();
     this.enragedIds.clear();
     this.airIds.clear();
+    for (const ring of this.slamRings.values()) ring.destroy();
+    this.slamRings.clear();
     for (const body of this.bodies.values()) {
       body.sprite.destroy();
       body.shadow?.destroy();
@@ -406,6 +411,19 @@ export class GameScene extends Phaser.Scene {
       if (this.airIds.has(e.id) && !e.air) this.blast(e.x, e.y, 0xb08060);
       if (e.air) this.airIds.add(e.id);
       else this.airIds.delete(e.id);
+      // The real landing area of Salto Esmagador, pulsing like the fire circles.
+      let ring = this.slamRings.get(e.id);
+      if (e.air && !ring) {
+        ring = this.toWorld(this.add.circle(0, 0, SLAM_RADIUS).setDepth(3));
+        this.slamRings.set(e.id, ring);
+      }
+      if (e.air && ring) {
+        ring.setPosition(ROOM_OFFSET_X + e.x, e.y)
+          .setFillStyle(0xff4030, 0.2 + 0.25 * Math.abs(Math.sin(s.tick / 3))).setStrokeStyle(1, 0xff7050, 0.9);
+      } else if (ring) {
+        ring.destroy();
+        this.slamRings.delete(e.id);
+      }
       if (e.air) {
         // Salto Esmagador: the ogre is up in the air; its shadow (the landing spot) grows as it falls.
         const left = Math.max(0, e.timer) / OGRE_AIR;

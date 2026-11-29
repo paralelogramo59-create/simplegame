@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { Callbacks, CloseCode, Predict, type Room } from '@colyseus/sdk';
-import { applyMove, PLAYER_RADIUS, ROOM_COLS, ROOM_ROWS, TILE, type Input } from '@simplegame/shared';
+import { applyMove, PLAYER_RADIUS, PROTOCOL_VERSION, ROOM_COLS, ROOM_ROWS, TILE, type Input } from '@simplegame/shared';
 import { ANIM, FRAME, TEX } from './BootScene';
 import { readKeyboard, type KeyState } from '../input/keyboard';
 import { TouchSticks } from '../input/TouchSticks';
@@ -180,8 +180,8 @@ export class DuelScene extends Phaser.Scene {
     const client = getClient();
     try {
       this.room = 'roomId' in this.target
-        ? await client.joinById(this.target.roomId, { name: this.nick })
-        : await client.create('duel', { name: this.nick, mode: this.target.mode });
+        ? await client.joinById(this.target.roomId, { name: this.nick, v: PROTOCOL_VERSION })
+        : await client.create('duel', { name: this.nick, mode: this.target.mode, v: PROTOCOL_VERSION });
     } catch (error) {
       this.scene.start('MenuScene', { notice: joinErrorNotice(error, 'roomId' in this.target) });
       return;
@@ -308,7 +308,9 @@ export class DuelScene extends Phaser.Scene {
       this.banner.setText('Esperando oponente...');
       this.sub.setText('A sala aparece na lista para todos');
     } else if (state.phase === 'floor' && this.doneSeed !== state.seed) {
-      this.scene.launch('GameScene', { seed: state.seed, online: true });
+      // Each player has their own floor; state.seed only tells rounds apart.
+      const mine = state.players.get(this.me);
+      this.scene.launch('GameScene', { seed: mine?.seed, online: true });
       this.scene.bringToTop('GameScene');
     } else if (state.phase === 'countdown') {
       this.meCtl?.reset();

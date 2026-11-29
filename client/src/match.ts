@@ -1,4 +1,4 @@
-import { FLOOR_ROOMS, ITEMS, type ItemId } from '@simplegame/shared';
+import { FLOOR_ROOMS, ITEMS, VERSION_MISMATCH, type ItemId } from '@simplegame/shared';
 
 /** "Rodada 2 · 1 x 0" in best of 3; nothing in a single-round match. */
 export function scoreLine(mode: string, round: number, mine: number, theirs: number): string {
@@ -27,6 +27,8 @@ export function roundTitle(roundWinner: string, me: string): string {
  */
 export function joinErrorNotice(error: unknown, joining: boolean): string {
   const code = (error as { code?: unknown })?.code;
+  // The page is older (or newer) than the server: only a reload fixes it.
+  if (code === VERSION_MISMATCH) return 'Nova versão do jogo. Recarregue a página.';
   // No code: the server never answered. 5xx: a proxy answered for a game server that is down.
   if (typeof code !== 'number' || (code >= 500 && code < 600)) return 'Servidor offline';
   return joining ? 'Sala cheia ou fechada' : 'Não foi possível criar a sala';

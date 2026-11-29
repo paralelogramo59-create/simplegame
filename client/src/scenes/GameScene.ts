@@ -57,6 +57,8 @@ const itemsLine = (items: ItemId[]) =>
 interface Body {
   sprite: Phaser.GameObjects.Sprite | Phaser.GameObjects.Image;
   shadow?: Phaser.GameObjects.Ellipse;
+  /** Name and description under an item the player chooses between. */
+  label?: Phaser.GameObjects.Text;
 }
 
 export class GameScene extends Phaser.Scene {
@@ -250,6 +252,7 @@ export class GameScene extends Phaser.Scene {
     for (const body of this.bodies.values()) {
       body.sprite.destroy();
       body.shadow?.destroy();
+      body.label?.destroy();
     }
     this.bodies.clear();
     this.enemyHp.clear();
@@ -366,7 +369,15 @@ export class GameScene extends Phaser.Scene {
       const body = this.bodyFor(pick.id, () => {
         if (pick.kind === 'exit') return { sprite: this.toWorld(this.add.image(0, 0, TEX.atlas, FRAME.exit).setDepth(2)) };
         const frame = pick.kind === 'heart' ? FRAME.heartFull : ITEM_FRAME[pick.item!];
-        return { shadow: this.makeShadow(10), sprite: this.toWorld(this.add.image(0, 0, TEX.atlas, frame)) };
+        const body: Body = { shadow: this.makeShadow(10), sprite: this.toWorld(this.add.image(0, 0, TEX.atlas, frame)) };
+        // A choice shows what it does before the player commits to it.
+        if (pick.kind === 'item' && pick.choice !== undefined) {
+          const item = ITEMS[pick.item!];
+          body.label = this.toUi(this.add.text((ROOM_OFFSET_X + pick.x) * ZOOM, (pick.y + 14) * ZOOM, `${item.name}
+${item.text}`, uiText(18, '#ffffff'))
+            .setOrigin(0.5, 0).setAlign('center').setWordWrapWidth(300).setDepth(65));
+        }
+        return body;
       });
       if (pick.kind === 'exit') {
         body.sprite.setPosition(ROOM_OFFSET_X + pick.x, pick.y);
@@ -383,6 +394,7 @@ export class GameScene extends Phaser.Scene {
       }
       body.sprite.destroy();
       body.shadow?.destroy();
+      body.label?.destroy();
       this.bodies.delete(id);
       this.enemyHp.delete(id);
       this.flashes.delete(id);

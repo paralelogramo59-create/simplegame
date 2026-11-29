@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { VERSION_MISMATCH } from '@simplegame/shared';
 import { buildLine, rivalProgressLine, scoreLine, roundTitle, joinErrorNotice, floorDoneResendDue, reasonLine, createTapConfirm } from '../src/match';
 
 describe('scoreLine', () => {
@@ -93,5 +94,13 @@ describe('joinErrorNotice behind a proxy', () => {
   it('treats a proxy error (5xx) as the server being offline', () => {
     expect(joinErrorNotice(Object.assign(new Error('Bad Gateway'), { code: 502 }), true)).toBe('Servidor offline');
     expect(joinErrorNotice(Object.assign(new Error('Unavailable'), { code: 503 }), false)).toBe('Servidor offline');
+  });
+});
+
+describe('joinErrorNotice for an old page', () => {
+  it('asks to reload when the server runs another version', () => {
+    const err = Object.assign(new Error('versao'), { code: VERSION_MISMATCH });
+    expect(joinErrorNotice(err, true)).toBe('Nova versão do jogo. Recarregue a página.');
+    expect(joinErrorNotice(err, false)).toBe('Nova versão do jogo. Recarregue a página.');
   });
 });

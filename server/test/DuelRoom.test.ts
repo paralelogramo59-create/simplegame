@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import { boot, type ColyseusTestServer } from '@colyseus/testing';
 import { matchMaker } from 'colyseus';
-import { computeStats, reachableItems, DEFAULT_STATS, DUEL_SPAWN, ITEMS, PROTOCOL_VERSION, VERSION_MISMATCH, type ItemId } from '@simplegame/shared';
+import { arenaFor, computeStats, reachableItems, DEFAULT_STATS, DUEL_SPAWN, ITEMS, PROTOCOL_VERSION, VERSION_MISMATCH, type ItemId } from '@simplegame/shared';
 import app from '../src/app.config';
 import type { DuelRoom } from '../src/rooms/DuelRoom';
 
@@ -389,6 +389,16 @@ describe('DuelRoom', () => {
   it('refuses a client from the previous version', async () => {
     const room = await colyseus.createRoom<DuelRoom>('duel', { v: PROTOCOL_VERSION, name: 'Ana', mode: 'single' });
     await expect(colyseus.connectTo(room, { v: 2, name: 'Bia' })).rejects.toMatchObject({ code: VERSION_MISMATCH });
+  });
+
+  it("builds each round's duel on that round's arena", async () => {
+    const { room, a, b } = await floorRoom('bo3');
+    await finishFloors(room, a, b);
+    expect(room.sim.obstacles).toBe(arenaFor(room.state.seed));
+    await knockOut(room, a, b);
+    await until(() => room.state.phase === 'floor');
+    await finishFloors(room, a, b);
+    expect(room.sim.obstacles).toBe(arenaFor(room.state.seed));
   });
 
   it('refuses a joiner without a version', async () => {

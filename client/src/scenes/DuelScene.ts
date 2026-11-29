@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { Callbacks, CloseCode, Predict, type Room } from '@colyseus/sdk';
-import { applyMove, PLAYER_RADIUS, PROTOCOL_VERSION, ROOM_COLS, ROOM_ROWS, TILE, type Input } from '@simplegame/shared';
+import { applyMove, arenaFor, PLAYER_RADIUS, PROTOCOL_VERSION, ROOM_COLS, ROOM_ROWS, TILE, type Input } from '@simplegame/shared';
+import { drawPillars } from '../arena';
 import { ANIM, FRAME, TEX } from './BootScene';
 import { readKeyboard, type KeyState } from '../input/keyboard';
 import { TouchSticks } from '../input/TouchSticks';
@@ -56,6 +57,9 @@ export class DuelScene extends Phaser.Scene {
   private keys!: KeyState;
   private touch!: TouchSticks;
   private world!: Phaser.GameObjects.Layer;
+  /** This round's pillars, redrawn when a new round's arena is laid out. */
+  private pillars: Phaser.GameObjects.GameObject[] = [];
+  private pillarSeed = -1;
   private ui!: Phaser.GameObjects.Layer;
   private uiCam!: Phaser.Cameras.Scene2D.Camera;
   private fighters = new Map<string, Fighter>();
@@ -210,7 +214,8 @@ export class DuelScene extends Phaser.Scene {
           input: this.wire as never,
           fields: ['x', 'y'],
           snap: SNAP_PX,
-          step: (_ctx: unknown, s: { x: number; y: number }, cmd: Input) => applyMove(s, cmd, p.speed),
+          // Same pillars as the server, so prediction never walks through one.
+          step: (_ctx: unknown, s: { x: number; y: number }, cmd: Input) => applyMove(s, cmd, p.speed, arenaFor((this.room?.state as any)?.seed ?? 0)),
         } as never) as unknown as { reset(): void };
       }
     });
@@ -293,6 +298,11 @@ export class DuelScene extends Phaser.Scene {
     const previous = this.shownPhase;
     this.shownPhase = state.phase;
     this.shownSeed = state.seed;
+    if (state.seed !== this.pillarSeed) {
+      for (const obj of this.pillars) obj.destroy();
+      this.pillars = drawPillars(this, this.world, arenaFor(state.seed), ROOM_OFFSET_X);
+      this.pillarSeed = state.seed;
+    }
     this.results?.destroy();
     this.results = undefined;
     // Waiting for a rival (closes the room) or for the rival's floor (ends the match, a draw):

@@ -111,6 +111,14 @@ export interface Bullet {
   homing?: number;
 }
 
+/** A solid block in a duel arena, in world px (tile-aligned). */
+export interface Obstacle {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
 export type Dir = 'up' | 'down' | 'left' | 'right';
 export type RoomKind = 'start' | 'normal' | 'item' | 'boss';
 

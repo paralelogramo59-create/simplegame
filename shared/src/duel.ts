@@ -1,6 +1,6 @@
 import { INVULN_TICKS, PLAYER_RADIUS } from './constants';
 import { applyMove, fireShots, hurt, landedHit, moveBullets, steerBullets, tickShield, tickVampire } from './sim';
-import type { Bullet, Input, Player, Stats } from './types';
+import type { Bullet, Input, Obstacle, Player, Stats } from './types';
 
 /** Where each player starts: left and right of the arena's centre line. */
 export const DUEL_SPAWN = [
@@ -25,9 +25,11 @@ export interface DuelSim {
   over: boolean;
   /** Id of the winner; null while running or on a draw. */
   winner: string | null;
+  /** The arena's pillars. */
+  obstacles: Obstacle[];
 }
 
-export function createDuel(players: { id: string; stats: Stats }[]): DuelSim {
+export function createDuel(players: { id: string; stats: Stats }[], obstacles: Obstacle[] = []): DuelSim {
   return {
     tick: 0,
     players: players.map((p, i) => ({
@@ -44,6 +46,7 @@ export function createDuel(players: { id: string; stats: Stats }[]): DuelSim {
     nextId: 1,
     over: false,
     winner: null,
+    obstacles,
   };
 }
 
@@ -66,14 +69,14 @@ export function stepDuel(sim: DuelSim, inputs: Record<string, Input | undefined>
       if (p.fireCooldown > 0) p.fireCooldown--;
       continue;
     }
-    applyMove(p, input, p.stats.speed);
+    applyMove(p, input, p.stats.speed, sim.obstacles);
     const shots: Bullet[] = [];
     fireShots(sim, p, input, p.stats, shots);
     for (const b of shots) sim.bullets.push({ ...b, owner: p.id });
   }
 
   steerBullets(sim.bullets, (b) => sim.players.filter((p) => p.id !== (b as DuelBullet).owner && p.hp > 0));
-  sim.bullets = moveBullets(sim.bullets) as DuelBullet[];
+  sim.bullets = moveBullets(sim.bullets, sim.obstacles) as DuelBullet[];
   for (const p of sim.players) if (p.invuln > 0) p.invuln--;
   sim.bullets = sim.bullets.filter((b) => {
     const target = sim.players.find((p) =>

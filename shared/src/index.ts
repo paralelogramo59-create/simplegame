@@ -8,3 +8,4 @@ export * from './floor';
 export * from './floorSim';
 export * from './duel';
 export * from './build';
+export * from './arena';

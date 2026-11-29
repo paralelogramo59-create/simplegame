@@ -66,7 +66,7 @@ import {
   isBoss,
 } from './constants';
 import { createRng, rand } from './rng';
-import type { Bullet, Enemy, EnemyKind, Hazard, Input, Player, RoomState, Stats } from './types';
+import type { Bullet, Enemy, EnemyKind, Hazard, Input, Obstacle, Player, RoomState, Stats } from './types';
 
 /** Non-finite components become 0; vectors longer than 1 are scaled to length 1. */
 function sanitise(x: number, y: number): { x: number; y: number } {
@@ -173,11 +173,27 @@ export function step(state: RoomState, input: Input, stats: Stats): void {
   if (state.cleared) state.hazards = [];
 }
 
-/** Moves a body by one tick of input at `speed` px/s and keeps it inside the walls. Shared with prediction. */
-export function applyMove(p: { x: number; y: number }, input: Input, speed: number): void {
+/**
+ * Moves a body by one tick of input at `speed` px/s and keeps it inside the walls and out
+ * of any obstacle. Each axis moves and is pushed back on its own, so a body slides along a
+ * pillar instead of sticking to it. Shared with prediction.
+ */
+export function applyMove(p: { x: number; y: number }, input: Input, speed: number, obstacles: Obstacle[] = []): void {
   const move = sanitise(input.moveX, input.moveY);
-  p.x = clamp(p.x + move.x * speed * DT, TILE + PLAYER_RADIUS, ROOM_W - TILE - PLAYER_RADIUS);
-  p.y = clamp(p.y + move.y * speed * DT, TILE + PLAYER_RADIUS, ROOM_H - TILE - PLAYER_RADIUS);
+  const r = PLAYER_RADIUS;
+  const dx = move.x * speed * DT, dy = move.y * speed * DT;
+  p.x = clamp(p.x + dx, TILE + r, ROOM_W - TILE - r);
+  for (const o of obstacles) {
+    if (p.x + r > o.x && p.x - r < o.x + o.w && p.y + r > o.y && p.y - r < o.y + o.h) {
+      p.x = dx > 0 ? o.x - r : dx < 0 ? o.x + o.w + r : p.x;
+    }
+  }
+  p.y = clamp(p.y + dy, TILE + r, ROOM_H - TILE - r);
+  for (const o of obstacles) {
+    if (p.x + r > o.x && p.x - r < o.x + o.w && p.y + r > o.y && p.y - r < o.y + o.h) {
+      p.y = dy > 0 ? o.y - r : dy < 0 ? o.y + o.h + r : p.y;
+    }
+  }
 }
 
 /** Counts the fire cooldown down and, when aiming and ready, appends the player's shots to `out`. */
@@ -208,13 +224,33 @@ export function fireShots(state: { nextId: number }, p: Player, input: Input, st
   p.fireCooldown = stats.fireDelay;
 }
 
-/** Moves bullets; removes those out of range or touching a wall, unless they still have a bounce. */
-export function moveBullets(bullets: Bullet[]): Bullet[] {
+/**
+ * Moves bullets; removes those out of range or touching a wall or an obstacle, unless they
+ * still have a bounce (then they reflect on the side they hit).
+ */
+export function moveBullets(bullets: Bullet[], obstacles: Obstacle[] = []): Bullet[] {
   return bullets.filter((b) => {
+    const px = b.x, py = b.y;
     b.x += b.vx * DT;
     b.y += b.vy * DT;
     b.ttl--;
     if (b.ttl <= 0) return false;
+    for (const o of obstacles) {
+      const inX = b.x > o.x - b.radius && b.x < o.x + o.w + b.radius;
+      const inY = b.y > o.y - b.radius && b.y < o.y + o.h + b.radius;
+      if (!inX || !inY) continue;
+      if ((b.bounces ?? 0) <= 0) return false;
+      b.bounces = (b.bounces ?? 0) - 1;
+      const wasInX = px > o.x - b.radius && px < o.x + o.w + b.radius;
+      if (!wasInX) {
+        b.vx = -b.vx;
+        b.x = px;
+      } else {
+        b.vy = -b.vy;
+        b.y = py;
+      }
+      return true;
+    }
     const minX = TILE + b.radius, maxX = ROOM_W - TILE - b.radius;
     const minY = TILE + b.radius, maxY = ROOM_H - TILE - b.radius;
     const outX = b.x < minX || b.x > maxX, outY = b.y < minY || b.y > maxY;

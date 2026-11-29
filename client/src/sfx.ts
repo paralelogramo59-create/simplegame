@@ -6,7 +6,8 @@
 
 export type SoundName =
   | 'shoot' | 'enemyShoot' | 'hit' | 'enemyDie' | 'hurt' | 'pickup' | 'heart'
-  | 'door' | 'bossBurst' | 'dash' | 'beep' | 'go' | 'win' | 'lose' | 'click';
+  | 'door' | 'bossBurst' | 'dash' | 'beep' | 'go' | 'win' | 'lose' | 'click'
+  | 'enrage' | 'shield' | 'slam' | 'splat';
 
 export interface Tone {
   wave: OscillatorType | 'noise';
@@ -62,6 +63,16 @@ export const SOUNDS: Record<SoundName, Tone[]> = {
     { wave: 'triangle', from: 262, to: 240, dur: 0.5, vol: 0.16, delay: 0.36 },
   ],
   click: [{ wave: 'square', from: 1200, to: 900, dur: 0.03, vol: 0.05 }],
+  enrage: [
+    { wave: 'sawtooth', from: 90, to: 200, dur: 0.5, vol: 0.12 },
+    { wave: 'noise', from: 400, to: 1800, dur: 0.4, vol: 0.08 },
+  ],
+  shield: [{ wave: 'triangle', from: 1300, to: 420, dur: 0.18, vol: 0.13 }],
+  slam: [
+    { wave: 'noise', from: 1200, to: 80, dur: 0.3, vol: 0.2 },
+    { wave: 'sine', from: 120, to: 40, dur: 0.3, vol: 0.18 },
+  ],
+  splat: [{ wave: 'noise', from: 900, to: 200, dur: 0.15, vol: 0.1 }],
 };
 
 const DEFAULT_GAP_MS = 60;

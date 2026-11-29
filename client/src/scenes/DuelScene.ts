@@ -32,8 +32,11 @@ interface Fighter {
   sprite: Phaser.GameObjects.Sprite;
   shadow: Phaser.GameObjects.Ellipse;
   tag: Phaser.GameObjects.Text;
+  /** Escudo's bubble. */
+  bubble: Phaser.GameObjects.Arc;
   lastX: number;
   lastHp: number;
+  lastShield: boolean;
 }
 
 /**
@@ -236,9 +239,10 @@ export class DuelScene extends Phaser.Scene {
     const mine = id === this.me;
     const sprite = this.add.sprite(0, 0, TEX.atlas).setOrigin(0.5, 1).play(mine ? ANIM.playerIdle : ANIM.rivalIdle);
     const shadow = this.add.ellipse(0, 0, 12, 4, 0x000000, 0.35).setDepth(50);
-    this.world.add([shadow, sprite]);
+    const bubble = this.add.circle(0, 0, 9).setFillStyle(0x8fd3ff, 0.15).setStrokeStyle(1, 0x8fd3ff, 0.9).setDepth(450).setVisible(false);
+    this.world.add([shadow, sprite, bubble]);
     const tag = this.toUi(this.add.text(0, 0, p.name, uiText(22, mine ? '#ffe08a' : '#ffffff')).setOrigin(0.5, 1));
-    this.fighters.set(id, { sprite, shadow, tag, lastX: p.x, lastHp: p.hp });
+    this.fighters.set(id, { sprite, shadow, tag, bubble, lastX: p.x, lastHp: p.hp, lastShield: false });
   }
 
   private removeFighter(id: string) {
@@ -433,6 +437,11 @@ export class DuelScene extends Phaser.Scene {
     f.sprite.setPosition(ROOM_OFFSET_X + x, feetY + 1).setDepth(100 + feetY).setFlipX(facingLeft)
       .setAlpha(p.connected === false ? 0.4 : blinkOff ? 0.3 : 1);
     f.shadow.setPosition(ROOM_OFFSET_X + x, feetY);
+    // The shield only means something in the arena (it is left over in the state between rounds).
+    const shieldUp = p.shield === true && (phase === 'countdown' || phase === 'fight' || phase === 'roundOver');
+    f.bubble.setPosition(ROOM_OFFSET_X + x, feetY - 7).setVisible(shieldUp && p.hp > 0);
+    if (f.lastShield && !shieldUp && phase === 'fight') play('shield');
+    f.lastShield = shieldUp;
     f.tag.setPosition((ROOM_OFFSET_X + x) * ZOOM, (feetY - 30) * ZOOM);
   }
 

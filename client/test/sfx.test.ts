@@ -32,3 +32,11 @@ describe('shouldPlay', () => {
     expect(shouldPlay('win', 1100, 990)).toBe(true);
   });
 });
+
+describe('sounds for the new bosses and abilities', () => {
+  it('has a boss enraging, a shield breaking, a slam and a splat', () => {
+    for (const name of ['enrage', 'shield', 'slam', 'splat'] as const) {
+      expect(SOUNDS[name].length).toBeGreaterThan(0);
+    }
+  });
+});

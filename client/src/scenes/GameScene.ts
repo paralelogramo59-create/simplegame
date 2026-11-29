@@ -7,6 +7,7 @@ import {
   ENEMY,
   FLOOR_GRID,
   ITEMS,
+  OGRE_AIR,
   PLAYER_RADIUS,
   ROOM_COLS,
   ROOM_ROWS,
@@ -81,6 +82,15 @@ export class GameScene extends Phaser.Scene {
   private banner?: Phaser.GameObjects.Container;
   private shownItems = 0;
   private enemyHp = new Map<number, number>();
+  /** Bosses already seen in their second phase (the flash plays once). */
+  private enragedIds = new Set<number>();
+  /** Hazard circles on the floor, by hazard id, with the warning ticks last seen. */
+  private hazardViews = new Map<number, { view: Phaser.GameObjects.Arc; warn: number; kind: string; x: number; y: number }>();
+  /** Escudo's bubble around the player. */
+  private shieldView!: Phaser.GameObjects.Arc;
+  private lastShield = 0;
+  /** Enemies seen in the air last frame (the ogre's leap): landing plays the slam. */
+  private airIds = new Set<number>();
   private flashes = new Map<number, number>();
   private lastPlayerHp = 0;
   /** Whether the room on screen was already cleared at the last frame (for the door sound). */
@@ -154,6 +164,8 @@ export class GameScene extends Phaser.Scene {
       onTap(menu, () => this.scene.start('MenuScene'));
     }
     this.minimap = this.toUi(this.add.graphics().setDepth(60).setAlpha(0.85));
+    this.shieldView = this.toWorld(this.add.circle(0, 0, 9).setFillStyle(0x8fd3ff, 0.15)
+      .setStrokeStyle(1, 0x8fd3ff, 0.9).setDepth(450).setVisible(false));
     this.rotateNotice = this.makeRotateNotice();
     this.sync(IDLE);
   }
@@ -196,6 +208,45 @@ export class GameScene extends Phaser.Scene {
   private toUi<T extends Phaser.GameObjects.GameObject>(obj: T): T {
     this.ui.add(obj);
     return obj;
+  }
+
+  /**
+   * Telegraphs: a pulsing red circle where fire will fall, a green outline where a blob
+   * will land, a green pool while a puddle lasts. A circle that was about to land and is
+   * gone landed: a burst and a thud.
+   */
+  private drawHazards(hazards: FloorState['room']['hazards'], tick: number) {
+    const seen = new Set<number>();
+    for (const h of hazards) {
+      seen.add(h.id);
+      let hv = this.hazardViews.get(h.id);
+      if (!hv) {
+        hv = { view: this.toWorld(this.add.circle(ROOM_OFFSET_X + h.x, h.y, h.radius).setDepth(3)), warn: h.warn, kind: h.kind, x: h.x, y: h.y };
+        this.hazardViews.set(h.id, hv);
+      }
+      hv.warn = h.warn;
+      if (h.kind === 'puddle') {
+        hv.view.setFillStyle(0x6ad04a, 0.45).setStrokeStyle(1, 0x3f8f2a, 0.8);
+      } else if (h.kind === 'spit') {
+        hv.view.setFillStyle(0x6ad04a, 0.12).setStrokeStyle(1, 0x6ad04a, 0.9);
+      } else {
+        const pulse = 0.2 + 0.25 * Math.abs(Math.sin(tick / 3));
+        hv.view.setFillStyle(0xff4030, pulse).setStrokeStyle(1, 0xff7050, 0.9);
+      }
+    }
+    for (const [id, hv] of this.hazardViews) {
+      if (seen.has(id)) continue;
+      if (hv.warn <= 1 && hv.kind === 'fire') this.blast(hv.x, hv.y, 0xff8040);
+      if (hv.warn <= 1 && hv.kind === 'spit') play('splat');
+      hv.view.destroy();
+      this.hazardViews.delete(id);
+    }
+  }
+
+  private blast(x: number, y: number, color: number) {
+    puff(this, this.world, ROOM_OFFSET_X + x, y, color, 10, 14);
+    this.cameras.main.shake(120, 0.006);
+    play('slam');
   }
 
   private makeShadow(width: number) {
@@ -249,6 +300,10 @@ export class GameScene extends Phaser.Scene {
   /** Replaces the tiles, doors and every room object on screen with the current room's. */
   private showRoom() {
     for (const obj of this.roomView) obj.destroy();
+    for (const hv of this.hazardViews.values()) hv.view.destroy();
+    this.hazardViews.clear();
+    this.enragedIds.clear();
+    this.airIds.clear();
     for (const body of this.bodies.values()) {
       body.sprite.destroy();
       body.shadow?.destroy();
@@ -315,6 +370,10 @@ export class GameScene extends Phaser.Scene {
     this.place(this.player, p.x, p.y, PLAYER_RADIUS);
     this.player.sprite.setFlipX(this.facingLeft).setAlpha(p.hp <= 0 ? 0.7 : blinkOff ? 0.25 : 1);
     this.syncHearts(p.hp, f.stats.maxHp);
+    const shieldUp = p.shield === 1;
+    this.shieldView.setPosition(ROOM_OFFSET_X + p.x, p.y - 2).setVisible(shieldUp && p.hp > 0);
+    if (this.lastShield === 1 && !shieldUp) play('shield');
+    this.lastShield = shieldUp ? 1 : 0;
 
     const live = new Set<number>();
     for (const e of s.enemies) {
@@ -331,17 +390,37 @@ export class GameScene extends Phaser.Scene {
         this.flashes.set(e.id, FLASH_FRAMES);
         play('hit');
       }
-      if (e.kind === 'charger') {
-        if (e.phase === 1 && !this.chargerWindup.has(e.id)) play('dash');
-        if (e.phase === 1) this.chargerWindup.add(e.id);
+      const windingUp = (e.kind === 'charger' || e.kind === 'ogre') && e.phase === 1;
+      if (e.kind === 'charger' || e.kind === 'ogre') {
+        if (windingUp && !this.chargerWindup.has(e.id)) play('dash');
+        if (windingUp) this.chargerWindup.add(e.id);
         else this.chargerWindup.delete(e.id);
+      }
+      if (e.enraged && !this.enragedIds.has(e.id)) {
+        // Second phase: a flash, a shake and a roar, once.
+        this.enragedIds.add(e.id);
+        this.flashes.set(e.id, FLASH_FRAMES * 4);
+        this.cameras.main.shake(220, 0.008);
+        play('enrage');
+      }
+      if (this.airIds.has(e.id) && !e.air) this.blast(e.x, e.y, 0xb08060);
+      if (e.air) this.airIds.add(e.id);
+      else this.airIds.delete(e.id);
+      if (e.air) {
+        // Salto Esmagador: the ogre is up in the air; its shadow (the landing spot) grows as it falls.
+        const left = Math.max(0, e.timer) / OGRE_AIR;
+        body.sprite.setY(body.sprite.y - 40 * Math.sin(Math.PI * left)).setAlpha(0.35);
+        body.shadow?.setScale(1.6 - 0.6 * left).setAlpha(0.6);
+      } else {
+        body.sprite.setAlpha(1);
+        body.shadow?.setScale(1).setAlpha(1);
       }
       this.enemyHp.set(e.id, e.hp);
       const flash = this.flashes.get(e.id) ?? 0;
       if (flash > 0) {
         body.sprite.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
         this.flashes.set(e.id, flash - 1);
-      } else if (e.kind === 'charger' && e.phase === 1) {
+      } else if (windingUp) {
         body.sprite.setTint(0xff6060).setTintMode(Phaser.TintModes.MULTIPLY);
       } else {
         body.sprite.clearTint();
@@ -358,6 +437,7 @@ export class GameScene extends Phaser.Scene {
     const newEnemyShots = s.enemyBullets.filter((b) => !this.bodies.has(b.id)).length;
     if (newEnemyShots >= 6) play('bossBurst');
     else if (newEnemyShots > 0) play('enemyShoot');
+    this.drawHazards(s.hazards, s.tick);
     for (const b of s.enemyBullets) {
       live.add(b.id);
       const body = this.bodyFor(b.id, () => ({ sprite: this.toWorld(this.add.image(0, 0, TEX.enemyBullet)) }));

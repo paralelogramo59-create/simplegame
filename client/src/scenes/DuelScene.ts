@@ -12,6 +12,7 @@ import { getClient } from '../net';
 import { play } from '../sfx';
 import { puff } from '../fx';
 import { inviteUrl, shareInvite } from '../invite';
+import { addResult, leaveOutcome, localStore, outcomeOf, readRecord, saveRecord, shouldCount, type Outcome } from '../record';
 import { buildLine, createTapConfirm, floorDoneResendDue, joinErrorNotice, reasonLine, rivalProgressLine, roundTitle, scoreLine } from '../match';
 import { onTap } from '../press';
 import { BLEED, VIEW_H, VIEW_W, WORLD_W, ZOOM, fitCameras, orbScale, uiText } from '../view';
@@ -169,6 +170,7 @@ export class DuelScene extends Phaser.Scene {
       this.game.events.off('floor-done', onFloorDone);
       this.game.events.off('leave-match', onLeaveMatch);
       this.stopFloor();
+      this.countLeave();
       this.leave();
     });
     void this.connect();
@@ -354,6 +356,7 @@ export class DuelScene extends Phaser.Scene {
       this.banner.setText(roundTitle(state.roundWinner, this.me));
       if (state.roundWinner) play(state.roundWinner === this.me ? 'win' : 'lose');
     } else if (state.phase === 'over') {
+      if (shouldCount(previous, state.phase)) this.countResult(outcomeOf(state.winner || null, this.me));
       this.showResults(state);
       // A knockout already played its jingle at the round result.
       if (previous !== 'roundOver' && state.winner) play(state.winner === this.me ? 'win' : 'lose');
@@ -524,6 +527,24 @@ export class DuelScene extends Phaser.Scene {
       this.input.once('pointerdownoutside', back);
       this.input.keyboard!.once('keydown', back);
     });
+  }
+
+  private countResult(result: Outcome) {
+    const storage = localStore();
+    saveRecord(storage, addResult(readRecord(storage), result));
+  }
+
+  /**
+   * Leaving (or a lost connection) before the results screen: the server settles the match
+   * without this phone seeing it, so it is counted here by the same rule.
+   */
+  private countLeave() {
+    const state = this.room?.state as any;
+    if (!state || !this.me) return;
+    const players = [...(state.players as Map<string, any>).entries()]
+      .map(([id, p]) => ({ id, wins: p.wins, floorDone: p.floorDone }));
+    const result = leaveOutcome({ phase: state.phase, mode: state.mode, round: state.round, roundWinner: state.roundWinner, me: this.me, players });
+    if (result) this.countResult(result);
   }
 
   private leave() {

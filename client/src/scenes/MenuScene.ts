@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { ANIM, TEX } from './BootScene';
 import { invitedRoom } from '../invite';
+import { localStore, readRecord, recordLine } from '../record';
 import { makeNickname, openRooms, roomLabel, type ListedRoom } from '../lobby';
 import { watchLobby } from '../net';
 import { isMuted, play, setMuted } from '../sfx';
@@ -58,8 +59,10 @@ export class MenuScene extends Phaser.Scene {
     this.add.text(VIEW_W / 2, 52, 'Duelo na Masmorra', uiText(64)).setOrigin(0.5);
     this.add.sprite(70, 470, TEX.atlas).setScale(4).play(ANIM.playerIdle);
 
-    const nickText = this.add.text(48, 120, `Você: ${this.nick}`, uiText(30, '#ffffff')).setOrigin(0, 0.5);
-    this.button(48 + nickText.width + 24, 120, 'trocar', 22, () => {
+    const nickText = this.add.text(48, 110, `Você: ${this.nick}`, uiText(30, '#ffffff')).setOrigin(0, 0.5);
+    // Online results on this phone (solo matches don't count).
+    this.add.text(48, 150, recordLine(readRecord(localStore())), uiText(22, '#cfc6b8')).setOrigin(0, 0.5);
+    this.button(48 + nickText.width + 24, 110, 'trocar', 22, () => {
       this.nick = saveNickname(makeNickname(Math.random));
       nickText.setText(`Você: ${this.nick}`);
     }, 0);

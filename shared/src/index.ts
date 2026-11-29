@@ -10,3 +10,4 @@ export * from './duel';
 export * from './build';
 export * from './arena';
 export * from './bot';
+export * from './match';

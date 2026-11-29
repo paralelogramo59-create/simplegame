@@ -14,6 +14,7 @@ import {
   VERSION_MISMATCH,
   type DuelSim,
   type Input,
+  matchWinner,
   type ItemId,
 } from '@simplegame/shared';
 import { DuelBulletState, DuelInput, DuelPlayerState, DuelState } from './DuelState.js';
@@ -42,8 +43,6 @@ const ACTIVE_THRESHOLD = 0.1;
  */
 const MAX_BACKLOG = 3;
 /** Best of 3 ends after this many rounds even if draws kept anyone from two wins. */
-const MAX_ROUNDS = 5;
-const WINS_NEEDED = 2;
 
 /** Phases in which a player leaving ends the match for them. */
 const PLAYING = new Set(['floor', 'countdown', 'fight', 'roundOver']);
@@ -292,13 +291,8 @@ export class DuelRoom extends Room<{ state: DuelState; metadata: { host: string;
    * a tie), or undefined while the match goes on.
    */
   private decidedWinner(roundWinner: string | null): string | null | undefined {
-    if (this.state.mode !== 'bo3') return roundWinner;
-    const players = [...this.state.players.entries()];
-    const champion = players.find(([, p]) => p.wins >= WINS_NEEDED);
-    if (champion) return champion[0];
-    if (this.state.round < MAX_ROUNDS) return undefined;
-    const [x, y] = players;
-    return x[1].wins === y[1].wins ? null : x[1].wins > y[1].wins ? x[0] : y[0];
+    const wins = [...this.state.players.entries()].map(([id, p]) => [id, p.wins] as const);
+    return matchWinner(this.state.mode, this.state.round, roundWinner, wins);
   }
 
   private finish(winner: string | null, reason: string) {

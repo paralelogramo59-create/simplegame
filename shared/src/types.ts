@@ -83,7 +83,7 @@ export interface FloorLayout {
   startId: number;
   bossId: number;
   itemRoomId: number;
-  /** Seeded item order: [0] in the item room, [1] dropped by the boss. */
+  /** Seeded item order: [0] and [1] are the item room's choice, [2] is dropped by the boss. */
   items: ItemId[];
 }
 
@@ -93,6 +93,8 @@ export interface Pickup {
   x: number;
   y: number;
   item?: ItemId;
+  /** Pickups with the same choice are alternatives: taking one removes the others. */
+  choice?: number;
 }
 
 export interface RoomState {

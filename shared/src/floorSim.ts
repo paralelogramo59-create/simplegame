@@ -14,6 +14,8 @@ export const HEART_DROP_CHANCE = 1 / 3;
 export const HEART_HEAL = 2;
 /** Stick push toward a door needed to walk through it. */
 const PUSH_THRESHOLD = 0.3;
+/** The item room's two choices sit this far left and right of the centre. */
+const ITEM_CHOICE_DX = 40;
 
 export interface FloorState {
   layout: FloorLayout;
@@ -34,7 +36,10 @@ export function createFloor(seed: number): FloorState {
   const stats = computeStats(DEFAULT_STATS, []);
   const n = layout.rooms.length;
   const saved: FloorState['saved'] = layout.rooms.map(() => []);
-  saved[layout.itemRoomId] = [{ kind: 'item', item: layout.items[0], x: ROOM_W / 2, y: ROOM_H / 2 }];
+  saved[layout.itemRoomId] = [
+    { kind: 'item', item: layout.items[0], x: ROOM_W / 2 - ITEM_CHOICE_DX, y: ROOM_H / 2, choice: 1 },
+    { kind: 'item', item: layout.items[1], x: ROOM_W / 2 + ITEM_CHOICE_DX, y: ROOM_H / 2, choice: 1 },
+  ];
   const player: Player = { x: ROOM_W / 2, y: ROOM_H / 2, hp: stats.maxHp, fireCooldown: 0, invuln: 0 };
   const f: FloorState = {
     layout,
@@ -121,7 +126,7 @@ function dropRewards(f: FloorState): void {
   const drop = (p: Omit<Pickup, 'id'>) => room.pickups.push({ ...p, id: room.nextId++ });
   if (kind === 'normal' && rand(room) < HEART_DROP_CHANCE) drop({ kind: 'heart', x: ROOM_W / 2, y: ROOM_H / 2 });
   if (kind === 'boss') {
-    drop({ kind: 'item', item: f.layout.items[1], x: ROOM_W / 2, y: 60 });
+    drop({ kind: 'item', item: f.layout.items[2], x: ROOM_W / 2, y: 60 });
     drop({ kind: 'exit', x: ROOM_W / 2, y: 96 });
   }
 }
@@ -135,6 +140,7 @@ function collectPickups(f: FloorState): void {
   // The exit stays shut while an item is still on the floor, so a stray step on the
   // ladder can never end the floor before the boss item is taken.
   const itemLeft = f.room.pickups.some((pick) => pick.kind === 'item');
+  const takenChoices = new Set<number>();
   f.room.pickups = f.room.pickups.filter((pick) => {
     if (Math.hypot(pick.x - p.x, pick.y - p.y) > PICKUP_REACH) return true;
     if (pick.kind === 'item' && pick.item) {
@@ -142,6 +148,7 @@ function collectPickups(f: FloorState): void {
       f.items.push(pick.item);
       f.stats = computeStats(DEFAULT_STATS, f.items);
       p.hp = Math.min(f.stats.maxHp, p.hp + Math.max(0, f.stats.maxHp - oldMax));
+      if (pick.choice !== undefined) takenChoices.add(pick.choice);
       return false;
     }
     if (pick.kind === 'heart') {
@@ -152,6 +159,8 @@ function collectPickups(f: FloorState): void {
     if (!itemLeft) f.finished = true;
     return true;
   });
+  // The alternatives to a taken choice disappear with it.
+  if (takenChoices.size > 0) f.room.pickups = f.room.pickups.filter((pick) => pick.choice === undefined || !takenChoices.has(pick.choice));
 }
 
 /** Moving toward the door's wall. NaN input compares false, so it never counts. */

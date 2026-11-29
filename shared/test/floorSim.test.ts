@@ -99,13 +99,27 @@ describe('pickups', () => {
   const at = (f: FloorState, kind: 'item' | 'heart' | 'exit', item?: ItemId) =>
     f.room.pickups.push({ id: 900 + f.room.pickups.length, kind, item, x: f.room.player.x, y: f.room.player.y });
 
-  it('taking the item-room item adds it and recomputes stats', () => {
+  it('puts two item choices in the item room', () => {
     const f = createFloor(5);
     enterRoom(f, f.layout.itemRoomId, null);
+    expect(f.room.pickups.map((p) => [p.kind, p.item, p.x, p.y, p.choice])).toEqual([
+      ['item', f.layout.items[0], 80, 72, 1],
+      ['item', f.layout.items[1], 160, 72, 1],
+    ]);
+  });
+
+  it('taking one choice adds it, recomputes stats and removes the other for good', () => {
+    const f = createFloor(5);
+    enterRoom(f, f.layout.itemRoomId, null);
+    f.room.player.x = 160;
+    f.room.player.y = 72;
     stepFloor(f, idle);
-    expect(f.items).toEqual([f.layout.items[0]]);
+    expect(f.items).toEqual([f.layout.items[1]]);
     expect(f.stats).toEqual(computeStats(DEFAULT_STATS, f.items));
-    expect(f.room.pickups).toHaveLength(0);
+    expect(f.room.pickups.filter((p) => p.kind === 'item')).toEqual([]);
+    enterRoom(f, f.layout.startId, null);
+    enterRoom(f, f.layout.itemRoomId, null);
+    expect(f.room.pickups.filter((p) => p.kind === 'item')).toEqual([]);
   });
 
   it('a max-health item at full health heals by the added amount', () => {
@@ -140,7 +154,7 @@ describe('pickups', () => {
     stepFloor(f, idle);
     enterRoom(f, f.layout.startId, null);
     enterRoom(f, f.layout.itemRoomId, null);
-    expect(f.room.pickups.map((p) => [p.kind, p.item])).toEqual([['item', f.layout.items[0]]]);
+    expect(f.room.pickups.map((p) => [p.kind, p.item])).toEqual([['item', f.layout.items[0]], ['item', f.layout.items[1]]]);
   });
 
   it('beating the boss drops its item and the exit', () => {
@@ -150,7 +164,7 @@ describe('pickups', () => {
     f.room.enemies = [];
     stepFloor(f, idle);
     const kinds = f.room.pickups.map((p) => [p.kind, p.item, p.x, p.y]);
-    expect(kinds).toEqual([['item', f.layout.items[1], 120, 60], ['exit', undefined, 120, 96]]);
+    expect(kinds).toEqual([['item', f.layout.items[2], 120, 60], ['exit', undefined, 120, 96]]);
   });
 
   it('the exit waits until the boss item is taken', () => {
@@ -164,7 +178,7 @@ describe('pickups', () => {
     expect(f.room.pickups.filter((p) => p.kind === 'item')).toHaveLength(1);
     f.room.player.y = 60;
     stepFloor(f, idle);
-    expect(f.items).toEqual([f.layout.items[1]]);
+    expect(f.items).toEqual([f.layout.items[2]]);
     f.room.player.y = 96;
     stepFloor(f, idle);
     expect(f.finished).toBe(true);

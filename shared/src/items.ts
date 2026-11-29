@@ -37,6 +37,17 @@ export const ITEMS: Record<ItemId, ItemDef> = {
     mods: [mul('damage', 1.6), add('fireDelay', 3)],
   },
   lupa: { id: 'lupa', name: 'Lupa', text: 'Tiros maiores e um pouco mais fortes', mods: [add('shotSize', 1.5), add('damage', 0.3)] },
+  ricochete: { id: 'ricochete', name: 'Ricochete', text: 'Tiros quicam uma vez nas paredes', mods: [add('bounce', 1)] },
+  teleguiado: { id: 'teleguiado', name: 'Teleguiado', text: 'Tiros fazem curva até o alvo mais perto', mods: [add('homing', 1)] },
+  escudo: { id: 'escudo', name: 'Escudo', text: 'Bloqueia um golpe e recarrega em 8 segundos', mods: [add('shield', 1)] },
+  vampiro: { id: 'vampiro', name: 'Vampiro', text: 'A cada 3 acertos, recupera meio coração', mods: [add('vampire', 1)] },
+  martelo: { id: 'martelo', name: 'Martelo', text: 'Muito mais dano, atira mais devagar', mods: [add('damage', 1), add('fireDelay', 4)] },
+  arco: {
+    id: 'arco', name: 'Arco', text: 'Tiros muito rápidos e um pouco mais fortes, atira mais devagar',
+    mods: [add('shotSpeed', 80), add('damage', 0.3), add('fireDelay', 3)],
+  },
+  pocaoAzul: { id: 'pocaoAzul', name: 'Poção Azul', text: 'Anda e atira mais rápido', mods: [add('speed', 12), add('fireDelay', -2)] },
+  pocaoVerde: { id: 'pocaoVerde', name: 'Poção Verde', text: 'Mais dois corações, anda mais devagar', mods: [add('maxHp', 4), add('speed', -12)] },
 };
 
 export const STAT_CAPS: Record<keyof Stats, [number, number]> = {
@@ -49,6 +60,10 @@ export const STAT_CAPS: Record<keyof Stats, [number, number]> = {
   shotCount: [1, 5],
   pierce: [0, 1],
   shotSize: [1, 5],
+  bounce: [0, 1],
+  homing: [0, 1],
+  shield: [0, 1],
+  vampire: [0, 1],
 };
 
 /** Base stats, then each item's mods in pickup order, then every stat clamped to its cap. */

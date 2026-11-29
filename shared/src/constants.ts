@@ -109,7 +109,19 @@ export const DEFAULT_STATS: Stats = {
   shotCount: 1,
   pierce: 0,
   shotSize: 2,
+  bounce: 0,
+  homing: 0,
+  shield: 0,
+  vampire: 0,
 };
+
+/** Teleguiado: turn rate (rad/s) and how far a shot looks for a target. */
+export const HOMING_TURN = 2.5;
+export const HOMING_RANGE = 80;
+/** Escudo: ticks without being hit before the shield comes back. */
+export const SHIELD_RECHARGE = 240;
+/** Vampiro: landed hits per half heart healed. */
+export const VAMPIRE_HITS = 3;
 
 export const FLOOR_GRID = 7;
 export const FLOOR_ROOMS = 9;

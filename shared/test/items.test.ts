@@ -24,9 +24,9 @@ describe('computeStats', () => {
 });
 
 describe('ITEMS', () => {
-  it('has ten items, each changing at least one stat, with a name and a text', () => {
+  it('has eighteen items, each changing at least one stat, with a name and a text', () => {
     const ids = Object.keys(ITEMS) as ItemId[];
-    expect(ids).toHaveLength(10);
+    expect(ids).toHaveLength(18);
     for (const id of ids) {
       const item = ITEMS[id];
       expect(item.id).toBe(id);

@@ -1,5 +1,5 @@
 import { INVULN_TICKS, PLAYER_RADIUS } from './constants';
-import { applyMove, fireShots, moveBullets } from './sim';
+import { applyMove, fireShots, hurt, landedHit, moveBullets, steerBullets, tickShield } from './sim';
 import type { Bullet, Input, Player, Stats } from './types';
 
 /** Where each player starts: left and right of the arena's centre line. */
@@ -38,6 +38,7 @@ export function createDuel(players: { id: string; stats: Stats }[]): DuelSim {
       hp: p.stats.maxHp,
       fireCooldown: 0,
       invuln: 0,
+      ...(p.stats.shield > 0 ? { shield: 1 } : {}),
     })),
     bullets: [],
     nextId: 1,
@@ -55,6 +56,7 @@ export function stepDuel(sim: DuelSim, inputs: Record<string, Input | undefined>
   sim.tick++;
   if (sim.over) return;
 
+  for (const p of sim.players) tickShield(p, p.stats);
   for (const p of sim.players) {
     const input = inputs[p.id];
     if (p.hp <= 0 || !input) {
@@ -67,15 +69,16 @@ export function stepDuel(sim: DuelSim, inputs: Record<string, Input | undefined>
     for (const b of shots) sim.bullets.push({ ...b, owner: p.id });
   }
 
+  steerBullets(sim.bullets, (b) => sim.players.filter((p) => p.id !== (b as DuelBullet).owner && p.hp > 0));
   sim.bullets = moveBullets(sim.bullets) as DuelBullet[];
   for (const p of sim.players) if (p.invuln > 0) p.invuln--;
   sim.bullets = sim.bullets.filter((b) => {
     const target = sim.players.find((p) =>
       p.id !== b.owner && p.hp > 0 && Math.hypot(p.x - b.x, p.y - b.y) < b.radius + PLAYER_RADIUS);
     if (!target) return true;
-    if (target.invuln === 0) {
-      target.hp = Math.max(0, target.hp - b.damage);
-      target.invuln = INVULN_TICKS;
+    if (hurt(target, b.damage, target.stats)) {
+      const shooter = sim.players.find((p) => p.id === b.owner);
+      if (shooter) landedHit(shooter, shooter.stats);
     }
     return false;
   });

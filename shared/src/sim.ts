@@ -26,6 +26,8 @@ import {
   FIRE_RADIUS,
   FIRE_SPREAD,
   FIRE_WARN,
+  HOMING_RANGE,
+  HOMING_TURN,
   INVULN_TICKS,
   OGRE_AIR,
   OGRE_AIR_SPEED,
@@ -44,6 +46,7 @@ import {
   PUMPKIN_SHOTS,
   ROOM_H,
   ROOM_W,
+  SHIELD_RECHARGE,
   SHOOTER_DELAY,
   SKELETON_FIRE,
   SKELETON_TURN,
@@ -57,6 +60,7 @@ import {
   SPREAD_WIDE,
   TICK_RATE,
   TILE,
+  VAMPIRE_HITS,
   isBoss,
 } from './constants';
 import { createRng, rand } from './rng';
@@ -137,12 +141,14 @@ export function step(state: RoomState, input: Input, stats: Stats): void {
   state.tick++;
   const p = state.player;
   if (p.hp <= 0) return;
+  tickShield(p, stats);
 
   applyMove(p, input, stats.speed);
 
   fireShots(state, p, input, stats, state.bullets);
+  steerBullets(state.bullets, () => state.enemies.filter((e) => !e.air));
   state.bullets = moveBullets(state.bullets);
-  hitEnemies(state);
+  hitEnemies(state, stats);
   enrage(state);
   const frozen = state.grace > 0;
   if (!frozen) {
@@ -189,33 +195,78 @@ export function fireShots(state: { nextId: number }, p: Player, input: Input, st
       damage: stats.damage,
       pierce: stats.pierce,
       hits: [],
+      ...(stats.bounce > 0 ? { bounces: stats.bounce } : {}),
+      ...(stats.homing > 0 ? { homing: HOMING_TURN } : {}),
     });
   }
   p.fireCooldown = stats.fireDelay;
 }
 
-/** Moves bullets; removes those out of range or touching a wall. */
+/** Moves bullets; removes those out of range or touching a wall, unless they still have a bounce. */
 export function moveBullets(bullets: Bullet[]): Bullet[] {
   return bullets.filter((b) => {
     b.x += b.vx * DT;
     b.y += b.vy * DT;
     b.ttl--;
-    return b.ttl > 0
-      && b.x >= TILE + b.radius && b.x <= ROOM_W - TILE - b.radius
-      && b.y >= TILE + b.radius && b.y <= ROOM_H - TILE - b.radius;
+    if (b.ttl <= 0) return false;
+    const minX = TILE + b.radius, maxX = ROOM_W - TILE - b.radius;
+    const minY = TILE + b.radius, maxY = ROOM_H - TILE - b.radius;
+    const outX = b.x < minX || b.x > maxX, outY = b.y < minY || b.y > maxY;
+    if (!outX && !outY) return true;
+    if ((b.bounces ?? 0) <= 0) return false;
+    b.bounces = (b.bounces ?? 0) - 1;
+    if (outX) {
+      b.vx = -b.vx;
+      b.x = clamp(b.x, minX, maxX);
+    }
+    if (outY) {
+      b.vy = -b.vy;
+      b.y = clamp(b.y, minY, maxY);
+    }
+    return true;
   });
+}
+
+/**
+ * Teleguiado: each homing bullet turns toward its nearest target within HOMING_RANGE, by at
+ * most its turn rate per second, keeping its speed.
+ */
+export function steerBullets(bullets: Bullet[], targetsFor: (b: Bullet) => { x: number; y: number }[]): void {
+  for (const b of bullets) {
+    if (!b.homing) continue;
+    let best: { x: number; y: number } | undefined;
+    let bestDist = HOMING_RANGE;
+    for (const t of targetsFor(b)) {
+      const d = Math.hypot(t.x - b.x, t.y - b.y);
+      if (d <= bestDist) {
+        best = t;
+        bestDist = d;
+      }
+    }
+    if (!best) continue;
+    const speed = Math.hypot(b.vx, b.vy);
+    const current = Math.atan2(b.vy, b.vx);
+    let diff = Math.atan2(best.y - b.y, best.x - b.x) - current;
+    while (diff > Math.PI) diff -= 2 * Math.PI;
+    while (diff < -Math.PI) diff += 2 * Math.PI;
+    const maxTurn = b.homing * DT;
+    const turned = current + clamp(diff, -maxTurn, maxTurn);
+    b.vx = Math.cos(turned) * speed;
+    b.vy = Math.sin(turned) * speed;
+  }
 }
 
 /**
  * A bullet hits the first enemy it overlaps. Without pierce it is consumed;
  * with pierce it keeps flying and never hits the same enemy twice.
  */
-function hitEnemies(state: RoomState): void {
+function hitEnemies(state: RoomState, stats: Stats): void {
   state.bullets = state.bullets.filter((b) => {
     const target = state.enemies.find((e) =>
       !e.air && !b.hits.includes(e.id) && Math.hypot(e.x - b.x, e.y - b.y) < b.radius + radiusOf(e));
     if (!target) return true;
     target.hp -= b.damage;
+    landedHit(state.player, stats);
     if (b.pierce <= 0) return false;
     b.hits.push(target.id);
     return true;
@@ -242,11 +293,35 @@ function enrage(state: RoomState): void {
  * The one way a player loses health: nothing while invulnerable, otherwise the damage
  * and a fresh invulnerability window. Returns whether health went down.
  */
-export function hurt(p: Player, damage: number, _stats: Stats): boolean {
+export function hurt(p: Player, damage: number, stats: Stats): boolean {
   if (p.invuln > 0) return false;
-  p.hp = Math.max(0, p.hp - damage);
   p.invuln = INVULN_TICKS;
+  // Any hit, blocked or not, restarts the shield's recharge.
+  if (stats.shield > 0) p.shieldTimer = SHIELD_RECHARGE;
+  if (stats.shield > 0 && p.shield === 1) {
+    p.shield = 0;
+    return false;
+  }
+  p.hp = Math.max(0, p.hp - damage);
   return true;
+}
+
+/** Escudo: raises the shield as soon as the item is in the build, and again after a quiet spell. */
+export function tickShield(p: Player, stats: Stats): void {
+  if (stats.shield <= 0 || p.shield === 1) return;
+  if (p.shield === undefined) {
+    p.shield = 1;
+    return;
+  }
+  p.shieldTimer = Math.max(0, (p.shieldTimer ?? 0) - 1);
+  if (p.shieldTimer === 0) p.shield = 1;
+}
+
+/** Vampiro: every VAMPIRE_HITS landed hits heal half a heart, up to max health. */
+export function landedHit(p: Player, stats: Stats): void {
+  if (stats.vampire <= 0) return;
+  p.hits = (p.hits ?? 0) + 1;
+  if (p.hits % VAMPIRE_HITS === 0) p.hp = Math.min(stats.maxHp, p.hp + 1);
 }
 
 /** Warnings count down; active hazards hurt a player inside them; spent ones are removed. */

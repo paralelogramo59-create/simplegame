@@ -41,7 +41,15 @@ export const ITEM_FRAME: Record<ItemId, string> = {
   trevo: 'flask_green',
   agulha: 'weapon_knife',
   bigorna: 'weapon_hammer',
-  lupa: 'flask_big_blue',
+  lupa: 'weapon_red_magic_staff',
+  ricochete: 'weapon_spear',
+  teleguiado: 'weapon_green_magic_staff',
+  escudo: 'flask_big_yellow',
+  vampiro: 'weapon_red_gem_sword',
+  martelo: 'weapon_big_hammer',
+  arco: 'weapon_arrow',
+  pocaoAzul: 'flask_big_blue',
+  pocaoVerde: 'flask_big_green',
 };
 
 export const FRAME = {

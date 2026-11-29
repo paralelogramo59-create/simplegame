@@ -18,11 +18,20 @@ export interface Stats {
   pierce: number;
   /** Bullet radius in px. */
   shotSize: number;
+  /** 1 = shots bounce off a wall once (Ricochete). */
+  bounce: number;
+  /** 1 = shots turn toward the nearest target (Teleguiado). */
+  homing: number;
+  /** 1 = a shield blocks one hit and recharges (Escudo). */
+  shield: number;
+  /** 1 = every few landed hits heal half a heart (Vampiro). */
+  vampire: number;
 }
 
 export type ItemId =
   | 'cafe' | 'bota' | 'luneta' | 'pimenta' | 'coracao'
-  | 'estilingue' | 'trevo' | 'agulha' | 'bigorna' | 'lupa';
+  | 'estilingue' | 'trevo' | 'agulha' | 'bigorna' | 'lupa'
+  | 'ricochete' | 'teleguiado' | 'escudo' | 'vampiro' | 'martelo' | 'arco' | 'pocaoAzul' | 'pocaoVerde';
 
 export interface Player {
   x: number;
@@ -30,6 +39,12 @@ export interface Player {
   hp: number;
   fireCooldown: number;
   invuln: number;
+  /** Escudo: 1 while the shield is up, 0 while it recharges; unset without the item. */
+  shield?: number;
+  /** Ticks until the shield comes back. */
+  shieldTimer?: number;
+  /** Landed hits so far (Vampiro). */
+  hits?: number;
 }
 
 export type EnemyKind =
@@ -88,6 +103,10 @@ export interface Bullet {
   pierce: number;
   /** Enemy ids this bullet already hit (pierce only). */
   hits: number[];
+  /** Wall bounces left (Ricochete). */
+  bounces?: number;
+  /** Turn rate toward the nearest target, rad/s (Teleguiado). */
+  homing?: number;
 }
 
 export type Dir = 'up' | 'down' | 'left' | 'right';

@@ -33,3 +33,11 @@ describe('backdropTiles', () => {
     expect(tiles.some((t) => t.x === ROOM.right && t.y === 0)).toBe(true);
   });
 });
+
+describe('orbScale', () => {
+  it('draws a default shot (radius 2) at full orb size, online and in solo alike', async () => {
+    const { orbScale } = await import('../src/view');
+    expect(orbScale(2)).toBeCloseTo(1, 5);
+    expect(orbScale(5)).toBeCloseTo(6.5 / 3.5, 5);
+  });
+});

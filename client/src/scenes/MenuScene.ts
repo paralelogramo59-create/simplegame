@@ -58,7 +58,7 @@ export class MenuScene extends Phaser.Scene {
 
     this.button(260, 230, 'Criar sala · 1 rodada', 30, () => this.startDuel({ mode: 'single' }));
     this.button(260, 320, 'Criar sala · Melhor de 3', 30, () => this.startDuel({ mode: 'bo3' }));
-    this.button(260, 410, 'Treinar sozinho', 30, () => this.scene.start('GameScene'));
+    this.button(260, 410, 'Treinar sozinho', 30, () => this.scene.start('GameScene', { online: false }));
     this.button(260, 500, 'Como jogar', 26, () => this.showHelp());
     if (this.sys.game.device.fullscreen.available) {
       // Fullscreen hides the browser bars on Android; must start from a tap (pointerup).

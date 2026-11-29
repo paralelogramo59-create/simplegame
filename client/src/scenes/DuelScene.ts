@@ -13,12 +13,11 @@ import { play } from '../sfx';
 import { puff } from '../fx';
 import { buildLine, createTapConfirm, floorDoneResendDue, joinErrorNotice, reasonLine, rivalProgressLine, roundTitle, scoreLine } from '../match';
 import { onTap } from '../press';
-import { BLEED, VIEW_H, VIEW_W, WORLD_W, ZOOM, fitCameras, uiText } from '../view';
+import { BLEED, VIEW_H, VIEW_W, WORLD_W, ZOOM, fitCameras, orbScale, uiText } from '../view';
 import { drawBackdrop } from '../backdrop';
 
 const ROOM_OFFSET_X = 8;
 const LERP_DELAY_MS = 100;
-const ORB_RADIUS = 3.5;
 const MOVE_EPSILON = 0.2;
 /** A reconcile correction bigger than this (world px) pops instead of gliding: round starts. */
 const SNAP_PX = 40;
@@ -223,7 +222,7 @@ export class DuelScene extends Phaser.Scene {
     callbacks.onAdd('bullets', (b: any, key: unknown) => {
       play(b.owner === this.me ? 'shoot' : 'enemyShoot');
       const sprite = this.add.image(0, 0, b.owner === this.me ? TEX.bullet : TEX.enemyBullet).setDepth(400);
-      sprite.setScale((b.radius + 1.5) / ORB_RADIUS);
+      sprite.setScale(orbScale(b.radius));
       this.world.add(sprite);
       this.bullets.set(String(key), sprite);
     });

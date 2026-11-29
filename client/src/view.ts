@@ -68,3 +68,11 @@ export function fitCameras(scene: Scene, world: Camera | null, ui: Camera): void
   scene.scale.on('resize', fit);
   scene.events.once('shutdown', () => scene.scale.off('resize', fit));
 }
+
+/** Radius of the bullet orb texture, in world px. */
+const ORB_RADIUS = 3.5;
+
+/** Scale for a bullet's orb: drawn a little bigger than its hit circle so shots read on a phone. */
+export function orbScale(radius: number): number {
+  return (radius + 1.5) / ORB_RADIUS;
+}

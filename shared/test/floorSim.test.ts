@@ -103,16 +103,32 @@ describe('pickups', () => {
     const f = createFloor(5);
     enterRoom(f, f.layout.itemRoomId, null);
     expect(f.room.pickups.map((p) => [p.kind, p.item, p.x, p.y, p.choice])).toEqual([
-      ['item', f.layout.items[0], 80, 72, 1],
-      ['item', f.layout.items[1], 160, 72, 1],
+      ['item', f.layout.items[0], 80, 40, 1],
+      ['item', f.layout.items[1], 160, 40, 1],
     ]);
+  });
+
+  it('walking from any door straight to the far choice takes that one, not the near one', () => {
+    for (const from of ['left', 'right', 'up', 'down'] as Dir[]) {
+      const f = createFloor(5);
+      enterRoom(f, f.layout.itemRoomId, from);
+      const start = DOOR_POINT[from];
+      const dist = (p: { x: number; y: number }) => Math.hypot(p.x - start.x, p.y - start.y);
+      const far = f.room.pickups.filter((p) => p.kind === 'item').sort((a, b) => dist(b) - dist(a))[0];
+      for (let t = 0; t < 150 && f.items.length === 0; t++) {
+        const p = f.room.player;
+        const dx = far.x - p.x, dy = far.y - p.y, d = Math.hypot(dx, dy) || 1;
+        stepFloor(f, { moveX: dx / d, moveY: dy / d, aimX: 0, aimY: 0 });
+      }
+      expect(f.items, from).toEqual([far.item]);
+    }
   });
 
   it('taking one choice adds it, recomputes stats and removes the other for good', () => {
     const f = createFloor(5);
     enterRoom(f, f.layout.itemRoomId, null);
     f.room.player.x = 160;
-    f.room.player.y = 72;
+    f.room.player.y = 40;
     stepFloor(f, idle);
     expect(f.items).toEqual([f.layout.items[1]]);
     expect(f.stats).toEqual(computeStats(DEFAULT_STATS, f.items));

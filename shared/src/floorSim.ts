@@ -14,8 +14,10 @@ export const HEART_DROP_CHANCE = 1 / 3;
 export const HEART_HEAL = 2;
 /** Stick push toward a door needed to walk through it. */
 const PUSH_THRESHOLD = 0.3;
-/** The item room's two choices sit this far left and right of the centre. */
+/** The item room's two choices sit this far left and right of the centre... */
 const ITEM_CHOICE_DX = 40;
+/** ...and above the side doors' row, so walking from a side door to the far one never crosses the near one. */
+const ITEM_CHOICE_Y = 40;
 
 export interface FloorState {
   layout: FloorLayout;
@@ -37,8 +39,8 @@ export function createFloor(seed: number): FloorState {
   const n = layout.rooms.length;
   const saved: FloorState['saved'] = layout.rooms.map(() => []);
   saved[layout.itemRoomId] = [
-    { kind: 'item', item: layout.items[0], x: ROOM_W / 2 - ITEM_CHOICE_DX, y: ROOM_H / 2, choice: 1 },
-    { kind: 'item', item: layout.items[1], x: ROOM_W / 2 + ITEM_CHOICE_DX, y: ROOM_H / 2, choice: 1 },
+    { kind: 'item', item: layout.items[0], x: ROOM_W / 2 - ITEM_CHOICE_DX, y: ITEM_CHOICE_Y, choice: 1 },
+    { kind: 'item', item: layout.items[1], x: ROOM_W / 2 + ITEM_CHOICE_DX, y: ITEM_CHOICE_Y, choice: 1 },
   ];
   const player: Player = { x: ROOM_W / 2, y: ROOM_H / 2, hp: stats.maxHp, fireCooldown: 0, invuln: 0 };
   const f: FloorState = {

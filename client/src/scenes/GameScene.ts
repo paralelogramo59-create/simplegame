@@ -373,8 +373,7 @@ export class GameScene extends Phaser.Scene {
         // A choice shows what it does before the player commits to it.
         if (pick.kind === 'item' && pick.choice !== undefined) {
           const item = ITEMS[pick.item!];
-          body.label = this.toUi(this.add.text((ROOM_OFFSET_X + pick.x) * ZOOM, (pick.y + 14) * ZOOM, `${item.name}
-${item.text}`, uiText(18, '#ffffff'))
+          body.label = this.toUi(this.add.text((ROOM_OFFSET_X + pick.x) * ZOOM, (pick.y + 14) * ZOOM, `${item.name}\n${item.text}`, uiText(22, '#ffffff'))
             .setOrigin(0.5, 0).setAlign('center').setWordWrapWidth(300).setDepth(65));
         }
         return body;

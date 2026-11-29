@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import { boot, type ColyseusTestServer } from '@colyseus/testing';
 import { matchMaker } from 'colyseus';
-import { computeStats, reachableItems, DEFAULT_STATS, DUEL_SPAWN, ITEMS, type ItemId } from '@simplegame/shared';
+import { computeStats, reachableItems, DEFAULT_STATS, DUEL_SPAWN, ITEMS, PROTOCOL_VERSION, VERSION_MISMATCH, type ItemId } from '@simplegame/shared';
 import app from '../src/app.config';
 import type { DuelRoom } from '../src/rooms/DuelRoom';
 
@@ -34,10 +34,10 @@ describe('DuelRoom', () => {
 
   /** Two players in a room of the given mode, playing round 1's floor. */
   const floorRoom = async (mode: 'single' | 'bo3' = 'single', timing: Timing = {}) => {
-    const room = await colyseus.createRoom<DuelRoom>('duel', { name: 'Ana', mode });
+    const room = await colyseus.createRoom<DuelRoom>('duel', { v: PROTOCOL_VERSION, name: 'Ana', mode });
     Object.assign(room, { countdownMs: 30, roundOverMs: 30 }, timing);
-    const a = await colyseus.connectTo(room, { name: 'Ana' });
-    const b = await colyseus.connectTo(room, { name: 'Bia' });
+    const a = await colyseus.connectTo(room, { v: PROTOCOL_VERSION, name: 'Ana' });
+    const b = await colyseus.connectTo(room, { v: PROTOCOL_VERSION, name: 'Bia' });
     await until(() => room.state.phase === 'floor');
     return { room, a, b };
   };
@@ -92,21 +92,21 @@ describe('DuelRoom', () => {
   it('lists itself in the lobby with host and mode, and leaves the list when full', async () => {
     const lobby = await colyseus.sdk.joinOrCreate('lobby', { filter: { name: 'duel' } });
     const added = lobby.waitForMessage('+');
-    const room = await colyseus.createRoom<DuelRoom>('duel', { name: 'Ana', mode: 'bo3' });
+    const room = await colyseus.createRoom<DuelRoom>('duel', { v: PROTOCOL_VERSION, name: 'Ana', mode: 'bo3' });
     const [roomId, listed] = await added;
     expect(roomId).toBe(room.roomId);
     expect(listed.metadata).toEqual({ host: 'Ana', mode: 'bo3' });
-    await colyseus.connectTo(room, { name: 'Ana' });
+    await colyseus.connectTo(room, { v: PROTOCOL_VERSION, name: 'Ana' });
     const removed = lobby.waitForMessage('-');
-    await colyseus.connectTo(room, { name: 'Bia' });
+    await colyseus.connectTo(room, { v: PROTOCOL_VERSION, name: 'Bia' });
     expect(await removed).toBe(room.roomId);
   });
 
   it('starts round 1 on a seeded floor when the second player joins, and locks', async () => {
-    const room = await colyseus.createRoom<DuelRoom>('duel', { name: 'Ana', mode: 'bo3' });
-    await colyseus.connectTo(room, { name: 'Ana' });
+    const room = await colyseus.createRoom<DuelRoom>('duel', { v: PROTOCOL_VERSION, name: 'Ana', mode: 'bo3' });
+    await colyseus.connectTo(room, { v: PROTOCOL_VERSION, name: 'Ana' });
     expect(room.state.phase).toBe('waiting');
-    await colyseus.connectTo(room, { name: 'Bia' });
+    await colyseus.connectTo(room, { v: PROTOCOL_VERSION, name: 'Bia' });
     expect(room.state.phase).toBe('floor');
     expect(room.state.round).toBe(1);
     expect(room.state.mode).toBe('bo3');
@@ -125,8 +125,8 @@ describe('DuelRoom', () => {
 
   it('duels with each player\'s validated build', async () => {
     const { room, a, b } = await floorRoom();
-    const [first] = reachableItems(room.state.seed);
-    const other = (Object.keys(ITEMS) as ItemId[]).find((id) => !reachableItems(room.state.seed).includes(id))!;
+    const [first] = reachableItems(room.state.players.get(a.sessionId)!.seed);
+    const other = (Object.keys(ITEMS) as ItemId[]).find((id) => !reachableItems(room.state.players.get(b.sessionId)!.seed).includes(id))!;
     await finishFloors(room, a, b, { items: [first, 'espada', first] }, { items: [other], died: true });
     const simA = room.sim.players.find((p) => p.id === a.sessionId)!;
     const simB = room.sim.players.find((p) => p.id === b.sessionId)!;
@@ -163,7 +163,7 @@ describe('DuelRoom', () => {
 
   it('refuses a third player', async () => {
     const { room } = await fightingRoom();
-    await expect(colyseus.connectTo(room, { name: 'Cris' })).rejects.toThrow();
+    await expect(colyseus.connectTo(room, { v: PROTOCOL_VERSION, name: 'Cris' })).rejects.toThrow();
     expect(room.state.players.size).toBe(2);
     expect(room.state.phase).toBe('fight');
   });
@@ -191,7 +191,7 @@ describe('DuelRoom', () => {
   it('best of 3: a new floor and fresh builds each round, two wins end the match', async () => {
     const { room, a, b } = await floorRoom('bo3');
     const firstSeed = room.state.seed;
-    await finishFloors(room, a, b, { items: reachableItems(firstSeed).slice(0, 1) });
+    await finishFloors(room, a, b, { items: reachableItems(room.state.players.get(a.sessionId)!.seed).slice(0, 1) });
     await knockOut(room, a, b);
     await until(() => room.state.phase === 'floor');
     expect(room.state.round).toBe(2);
@@ -318,7 +318,7 @@ describe('DuelRoom', () => {
 
   it('ignores a floor report sent twice, or outside the floor', async () => {
     const { room, a, b } = await floorRoom();
-    const [item] = reachableItems(room.state.seed);
+    const [item] = reachableItems(room.state.players.get(a.sessionId)!.seed);
     a.send('floorDone', { items: [], died: false });
     a.send('floorDone', { items: [item], died: true });
     await until(() => room.state.players.get(a.sessionId)!.floorDone);
@@ -331,6 +331,50 @@ describe('DuelRoom', () => {
     await sleep(100);
     expect(room.state.phase).toBe('fight');
     expect([...room.state.players.get(b.sessionId)!.items]).toEqual([]);
+  });
+
+  it('gives each player their own floor seed every round', async () => {
+    const { room, a, b } = await floorRoom('bo3');
+    const seedA = room.state.players.get(a.sessionId)!.seed;
+    const seedB = room.state.players.get(b.sessionId)!.seed;
+    expect(seedA).not.toBe(0);
+    expect(seedB).not.toBe(0);
+    expect(seedA).not.toBe(seedB);
+    await finishFloors(room, a, b);
+    await knockOut(room, a, b);
+    await until(() => room.state.phase === 'floor');
+    expect(room.state.players.get(a.sessionId)!.seed).not.toBe(seedA);
+    expect(room.state.players.get(a.sessionId)!.seed).not.toBe(room.state.players.get(b.sessionId)!.seed);
+  });
+
+  it("validates each build against that player's own floor", async () => {
+    const { room, a } = await floorRoom();
+    const mine = reachableItems(room.state.players.get(a.sessionId)!.seed);
+    const notMine = (Object.keys(ITEMS) as ItemId[]).find((id) => !mine.includes(id))!;
+    a.send('floorDone', { items: [notMine, mine[2]], died: false });
+    await until(() => room.state.players.get(a.sessionId)!.floorDone);
+    expect([...room.state.players.get(a.sessionId)!.items]).toEqual([mine[2]]);
+  });
+
+  it('keeps the floor seed of a player who drops during the floor and returns', async () => {
+    const { room, b } = await floorRoom();
+    const seed = room.state.players.get(b.sessionId)!.seed;
+    b.reconnection.minUptime = 0;
+    b.leave(false);
+    await until(() => room.state.players.get(b.sessionId)?.connected === false);
+    await until(() => room.state.players.get(b.sessionId)?.connected === true, 5000);
+    expect(room.state.players.get(b.sessionId)!.seed).toBe(seed);
+  });
+
+  it('refuses a client of another version, with no room left listed', async () => {
+    await expect(colyseus.sdk.create('duel', { name: 'Velho', mode: 'single', v: 1 } as never)).rejects.toMatchObject({ code: VERSION_MISMATCH });
+    await sleep(300);
+    expect(await matchMaker.query({ name: 'duel' })).toHaveLength(0);
+  });
+
+  it('refuses a joiner without a version', async () => {
+    const room = await colyseus.createRoom<DuelRoom>('duel', { v: PROTOCOL_VERSION, name: 'Ana', mode: 'single' });
+    await expect(colyseus.connectTo(room, { name: 'Bia' })).rejects.toMatchObject({ code: VERSION_MISMATCH });
   });
 
   it('lets a player who drops during the floor come back and still report it', async () => {
@@ -378,17 +422,17 @@ describe('DuelRoom', () => {
   });
 
   it('ignores timing options sent by a client', async () => {
-    const room = await colyseus.createRoom<DuelRoom>('duel', { name: 'Ana', mode: 'single', countdownMs: 0, idleMs: 0, reconnectS: 0, roundOverMs: 0 });
-    await colyseus.connectTo(room, { name: 'Ana' });
-    await colyseus.connectTo(room, { name: 'Bia' });
+    const room = await colyseus.createRoom<DuelRoom>('duel', { v: PROTOCOL_VERSION, name: 'Ana', mode: 'single', countdownMs: 0, idleMs: 0, reconnectS: 0, roundOverMs: 0 });
+    await colyseus.connectTo(room, { v: PROTOCOL_VERSION, name: 'Ana' });
+    await colyseus.connectTo(room, { v: PROTOCOL_VERSION, name: 'Bia' });
     await sleep(300);
     expect(room.state.phase).toBe('floor');
     expect([room.countdownMs, room.idleMs, room.reconnectS, room.roundOverMs]).toEqual([3000, 60000, 20, 3000]);
   });
 
   it('removes the room at once when the host drops while waiting', async () => {
-    const room = await colyseus.createRoom<DuelRoom>('duel', { name: 'Ana', mode: 'single' });
-    const a = await colyseus.connectTo(room, { name: 'Ana' });
+    const room = await colyseus.createRoom<DuelRoom>('duel', { v: PROTOCOL_VERSION, name: 'Ana', mode: 'single' });
+    const a = await colyseus.connectTo(room, { v: PROTOCOL_VERSION, name: 'Ana' });
     a.reconnection.enabled = false;
     a.leave(false);
     await sleep(300);
@@ -421,8 +465,8 @@ describe('DuelRoom', () => {
   });
 
   it('disappears when the host leaves while waiting', async () => {
-    const room = await colyseus.createRoom<DuelRoom>('duel', { name: 'Ana', mode: 'single' });
-    const a = await colyseus.connectTo(room, { name: 'Ana' });
+    const room = await colyseus.createRoom<DuelRoom>('duel', { v: PROTOCOL_VERSION, name: 'Ana', mode: 'single' });
+    const a = await colyseus.connectTo(room, { v: PROTOCOL_VERSION, name: 'Ana' });
     await a.leave();
     await sleep(100);
     expect(await matchMaker.query({ name: 'duel' })).toHaveLength(0);

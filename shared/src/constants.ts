@@ -59,6 +59,11 @@ export const DEFAULT_STATS: Stats = {
 export const FLOOR_GRID = 7;
 export const FLOOR_ROOMS = 9;
 
+/** Bumped whenever client and server must change together; a mismatched client is refused. */
+export const PROTOCOL_VERSION = 2;
+/** Error code a room answers a client of another version with. */
+export const VERSION_MISMATCH = 4100;
+
 /** The wall tile each door occupies. */
 export const DOOR_TILE: Record<Dir, { col: number; row: number }> = {
   up: { col: 7, row: 0 },

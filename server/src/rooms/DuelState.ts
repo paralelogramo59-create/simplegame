@@ -21,6 +21,8 @@ export const DuelPlayerState = schema({
   connected: t.boolean().default(true),
   /** Round wins in this match. */
   wins: t.uint8().default(0),
+  /** This player's floor seed for the current round; each player gets their own floor. */
+  seed: t.uint32().default(0),
   /** This round's floor: reported finished, died on it, rooms cleared, validated items. */
   floorDone: t.boolean().default(false),
   died: t.boolean().default(false),
@@ -47,7 +49,7 @@ export const DuelState = schema({
   /** 'single' | 'bo3' */
   mode: t.string().default('single'),
   round: t.uint8().default(0),
-  /** This round's floor seed; both phones build the same floor from it. */
+  /** This round's seed: tells rounds apart (each player's floor has its own seed). */
   seed: t.uint32().default(0),
   /** Winner of the round just played; '' on a draw. */
   roundWinner: t.string(),

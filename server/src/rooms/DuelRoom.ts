@@ -1,4 +1,4 @@
-import { Room, CloseCode, type Client } from 'colyseus';
+import { Room, CloseCode, ServerError, type Client } from 'colyseus';
 import {
   computeStats,
   createDuel,
@@ -8,18 +8,25 @@ import {
   DEFAULT_STATS,
   DUEL_SPAWN,
   FLOOR_ROOMS,
+  PROTOCOL_VERSION,
   TICK_RATE,
+  VERSION_MISMATCH,
   type DuelSim,
   type Input,
   type ItemId,
 } from '@simplegame/shared';
 import { DuelBulletState, DuelInput, DuelPlayerState, DuelState } from './DuelState.js';
 
+/** A non-zero 32-bit seed (0 means "no floor yet" in the state). */
+const randomSeed = () => ((Math.random() * (2 ** 32 - 1)) >>> 0) + 1;
+
 export type DuelMode = 'single' | 'bo3';
 
 export interface DuelCreateOptions {
   name?: string;
   mode?: DuelMode;
+  /** Client protocol version; must equal PROTOCOL_VERSION. */
+  v?: number;
 }
 
 const COUNTDOWN_STEPS = 3;
@@ -76,7 +83,7 @@ export class DuelRoom extends Room<{ state: DuelState; metadata: { host: string;
     floorDone: (client: Client, msg: { items?: unknown; died?: unknown } = {}) => {
       const p = this.state.players.get(client.sessionId);
       if (!p || this.state.phase !== 'floor' || p.floorDone) return;
-      const build: Build = { items: validateBuild(this.state.seed, msg?.items), died: msg?.died === true };
+      const build: Build = { items: validateBuild(p.seed, msg?.items), died: msg?.died === true };
       this.builds.set(client.sessionId, build);
       p.items.splice(0, p.items.length, ...build.items);
       p.died = build.died;
@@ -97,10 +104,17 @@ export class DuelRoom extends Room<{ state: DuelState; metadata: { host: string;
   };
 
   onCreate(options: DuelCreateOptions = {}) {
+    // A page from another version would play by other rules: refuse it before the room is listed.
+    if (options.v !== PROTOCOL_VERSION) throw new ServerError(VERSION_MISMATCH, 'versao');
     const mode: DuelMode = options.mode === 'bo3' ? 'bo3' : 'single';
     this.state.mode = mode;
     this.setMetadata({ host: cleanName(options.name), mode });
     this.setFixedTimestep(() => this.step(), TICK_RATE);
+  }
+
+  onAuth(_client: Client, options: { v?: unknown } = {}) {
+    if (options?.v !== PROTOCOL_VERSION) throw new ServerError(VERSION_MISMATCH, 'versao');
+    return true;
   }
 
   onJoin(client: Client, options: { name?: string } = {}) {
@@ -159,17 +173,20 @@ export class DuelRoom extends Room<{ state: DuelState; metadata: { host: string;
     this.state.players.delete(client.sessionId);
   }
 
-  /** A new floor for both players: new seed, builds and floor progress reset. */
+  /** A new floor for each player: new seeds, builds and floor progress reset. */
   private startRound() {
     this.state.round++;
-    this.state.seed = (Math.random() * 2 ** 32) >>> 0;
+    this.state.seed = randomSeed();
     this.state.roundWinner = '';
     this.state.winner = '';
     this.state.reason = '';
     this.state.bullets.clear();
     this.builds.clear();
     const now = this.clock.currentTime;
+    const used = new Set<number>();
     [...this.state.players.entries()].forEach(([id, p], i) => {
+      do p.seed = randomSeed(); while (used.has(p.seed));
+      used.add(p.seed);
       p.floorDone = false;
       p.died = false;
       p.cleared = 0;

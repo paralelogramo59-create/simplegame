@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { setMood } from '../music';
+import { buzz } from '../vibe';
 import {
   createFloor,
   createStepper,
@@ -277,6 +278,7 @@ export class GameScene extends Phaser.Scene {
     if (!f.finished && !dead) return;
     this.ended = true;
     play(dead ? 'lose' : 'win');
+    if (dead) buzz('knockout');
     if (this.online) {
       this.game.events.emit('floor-done', { items: [...f.items], died: dead });
       return;
@@ -370,6 +372,7 @@ export class GameScene extends Phaser.Scene {
     if (p.hp < this.lastPlayerHp) {
       this.cameras.main.shake(80, 0.004);
       play('hurt');
+      if (p.hp > 0) buzz('hurt');
     } else if (p.hp > this.lastPlayerHp && !gotItem) {
       play('heart');
     }

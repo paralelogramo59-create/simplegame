@@ -13,6 +13,7 @@ import { play } from '../sfx';
 import { puff } from '../fx';
 import { inviteUrl, shareInvite, shareMessage } from '../invite';
 import { setMood } from '../music';
+import { buzz } from '../vibe';
 import { addResult, countsOnLeave, leaveOutcome, localStore, outcomeOf, readRecord, saveRecord, shouldCount, type Outcome } from '../record';
 import { buildLine, createTapConfirm, floorDoneResendDue, joinErrorNotice, reasonLine, rivalProgressLine, roundTitle, scoreLine } from '../match';
 import { onTap } from '../press';
@@ -474,8 +475,10 @@ export class DuelScene extends Phaser.Scene {
     if (hit && mine) {
       this.cameras.main.shake(80, 0.004);
       play('hurt');
+      if (p.hp > 0) buzz('hurt');
     }
     if (hit && !mine) play('hit');
+    if (p.hp <= 0 && f.lastHp > 0) buzz('knockout');
     if (p.hp <= 0 && f.lastHp > 0) puff(this, this.world, ROOM_OFFSET_X + x, feetY - 8, mine ? 0xffe08a : 0xb0d8ff, 10, 14);
     const flashing = p.hp > 0 && (p.hp < f.lastHp || p.invuln > 30 - FLASH_TICKS);
     if (flashing && !mine) f.sprite.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);

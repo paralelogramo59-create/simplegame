@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { setMood } from '../music';
+import { buzz } from '../vibe';
 import {
   arenaFor, botBuild, botInput, computeStats, createBot, createDuel, createStepper, duelHp, stepDuel,
   DEFAULT_STATS, PLAYER_RADIUS, ROOM_COLS, ROOM_ROWS, TILE,
@@ -203,9 +204,11 @@ export class SoloScene extends Phaser.Scene {
         if (mine) {
           this.cameras.main.shake(80, 0.004);
           play('hurt');
+          if (p.hp > 0) buzz('hurt');
         } else {
           play('hit');
         }
+        if (p.hp <= 0) buzz('knockout');
         if (p.hp <= 0) puff(this, this.world, ROOM_OFFSET_X + p.x, feetY - 8, mine ? 0xffe08a : 0xb0d8ff, 10, 14);
       }
       b.lastHp = p.hp;

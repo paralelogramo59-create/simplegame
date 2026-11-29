@@ -178,6 +178,7 @@ export class DuelScene extends Phaser.Scene {
       this.game.events.off('floor-done', onFloorDone);
       this.game.events.off('leave-match', onLeaveMatch);
       this.stopFloor();
+      this.stopPractice();
       this.countLeave();
       this.leave();
     });
@@ -349,7 +350,11 @@ export class DuelScene extends Phaser.Scene {
     this.cancel.setVisible(state.phase === 'waiting' || floorWait);
     this.shareBtn.setVisible(state.phase === 'waiting' && this.invite);
     if (state.phase !== 'floor' || this.doneSeed === state.seed) this.stopFloor();
-    const duelVisible = state.phase !== 'floor' || this.doneSeed === state.seed;
+    // Whoever finishes first practises on a dummy in this round's arena (local only) until
+    // the rival is done; the duel screen comes back with the countdown.
+    if (floorWait) this.startPractice(state.seed);
+    else this.stopPractice();
+    const duelVisible = state.phase !== 'floor';
     this.world.setVisible(duelVisible);
     this.ui.setVisible(duelVisible);
     this.overlay.setVisible(state.phase !== 'fight');
@@ -447,6 +452,16 @@ export class DuelScene extends Phaser.Scene {
     this.shownPhase = '';
   }
 
+  private startPractice(seed: number) {
+    if (this.scene.isActive('SoloScene')) return;
+    this.scene.launch('SoloScene', { items: this.floorReport?.items ?? [], practice: { seed } });
+    this.scene.bringToTop('SoloScene');
+  }
+
+  private stopPractice() {
+    if (this.scene.isActive('SoloScene') || this.scene.isPaused('SoloScene')) this.scene.stop('SoloScene');
+  }
+
   private stopFloor() {
     if (this.scene.isActive('GameScene') || this.scene.isPaused('GameScene')) this.scene.stop('GameScene');
   }
@@ -532,6 +547,7 @@ export class DuelScene extends Phaser.Scene {
     if (this.terminal) return;
     this.terminal = true;
     this.shareBtn.setVisible(false);
+    this.stopPractice();
     this.setNetNotice('');
     this.world.setVisible(true);
     this.ui.setVisible(true);

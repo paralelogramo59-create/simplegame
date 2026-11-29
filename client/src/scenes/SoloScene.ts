@@ -27,6 +27,9 @@ const FLASH_TICKS = 3;
 const LEAVE_CONFIRM_MS = 3000;
 const ME = 'me';
 const BOT = 'bot';
+/** Practice: the dummy's health, refilled every tick (it is never knocked out). */
+const DUMMY_HP = 99;
+const IDLE: Input = { moveX: 0, moveY: 0, aimX: 0, aimY: 0 };
 
 interface Body {
   sprite: Phaser.GameObjects.Sprite;
@@ -40,6 +43,10 @@ interface Body {
 /**
  * Solo mode's duel: the player's floor build against the computer opponent, on a random
  * arena, simulated on the phone with the same code the server runs online.
+ *
+ * Practice mode (online, while the rival is still on their floor): the same arena as the
+ * coming duel and a training dummy that never moves, shoots or falls. Nothing is sent to
+ * the server; DuelScene starts and stops it, and "Sair" leaves the match like the floor's.
  */
 export class SoloScene extends Phaser.Scene {
   private items: ItemId[] = [];
@@ -64,18 +71,24 @@ export class SoloScene extends Phaser.Scene {
   /** The player's last stick input and facing (the sprite turns with the move stick). */
   private command: Input = { moveX: 0, moveY: 0, aimX: 0, aimY: 0 };
   private facingLeft = false;
+  private practice: { seed: number } | null = null;
+  private rivalText?: Phaser.GameObjects.Text;
+  private netText?: Phaser.GameObjects.Text;
 
   constructor() {
     super('SoloScene');
   }
 
-  init(data: { items?: ItemId[]; died?: boolean }) {
+  init(data: { items?: ItemId[]; died?: boolean; practice?: { seed: number } }) {
     this.items = data.items ?? [];
     this.died = data.died === true;
+    this.practice = data.practice ?? null;
+    this.rivalText = undefined;
+    this.netText = undefined;
     this.bodies = new Map();
     this.bullets = new Map();
     this.hearts = new Map();
-    this.phase = 'countdown';
+    this.phase = this.practice ? 'fight' : 'countdown';
     this.countdownLeft = COUNTDOWN_MS;
     this.lastBeep = -1;
     this.stepper = createStepper();
@@ -84,17 +97,18 @@ export class SoloScene extends Phaser.Scene {
   }
 
   create() {
-    setMood('duel');
-    // The phone picks the match; from here on the simulation is deterministic.
-    const seed = (Date.now() >>> 0) || 1;
-    this.botItems = botBuild(seed);
+    setMood(this.practice ? 'calm' : 'duel');
+    // The phone picks the match (practice: the coming duel's arena); from here on the
+    // simulation is deterministic.
+    const seed = this.practice?.seed ?? ((Date.now() >>> 0) || 1);
+    this.botItems = this.practice ? [] : botBuild(seed);
     const arena = arenaFor(seed);
     const myStats = computeStats(DEFAULT_STATS, this.items);
     this.sim = createDuel([
       { id: ME, stats: myStats },
-      { id: BOT, stats: computeStats(DEFAULT_STATS, this.botItems) },
+      { id: BOT, stats: this.practice ? { ...DEFAULT_STATS, maxHp: DUMMY_HP } : computeStats(DEFAULT_STATS, this.botItems) },
     ], arena);
-    this.sim.players[0].hp = duelHp(myStats.maxHp, this.died);
+    if (!this.practice) this.sim.players[0].hp = duelHp(myStats.maxHp, this.died);
     this.bot = createBot(seed);
 
     this.world = this.add.layer();
@@ -113,14 +127,24 @@ export class SoloScene extends Phaser.Scene {
     for (const p of this.sim.players) this.addFighter(p.id);
     this.banner = this.toUi(this.add.text(VIEW_W / 2, VIEW_H / 2 - 40, '', uiText(96)).setOrigin(0.5).setDepth(91));
 
-    // Leaving costs nothing here, but a stray thumb should not end the fight.
+    // A stray thumb should not end the fight. In practice, leaving leaves the online match
+    // (DuelScene owns the room), exactly like "Sair" on the floor.
+    const label = this.practice ? 'Sair' : 'Menu';
     const confirmLeave = createTapConfirm(LEAVE_CONFIRM_MS);
-    const menu = this.toUi(this.add.text(6, 74, 'Menu', uiText(24, '#ffffff')).setOrigin(0, 0).setPadding(10).setDepth(70).setInteractive());
+    const menu = this.toUi(this.add.text(6, 74, label, uiText(24, '#ffffff')).setOrigin(0, 0).setPadding(10).setDepth(70).setInteractive());
     onTap(menu, () => {
-      if (confirmLeave(this.time.now)) return this.scene.start('MenuScene');
+      if (confirmLeave(this.time.now)) {
+        if (this.practice) return void this.game.events.emit('leave-match');
+        return this.scene.start('MenuScene');
+      }
       menu.setText('Toque de novo para sair');
-      this.time.delayedCall(LEAVE_CONFIRM_MS, () => { if (menu.active) menu.setText('Menu'); });
+      this.time.delayedCall(LEAVE_CONFIRM_MS, () => { if (menu.active) menu.setText(label); });
     });
+    if (this.practice) {
+      this.toUi(this.add.text(VIEW_W / 2, 10, 'Esperando o oponente · treine no boneco', uiText(24, '#ffe08a')).setOrigin(0.5, 0).setDepth(70));
+      this.rivalText = this.toUi(this.add.text(VIEW_W / 2, 42, '', uiText(22, '#ffffff')).setOrigin(0.5, 0).setDepth(70));
+      this.netText = this.toUi(this.add.text(VIEW_W / 2, 72, '', uiText(28, '#ff9f8a')).setOrigin(0.5, 0).setDepth(95));
+    }
     const shade = this.add.rectangle(-BLEED, -BLEED, VIEW_W + 2 * BLEED, VIEW_H + 2 * BLEED, 0x1b1420, 0.92).setOrigin(0);
     const text = this.add.text(VIEW_W / 2, VIEW_H / 2, 'Gire o celular', uiText(64)).setOrigin(0.5);
     this.rotateNotice = this.toUi(this.add.container(0, 0, [shade, text]).setDepth(100).setVisible(false));
@@ -131,6 +155,8 @@ export class SoloScene extends Phaser.Scene {
     // Upright phone: everything waits (countdown too), like the floor, so nobody is shot behind the notice.
     const portrait = askToRotate(this.sys.game.device.os, window.innerWidth, window.innerHeight);
     this.rotateNotice.setVisible(portrait);
+    this.rivalText?.setText(String(this.registry.get('rival') ?? ''));
+    this.netText?.setText(String(this.registry.get('netNotice') ?? ''));
     if (portrait) return;
     if (this.phase === 'countdown') {
       this.countdownLeft -= delta;
@@ -152,8 +178,13 @@ export class SoloScene extends Phaser.Scene {
       const mine = this.touch.active ? this.touch.read() : readKeyboard(this.keys);
       this.command = mine;
       const before = this.sim.bullets.length;
-      stepDuel(this.sim, { [ME]: mine, [BOT]: botInput(this.bot, this.sim, BOT) });
+      stepDuel(this.sim, { [ME]: mine, [BOT]: this.practice ? IDLE : botInput(this.bot, this.sim, BOT) });
       if (this.sim.bullets.length > before) play('shoot');
+      const dummy = this.sim.players[1];
+      if (this.practice && dummy.hp < dummy.stats.maxHp) {
+        play('hit');
+        dummy.hp = dummy.stats.maxHp;
+      }
     }
     this.draw();
     if (this.sim.over) this.showResults();
@@ -170,7 +201,8 @@ export class SoloScene extends Phaser.Scene {
     const shadow = this.add.ellipse(0, 0, 12, 4, 0x000000, 0.35).setDepth(50);
     const bubble = this.add.circle(0, 0, 9).setFillStyle(0x8fd3ff, 0.15).setStrokeStyle(1, 0x8fd3ff, 0.9).setDepth(450).setVisible(false);
     this.world.add([shadow, sprite, bubble]);
-    const tag = this.toUi(this.add.text(0, 0, mine ? 'Você' : 'Computador', uiText(22, mine ? '#ffe08a' : '#ffffff')).setOrigin(0.5, 1));
+    const name = mine ? 'Você' : this.practice ? 'Boneco' : 'Computador';
+    const tag = this.toUi(this.add.text(0, 0, name, uiText(22, mine ? '#ffe08a' : '#ffffff')).setOrigin(0.5, 1));
     const p = this.sim.players.find((q) => q.id === id)!;
     this.bodies.set(id, { sprite, shadow, bubble, tag, lastHp: p.hp, lastX: p.x });
   }
@@ -212,7 +244,7 @@ export class SoloScene extends Phaser.Scene {
         if (p.hp <= 0) puff(this, this.world, ROOM_OFFSET_X + p.x, feetY - 8, mine ? 0xffe08a : 0xb0d8ff, 10, 14);
       }
       b.lastHp = p.hp;
-      this.drawHearts(p.id, p.hp, p.stats.maxHp);
+      if (mine || !this.practice) this.drawHearts(p.id, p.hp, p.stats.maxHp);
     }
     const live = new Set<number>();
     for (const bt of this.sim.bullets) {

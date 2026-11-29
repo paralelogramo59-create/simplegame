@@ -287,16 +287,22 @@ export class GameScene extends Phaser.Scene {
       this.add.text(VIEW_W / 2, VIEW_H / 2 - 60, dead ? 'Você caiu' : 'Andar concluído!', uiText(72)).setOrigin(0.5).setDepth(91),
       this.add.text(VIEW_W / 2, VIEW_H / 2 + 20, itemsLine(f.items), uiText(30, '#ffffff'))
         .setOrigin(0.5).setDepth(91).setWordWrapWidth(VIEW_W - 120).setAlign('center'),
-      this.add.text(VIEW_W / 2, VIEW_H / 2 + 110, 'toque para voltar ao menu', uiText(32, '#ffe08a')).setOrigin(0.5).setDepth(91),
     ]);
-    // Only a new touch or key press restarts, after a short delay: lifting a thumb that was
-    // already on a stick when the floor ended must not dismiss the screen. 'pointerdownoutside'
-    // covers taps on the bars at the screen edges.
+    // Buttons only after a short delay: lifting a thumb that was already on a stick when the
+    // floor ended must not press one. Solo mode goes on to a duel against the computer.
     this.time.delayedCall(RESTART_DELAY_MS, () => {
-      const restart = () => this.scene.start('MenuScene');
-      this.input.once('pointerdown', restart);
-      this.input.once('pointerdownoutside', restart);
-      this.input.keyboard!.once('keydown', restart);
+      const items = [...f.items];
+      this.endButton(VIEW_W / 2 - 170, VIEW_H / 2 + 120, 'Duelar', () => this.scene.start('SoloScene', { items, died: dead }));
+      this.endButton(VIEW_W / 2 + 170, VIEW_H / 2 + 120, 'Menu', () => this.scene.start('MenuScene'));
+    });
+  }
+
+  private endButton(x: number, y: number, label: string, handler: () => void) {
+    const b = this.toUi(this.add.text(x, y, label, uiText(34, '#ffe08a')).setOrigin(0.5).setDepth(92)
+      .setPadding(24, 12).setBackgroundColor('#3b2a3a').setInteractive({ useHandCursor: true }));
+    onTap(b, () => {
+      play('click');
+      handler();
     });
   }
 

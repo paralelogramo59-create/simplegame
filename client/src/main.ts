@@ -3,6 +3,7 @@ import { BootScene } from './scenes/BootScene';
 import { GameScene } from './scenes/GameScene';
 import { MenuScene } from './scenes/MenuScene';
 import { DuelScene } from './scenes/DuelScene';
+import { SoloScene } from './scenes/SoloScene';
 import { VIEW_H, VIEW_W } from './view';
 import { unlockAudio } from './sfx';
 
@@ -20,7 +21,7 @@ const game = new Phaser.Game({
     width: VIEW_W,
     height: VIEW_H,
   },
-  scene: [BootScene, MenuScene, GameScene, DuelScene],
+  scene: [BootScene, MenuScene, GameScene, DuelScene, SoloScene],
 });
 
 // In fullscreen (Android), keep the phone in landscape.

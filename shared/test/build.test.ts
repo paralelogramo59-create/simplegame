@@ -2,30 +2,34 @@ import { describe, it, expect } from 'vitest';
 import { reachableItems, validateBuild, duelHp, generateFloor, ITEMS, type ItemId } from '../src/index';
 
 const SEED = 77;
-const [first, second] = reachableItems(SEED);
-const unreachable = (Object.keys(ITEMS) as ItemId[]).find((id) => id !== first && id !== second)!;
+const [choiceA, choiceB, bossItem] = reachableItems(SEED);
+const unreachable = (Object.keys(ITEMS) as ItemId[]).find((id) => ![choiceA, choiceB, bossItem].includes(id))!;
 
 describe('reachableItems', () => {
-  it('is the item-room item and the boss item of that floor', () => {
-    expect(reachableItems(SEED)).toEqual(generateFloor(SEED).items.slice(0, 2));
+  it('is the two item-room choices and the boss item', () => {
+    expect(reachableItems(SEED)).toEqual(generateFloor(SEED).items.slice(0, 3));
   });
 });
 
 describe('validateBuild', () => {
-  it('keeps the reachable items in pickup order', () => {
-    expect(validateBuild(SEED, [second, first])).toEqual([second, first]);
-    expect(validateBuild(SEED, [first])).toEqual([first]);
+  it('keeps one choice and the boss item, in pickup order', () => {
+    expect(validateBuild(SEED, [bossItem, choiceB])).toEqual([bossItem, choiceB]);
+    expect(validateBuild(SEED, [choiceA])).toEqual([choiceA]);
+  });
+  it('keeps only the first of the two choices', () => {
+    expect(validateBuild(SEED, [choiceA, choiceB, bossItem])).toEqual([choiceA, bossItem]);
+    expect(validateBuild(SEED, [choiceB, choiceA])).toEqual([choiceB]);
   });
   it('drops unreachable, unknown, duplicate and non-string entries', () => {
-    expect(validateBuild(SEED, [unreachable, 'espada-lendaria', first, first, 42, null, { id: second }])).toEqual([first]);
+    expect(validateBuild(SEED, [unreachable, 'espada-lendaria', choiceA, choiceA, 42, null, { id: bossItem }])).toEqual([choiceA]);
   });
   it('treats anything that is not an array as no items', () => {
     expect(validateBuild(SEED, 'cafe')).toEqual([]);
     expect(validateBuild(SEED, undefined)).toEqual([]);
-    expect(validateBuild(SEED, { 0: first, length: 1 })).toEqual([]);
+    expect(validateBuild(SEED, { 0: choiceA, length: 1 })).toEqual([]);
   });
-  it('never keeps more than the two reachable items', () => {
-    expect(validateBuild(SEED, [first, second, first, second, unreachable])).toHaveLength(2);
+  it('never keeps more than two items', () => {
+    expect(validateBuild(SEED, [choiceA, choiceB, bossItem, choiceA, bossItem, unreachable])).toHaveLength(2);
   });
 });
 

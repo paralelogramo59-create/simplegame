@@ -10,6 +10,9 @@ const NICK_KEY = 'simplegame.nick';
 const MAX_LISTED = 5;
 const ROW_H = 64;
 const LOBBY_RETRY_MS = 3000;
+/** After this long without a room list, say that connecting can be slow (a sleeping free server takes up to a minute to wake). */
+const SLOW_LOBBY_MS = 4000;
+const SEARCHING = 'Procurando salas...';
 
 /** Reads the stored nickname, or makes and stores a new one. Storage can be unavailable. */
 export function loadNickname(): string {
@@ -69,7 +72,10 @@ export class MenuScene extends Phaser.Scene {
 
     this.add.text(520, 170, 'Salas abertas', uiText(36)).setOrigin(0, 0.5);
     this.list = this.add.container(520, 220);
-    this.status = this.add.text(520, 220, 'Procurando salas...', uiText(26, '#cfc6b8'));
+    this.status = this.add.text(520, 220, SEARCHING, uiText(26, '#cfc6b8'));
+    this.time.delayedCall(SLOW_LOBBY_MS, () => {
+      if (this.status.text === SEARCHING) this.status.setText('Conectando ao servidor...\npode levar até 1 minuto');
+    });
     if (this.notice) {
       this.add.text(VIEW_W / 2, VIEW_H - 36, this.notice, uiText(28, '#ff9f8a')).setOrigin(0.5);
     }

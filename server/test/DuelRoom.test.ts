@@ -372,6 +372,25 @@ describe('DuelRoom', () => {
     expect(await matchMaker.query({ name: 'duel' })).toHaveLength(0);
   });
 
+  it('a player with Escudo starts the duel shielded and the first rival hit only breaks it', async () => {
+    const { room, a, b } = await floorRoom();
+    let seed = 1;
+    while (!reachableItems(seed).includes('escudo')) seed++;
+    room.state.players.get(b.sessionId)!.seed = seed;
+    await finishFloors(room, a, b, {}, { items: ['escudo'] });
+    expect(room.state.players.get(b.sessionId)!.shield).toBe(true);
+    const target = room.sim.players.find((p) => p.id === b.sessionId)!;
+    target.invuln = 0;
+    room.sim.bullets.push({ id: 950, owner: a.sessionId, x: target.x - 6, y: target.y, vx: 140, vy: 0, ttl: 10, radius: 2, damage: 1, pierce: 0, hits: [] });
+    await until(() => room.state.players.get(b.sessionId)!.shield === false);
+    expect(room.state.players.get(b.sessionId)!.hp).toBe(6);
+  });
+
+  it('refuses a client from the previous version', async () => {
+    const room = await colyseus.createRoom<DuelRoom>('duel', { v: PROTOCOL_VERSION, name: 'Ana', mode: 'single' });
+    await expect(colyseus.connectTo(room, { v: 2, name: 'Bia' })).rejects.toMatchObject({ code: VERSION_MISMATCH });
+  });
+
   it('refuses a joiner without a version', async () => {
     const room = await colyseus.createRoom<DuelRoom>('duel', { v: PROTOCOL_VERSION, name: 'Ana', mode: 'single' });
     await expect(colyseus.connectTo(room, { name: 'Bia' })).rejects.toMatchObject({ code: VERSION_MISMATCH });

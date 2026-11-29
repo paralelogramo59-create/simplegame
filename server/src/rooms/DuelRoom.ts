@@ -317,6 +317,7 @@ export class DuelRoom extends Room<{ state: DuelState; metadata: { host: string;
       s.y = p.y;
       s.hp = p.hp;
       s.invuln = p.invuln;
+      s.shield = p.shield === 1;
     }
     const live = new Set<string>();
     for (const b of this.sim.bullets) {

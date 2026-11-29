@@ -16,6 +16,8 @@ export const DuelPlayerState = schema({
   hp: t.float32(),
   maxHp: t.float32(),
   invuln: t.uint8().default(0),
+  /** Escudo is up (both phones draw the bubble). */
+  shield: t.boolean().default(false),
   /** px/s; the client's prediction step reads it. */
   speed: t.float32(),
   connected: t.boolean().default(true),

@@ -37,27 +37,41 @@ describe('visibleBounds', () => {
   });
 });
 
+const bounds = (f: Rgba) => {
+  let x0 = f.width, x1 = -1, y0 = f.height, y1 = -1;
+  for (let y = 0; y < f.height; y++) for (let x = 0; x < f.width; x++) if (alphaAt(f, x, y) > 0) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  return { x0, x1, y0, y1 };
+};
+
 describe('fitFrames', () => {
+  // Two drawn frames (100 and 80 tall); the originals: frame 0 76 texels tall on row 91,
+  // frame 1 raised (a hop) — 60 texels tall, feet on row 83.
   const strip = blank(400, 200);
   rect(strip, 10, 20, 60, 100);
   rect(strip, 110, 40, 60, 80);
   const boxes = sliceStrip(strip);
-  const target = { width: 64, height: 92, visible: { x0: 8, y0: 4 * 4, x1: 55, y1: 22 * 4 + 3 } };
-  const frames = fitFrames(strip, boxes, target);
+  const originals = [{ x0: 8, y0: 16, x1: 55, y1: 91 }, { x0: 8, y0: 24, x1: 55, y1: 83 }];
+  const frames = fitFrames(strip, boxes, { width: 64, height: 92, originals });
   it('outputs frames of the target size', () => {
     expect(frames.map((f) => [f.width, f.height])).toEqual([[64, 92], [64, 92]]);
   });
-  it('stands every frame on the original feet row', () => {
-    for (const f of frames) {
-      let lowest = -1;
-      for (let y = 0; y < f.height; y++) for (let x = 0; x < f.width; x++) if (alphaAt(f, x, y) > 0) lowest = y;
-      expect(lowest).toBe(target.visible.y1);
-    }
+  it('stands each frame on its own original feet row, so hops are kept', () => {
+    expect(bounds(frames[0]).y1).toBe(91);
+    expect(bounds(frames[1]).y1).toBe(83);
   });
-  it('scales the tallest frame to the original visible height', () => {
-    let top = f0Top(frames[0]);
-    expect(target.visible.y1 - top + 1).toBe(target.visible.y1 - target.visible.y0 + 1);
-    function f0Top(f: Rgba) { for (let y = 0; y < f.height; y++) for (let x = 0; x < f.width; x++) if (alphaAt(f, x, y) > 0) return y; return -1; }
+  it('uses one scale for all frames, from the frames own original heights (a raised frame does not inflate the rest)', () => {
+    const b0 = bounds(frames[0]), b1 = bounds(frames[1]);
+    expect(b0.y1 - b0.y0 + 1).toBe(76);
+    expect(Math.abs(b1.y1 - b1.y0 + 1 - 61)).toBeLessThanOrEqual(1);
+  });
+  it('never cuts a drawing off: one wider than the frame is shrunk to fit, inside the frame', () => {
+    const wide = blank(400, 100);
+    rect(wide, 10, 10, 300, 60);
+    const [f] = fitFrames(wide, sliceStrip(wide), { width: 64, height: 92, originals: [{ x0: 20, y0: 40, x1: 43, y1: 91 }] });
+    const b = bounds(f);
+    expect(b.x0).toBeGreaterThanOrEqual(0);
+    expect(b.x1).toBeLessThanOrEqual(63);
+    expect(b.x1 - b.x0 + 1).toBeGreaterThanOrEqual(62);
   });
   it('has only fully opaque or fully transparent pixels', () => {
     for (const f of frames) for (let i = 3; i < f.data.length; i += 4) expect([0, 255]).toContain(f.data[i]);

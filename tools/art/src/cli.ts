@@ -190,7 +190,8 @@ function process_(id: string, flag?: string) {
     console.log(`${id}: ${tiles.length} tiles`);
     return;
   }
-  const target = { width: olds[0].width * k, height: olds[0].height * k, visible: times(visibleBounds(olds), k) };
+  // Each frame against its own original: same height, same feet row (hops kept).
+  const target = { width: olds[0].width * k, height: olds[0].height * k, originals: olds.map((f) => times(visibleBounds([f]), k)) };
   let frames = fitFrames(strip, boxes, target);
   if (flag === '--stabilize') frames = stabilize(frames, olds, 4);
   a.frames.forEach((n, i) => writePng(path.join(FRAMES_DIR, `${n}.png`), frames[i]));

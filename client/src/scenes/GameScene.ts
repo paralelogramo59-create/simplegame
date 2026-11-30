@@ -27,7 +27,7 @@ import { onTap } from '../press';
 import { createTapConfirm } from '../match';
 import { ANIM, FRAME, ITEM_FRAME, TEX } from './BootScene';
 import { artScale } from '../art';
-import { makeShot, placeShot, type ShotView } from '../shotView';
+import { destroyShot, makeShot, placeShot, type ShotView } from '../shotView';
 import { shotLook } from '../shots';
 import { readKeyboard, type KeyState } from '../input/keyboard';
 import { TouchSticks } from '../input/TouchSticks';
@@ -325,8 +325,8 @@ export class GameScene extends Phaser.Scene {
     for (const ring of this.slamRings.values()) ring.destroy();
     this.slamRings.clear();
     for (const body of this.bodies.values()) {
-      body.sprite.destroy();
-      body.shot?.glow?.destroy();
+      if (body.shot) destroyShot(body.shot);
+      else body.sprite.destroy();
       body.shadow?.destroy();
       body.label?.destroy();
     }
@@ -510,7 +510,9 @@ export class GameScene extends Phaser.Scene {
         play('enemyDie');
         puff(this, this.world, body.sprite.x, body.sprite.y - 6, 0xc8f5b0);
       }
-      body.sprite.destroy();
+      // A shot goes with its outline (a leftover purple outline would read as a live threat).
+      if (body.shot) destroyShot(body.shot);
+      else body.sprite.destroy();
       body.shadow?.destroy();
       body.label?.destroy();
       this.bodies.delete(id);

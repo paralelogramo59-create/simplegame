@@ -47,32 +47,45 @@ export function fitExact(img: Rgba, b: Box, target: { width: number; height: num
   return out;
 }
 
+const median = (v: number[]) => {
+  const s = [...v].sort((a, b) => a - b);
+  return s.length % 2 ? s[s.length >> 1] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2;
+};
+
 /**
- * Cuts each box out of a generated strip and fits it into a frame of the target size: one
- * common scale for all frames (the tallest box gets the original's visible height), the
- * lowest row on the original feet row, centred on the original's visible centre, area
- * averaged and then hard-edged (a pixel is opaque when at least half covered).
+ * Cuts each box out of a generated strip and fits it into a frame of the target size, frame
+ * by frame against that frame's own original (`originals[i]`, its visible box in texels):
+ * - one scale for all frames: the median of original height / drawn height, so a frame the
+ *   original raises (a hop, a hurt frame) neither inflates nor shrinks the others;
+ * - each frame's lowest row on its own original feet row (hops are kept), centred on its own
+ *   original centre;
+ * - nothing is ever cut off: a drawing that would not fit is slid back inside the frame, and
+ *   the scale is lowered if one is wider or taller than the frame allows;
+ * - area averaged, then hard-edged (a pixel is opaque when at least half covered).
  */
-export function fitFrames(img: Rgba, boxes: Box[], target: { width: number; height: number; visible: Box }): Rgba[] {
-  const vis = target.visible;
-  const visH = vis.y1 - vis.y0 + 1;
-  const scale = visH / Math.max(...boxes.map((b) => b.y1 - b.y0 + 1));
-  const centreX = (vis.x0 + vis.x1 + 1) / 2;
-  return boxes.map((b) => {
-    const bw = b.x1 - b.x0 + 1;
-    const bh = b.y1 - b.y0 + 1;
-    const ow = Math.max(1, Math.round(bw * scale));
-    const oh = Math.max(1, Math.round(bh * scale));
-    const sx = bw / ow;
-    const sy = bh / oh;
-    const left = Math.round(centreX - ow / 2);
-    const top = vis.y1 + 1 - oh;
-    const out = blank(target.width, target.height);
+export function fitFrames(img: Rgba, boxes: Box[], target: { width: number; height: number; originals: Box[] }): Rgba[] {
+  const { width, height, originals } = target;
+  const bw = (b: Box) => b.x1 - b.x0 + 1;
+  const bh = (b: Box) => b.y1 - b.y0 + 1;
+  const scale = Math.min(
+    median(boxes.map((b, i) => bh(originals[i]) / bh(b))),
+    ...boxes.map((b) => width / bw(b)),
+    ...boxes.map((b, i) => (originals[i].y1 + 1) / bh(b)),
+  );
+  return boxes.map((b, i) => {
+    const orig = originals[i];
+    const ow = Math.min(width, Math.max(1, Math.round(bw(b) * scale)));
+    const oh = Math.min(orig.y1 + 1, Math.max(1, Math.round(bh(b) * scale)));
+    const sx = bw(b) / ow;
+    const sy = bh(b) / oh;
+    const left = Math.min(width - ow, Math.max(0, Math.round((orig.x0 + orig.x1 + 1) / 2 - ow / 2)));
+    const top = orig.y1 + 1 - oh;
+    const out = blank(width, height);
     for (let oy = 0; oy < oh; oy++) {
       for (let ox = 0; ox < ow; ox++) {
         const dx = left + ox;
         const dy = top + oy;
-        if (dx < 0 || dy < 0 || dx >= target.width || dy >= target.height) continue;
+        if (dx < 0 || dy < 0 || dx >= width || dy >= height) continue;
         let r = 0, g = 0, bl = 0, a = 0, n = 0;
         for (let y = Math.floor(b.y0 + oy * sy); y < Math.ceil(b.y0 + (oy + 1) * sy); y++) {
           for (let x = Math.floor(b.x0 + ox * sx); x < Math.ceil(b.x0 + (ox + 1) * sx); x++) {
@@ -86,7 +99,7 @@ export function fitFrames(img: Rgba, boxes: Box[], target: { width: number; heig
           }
         }
         if (n === 0 || a / n < 0.5) continue;
-        out.data.set([Math.round(r / a), Math.round(g / a), Math.round(bl / a), 255], (dy * target.width + dx) * 4);
+        out.data.set([Math.round(r / a), Math.round(g / a), Math.round(bl / a), 255], (dy * width + dx) * 4);
       }
     }
     return out;

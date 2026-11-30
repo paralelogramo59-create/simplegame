@@ -1,0 +1,101 @@
+import { describe, it, expect } from 'vitest';
+import { blank, type Rgba } from '../src/png';
+import { sliceStrip, visibleBounds } from '../src/slice';
+import { fitFrames } from '../src/fit';
+import { stabilize } from '../src/stabilize';
+import { packAtlas } from '../src/pack';
+
+const px = (img: Rgba, x: number, y: number, rgba: [number, number, number, number]) => img.data.set(rgba, (y * img.width + x) * 4);
+const rect = (img: Rgba, x0: number, y0: number, w: number, h: number, rgba: [number, number, number, number] = [200, 50, 50, 255]) => {
+  for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) px(img, x, y, rgba);
+};
+const alphaAt = (img: Rgba, x: number, y: number) => img.data[(y * img.width + x) * 4 + 3];
+
+describe('sliceStrip', () => {
+  it('finds each frame of a strip, left to right, with its visible bounds', () => {
+    const strip = blank(400, 120);
+    [10, 110, 210, 310].forEach((x, i) => rect(strip, x, 20 + i, 60, 80 - i));
+    const boxes = sliceStrip(strip);
+    expect(boxes).toHaveLength(4);
+    expect(boxes[0]).toEqual({ x0: 10, y0: 20, x1: 69, y1: 99 });
+    expect(boxes[3].x0).toBe(310);
+  });
+  it('ignores specks narrower than a frame', () => {
+    const strip = blank(200, 50);
+    rect(strip, 10, 10, 40, 30);
+    rect(strip, 120, 10, 3, 3);
+    expect(sliceStrip(strip)).toHaveLength(1);
+  });
+});
+
+describe('visibleBounds', () => {
+  it('is the union of visible pixels over the frames', () => {
+    const a = blank(16, 23), b = blank(16, 23);
+    rect(a, 3, 5, 8, 18);
+    rect(b, 2, 7, 9, 16);
+    expect(visibleBounds([a, b])).toEqual({ x0: 2, y0: 5, x1: 10, y1: 22 });
+  });
+});
+
+describe('fitFrames', () => {
+  const strip = blank(400, 200);
+  rect(strip, 10, 20, 60, 100);
+  rect(strip, 110, 40, 60, 80);
+  const boxes = sliceStrip(strip);
+  const target = { width: 64, height: 92, visible: { x0: 8, y0: 4 * 4, x1: 55, y1: 22 * 4 + 3 } };
+  const frames = fitFrames(strip, boxes, target);
+  it('outputs frames of the target size', () => {
+    expect(frames.map((f) => [f.width, f.height])).toEqual([[64, 92], [64, 92]]);
+  });
+  it('stands every frame on the original feet row', () => {
+    for (const f of frames) {
+      let lowest = -1;
+      for (let y = 0; y < f.height; y++) for (let x = 0; x < f.width; x++) if (alphaAt(f, x, y) > 0) lowest = y;
+      expect(lowest).toBe(target.visible.y1);
+    }
+  });
+  it('scales the tallest frame to the original visible height', () => {
+    let top = f0Top(frames[0]);
+    expect(target.visible.y1 - top + 1).toBe(target.visible.y1 - target.visible.y0 + 1);
+    function f0Top(f: Rgba) { for (let y = 0; y < f.height; y++) for (let x = 0; x < f.width; x++) if (alphaAt(f, x, y) > 0) return y; return -1; }
+  });
+  it('has only fully opaque or fully transparent pixels', () => {
+    for (const f of frames) for (let i = 3; i < f.data.length; i += 4) expect([0, 255]).toContain(f.data[i]);
+  });
+});
+
+describe('stabilize', () => {
+  it('copies frame 0 where the original frames did not change, and keeps what moved', () => {
+    const old0 = blank(2, 1), old1 = blank(2, 1);
+    px(old0, 0, 0, [1, 1, 1, 255]); px(old1, 0, 0, [1, 1, 1, 255]);
+    px(old0, 1, 0, [9, 9, 9, 255]); px(old1, 1, 0, [5, 5, 5, 255]);
+    const new0 = blank(8, 4), new1 = blank(8, 4);
+    rect(new0, 0, 0, 8, 4, [100, 0, 0, 255]);
+    rect(new1, 0, 0, 8, 4, [0, 100, 0, 255]);
+    const [, out1] = stabilize([new0, new1], [old0, old1], 4);
+    expect([...out1.data.slice(0, 4)]).toEqual([100, 0, 0, 255]);
+    expect([...out1.data.slice((0 * 8 + 5) * 4, (0 * 8 + 5) * 4 + 4)]).toEqual([0, 100, 0, 255]);
+  });
+});
+
+describe('packAtlas', () => {
+  const frames = [
+    { name: 'a', img: blank(64, 92) }, { name: 'b', img: blank(128, 144) },
+    { name: 'c', img: blank(28, 28) }, { name: 'd', img: blank(64, 64) },
+  ];
+  it('places every frame once, without overlaps, at its own size', () => {
+    const { json, png } = packAtlas(frames);
+    expect(Object.keys(json.frames).sort()).toEqual(['a', 'b', 'c', 'd']);
+    const rects = Object.entries(json.frames).map(([, f]) => f.frame);
+    for (const [i, r] of rects.entries()) {
+      expect(r.x + r.w).toBeLessThanOrEqual(png.width);
+      expect(r.y + r.h).toBeLessThanOrEqual(png.height);
+      for (const s of rects.slice(i + 1)) expect(r.x + r.w <= s.x || s.x + s.w <= r.x || r.y + r.h <= s.y || s.y + s.h <= r.y).toBe(true);
+    }
+    expect(json.frames.b.frame).toMatchObject({ w: 128, h: 144 });
+    expect(json.meta.size).toEqual({ w: png.width, h: png.height });
+  });
+  it('refuses an atlas larger than the limit', () => {
+    expect(() => packAtlas([{ name: 'huge', img: blank(300, 300) }], 2, 256)).toThrow();
+  });
+});

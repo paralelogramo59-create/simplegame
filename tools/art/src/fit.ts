@@ -1,0 +1,48 @@
+import { blank, type Rgba } from './png';
+import type { Box } from './slice';
+
+/**
+ * Cuts each box out of a generated strip and fits it into a frame of the target size: one
+ * common scale for all frames (the tallest box gets the original's visible height), the
+ * lowest row on the original feet row, centred on the original's visible centre, area
+ * averaged and then hard-edged (a pixel is opaque when at least half covered).
+ */
+export function fitFrames(img: Rgba, boxes: Box[], target: { width: number; height: number; visible: Box }): Rgba[] {
+  const vis = target.visible;
+  const visH = vis.y1 - vis.y0 + 1;
+  const scale = visH / Math.max(...boxes.map((b) => b.y1 - b.y0 + 1));
+  const centreX = (vis.x0 + vis.x1 + 1) / 2;
+  return boxes.map((b) => {
+    const bw = b.x1 - b.x0 + 1;
+    const bh = b.y1 - b.y0 + 1;
+    const ow = Math.max(1, Math.round(bw * scale));
+    const oh = Math.max(1, Math.round(bh * scale));
+    const sx = bw / ow;
+    const sy = bh / oh;
+    const left = Math.round(centreX - ow / 2);
+    const top = vis.y1 + 1 - oh;
+    const out = blank(target.width, target.height);
+    for (let oy = 0; oy < oh; oy++) {
+      for (let ox = 0; ox < ow; ox++) {
+        const dx = left + ox;
+        const dy = top + oy;
+        if (dx < 0 || dy < 0 || dx >= target.width || dy >= target.height) continue;
+        let r = 0, g = 0, bl = 0, a = 0, n = 0;
+        for (let y = Math.floor(b.y0 + oy * sy); y < Math.ceil(b.y0 + (oy + 1) * sy); y++) {
+          for (let x = Math.floor(b.x0 + ox * sx); x < Math.ceil(b.x0 + (ox + 1) * sx); x++) {
+            const i = (y * img.width + x) * 4;
+            const al = img.data[i + 3] / 255;
+            r += img.data[i] * al;
+            g += img.data[i + 1] * al;
+            bl += img.data[i + 2] * al;
+            a += al;
+            n++;
+          }
+        }
+        if (n === 0 || a / n < 0.5) continue;
+        out.data.set([Math.round(r / a), Math.round(g / a), Math.round(bl / a), 255], (dy * target.width + dx) * 4);
+      }
+    }
+    return out;
+  });
+}

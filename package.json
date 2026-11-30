@@ -5,7 +5,8 @@
   "workspaces": [
     "shared",
     "server",
-    "client"
+    "client",
+    "tools/art"
   ],
   "scripts": {
     "test": "npm test --workspaces --if-present",

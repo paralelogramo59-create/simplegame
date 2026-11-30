@@ -51,3 +51,33 @@ describe('floorItemPool', () => {
     expect(floorItemPool(3)).not.toEqual(floorItemPool(4));
   });
 });
+
+describe('items with personality (spec 2026-11-30)', () => {
+  const TABLE: Record<string, [name: string, text: string]> = {
+    cafe: ['Café Coado na Meia', 'Atira mais rápido'],
+    bota: ['Chinelo Turbinado', 'Anda mais rápido'],
+    luneta: ['Binóculo Fundo de Garrafa', 'Tiros vão mais longe'],
+    pimenta: ['Molho de Pimenta Vencido', 'Tiros mais fortes'],
+    coracao: ['Coração de Galinha', 'Mais um coração de vida'],
+    estilingue: ['Bodoque', 'Tiros mais rápidos e longos'],
+    trevo: ['Cacho de Uva Podre', 'Três tiros de uma vez, um pouco mais lento'],
+    agulha: ['Dente de Leite', 'Tiros atravessam inimigos'],
+    bigorna: ['Tijolo Baiano', 'Tiros muito fortes, mais lentos'],
+    lupa: ['Bola de Gude Gigante', 'Tiros maiores e um pouco mais fortes'],
+    ricochete: ['Chiclete Mascado', 'Tiros quicam uma vez nas paredes'],
+    teleguiado: ['Olho de Vidro', 'Tiros fazem curva até o alvo mais perto'],
+    escudo: ['Tampa de Panela', 'Bloqueia um golpe e recarrega em 8 segundos'],
+    vampiro: ['Dentadura de Vampiro', 'A cada 3 acertos, recupera meio coração'],
+    martelo: ['Marreta do Pedreiro', 'Muito mais dano, atira mais devagar'],
+    arco: ['Espeto de Churrasco', 'Tiros muito rápidos e um pouco mais fortes, atira mais devagar'],
+    pocaoAzul: ['Energético Genérico', 'Anda e atira mais rápido'],
+    pocaoVerde: ['Marmita da Vó', 'Mais dois corações, anda mais devagar'],
+  };
+  it('every item has its new name and text', () => {
+    expect(Object.keys(ITEMS).sort()).toEqual(Object.keys(TABLE).sort());
+    for (const [id, [name, text]] of Object.entries(TABLE)) {
+      expect(ITEMS[id as keyof typeof ITEMS].name, id).toBe(name);
+      expect(ITEMS[id as keyof typeof ITEMS].text, id).toBe(text);
+    }
+  });
+});

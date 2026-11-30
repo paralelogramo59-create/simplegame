@@ -18,36 +18,36 @@ const add = (stat: keyof Stats, value: number): ItemMod => ({ stat, op: 'add', v
 const mul = (stat: keyof Stats, value: number): ItemMod => ({ stat, op: 'mul', value });
 
 export const ITEMS: Record<ItemId, ItemDef> = {
-  cafe: { id: 'cafe', name: 'Café', text: 'Atira mais rápido', mods: [add('fireDelay', -2)] },
-  bota: { id: 'bota', name: 'Bota Veloz', text: 'Anda mais rápido', mods: [add('speed', 15)] },
-  luneta: { id: 'luneta', name: 'Luneta', text: 'Tiros vão mais longe', mods: [add('range', 45)] },
-  pimenta: { id: 'pimenta', name: 'Pimenta', text: 'Tiros mais fortes', mods: [add('damage', 0.5)] },
-  coracao: { id: 'coracao', name: 'Coração Extra', text: 'Mais um coração de vida', mods: [add('maxHp', 2)] },
+  cafe: { id: 'cafe', name: 'Café Coado na Meia', text: 'Atira mais rápido', mods: [add('fireDelay', -2)] },
+  bota: { id: 'bota', name: 'Chinelo Turbinado', text: 'Anda mais rápido', mods: [add('speed', 15)] },
+  luneta: { id: 'luneta', name: 'Binóculo Fundo de Garrafa', text: 'Tiros vão mais longe', mods: [add('range', 45)] },
+  pimenta: { id: 'pimenta', name: 'Molho de Pimenta Vencido', text: 'Tiros mais fortes', mods: [add('damage', 0.5)] },
+  coracao: { id: 'coracao', name: 'Coração de Galinha', text: 'Mais um coração de vida', mods: [add('maxHp', 2)] },
   estilingue: {
-    id: 'estilingue', name: 'Estilingue', text: 'Tiros mais rápidos e longos',
+    id: 'estilingue', name: 'Bodoque', text: 'Tiros mais rápidos e longos',
     mods: [add('shotSpeed', 40), add('range', 15)],
   },
   trevo: {
-    id: 'trevo', name: 'Trevo Triplo', text: 'Três tiros de uma vez, um pouco mais lento',
+    id: 'trevo', name: 'Cacho de Uva Podre', text: 'Três tiros de uma vez, um pouco mais lento',
     mods: [add('shotCount', 2), add('fireDelay', 3)],
   },
-  agulha: { id: 'agulha', name: 'Agulha', text: 'Tiros atravessam inimigos', mods: [add('pierce', 1)] },
+  agulha: { id: 'agulha', name: 'Dente de Leite', text: 'Tiros atravessam inimigos', mods: [add('pierce', 1)] },
   bigorna: {
-    id: 'bigorna', name: 'Bigorna', text: 'Tiros muito fortes, mais lentos',
+    id: 'bigorna', name: 'Tijolo Baiano', text: 'Tiros muito fortes, mais lentos',
     mods: [mul('damage', 1.6), add('fireDelay', 3)],
   },
-  lupa: { id: 'lupa', name: 'Lupa', text: 'Tiros maiores e um pouco mais fortes', mods: [add('shotSize', 1.5), add('damage', 0.3)] },
-  ricochete: { id: 'ricochete', name: 'Ricochete', text: 'Tiros quicam uma vez nas paredes', mods: [add('bounce', 1)] },
-  teleguiado: { id: 'teleguiado', name: 'Teleguiado', text: 'Tiros fazem curva até o alvo mais perto', mods: [add('homing', 1)] },
-  escudo: { id: 'escudo', name: 'Escudo', text: 'Bloqueia um golpe e recarrega em 8 segundos', mods: [add('shield', 1)] },
-  vampiro: { id: 'vampiro', name: 'Vampiro', text: 'A cada 3 acertos, recupera meio coração', mods: [add('vampire', 1)] },
-  martelo: { id: 'martelo', name: 'Martelo', text: 'Muito mais dano, atira mais devagar', mods: [add('damage', 1), add('fireDelay', 4)] },
+  lupa: { id: 'lupa', name: 'Bola de Gude Gigante', text: 'Tiros maiores e um pouco mais fortes', mods: [add('shotSize', 1.5), add('damage', 0.3)] },
+  ricochete: { id: 'ricochete', name: 'Chiclete Mascado', text: 'Tiros quicam uma vez nas paredes', mods: [add('bounce', 1)] },
+  teleguiado: { id: 'teleguiado', name: 'Olho de Vidro', text: 'Tiros fazem curva até o alvo mais perto', mods: [add('homing', 1)] },
+  escudo: { id: 'escudo', name: 'Tampa de Panela', text: 'Bloqueia um golpe e recarrega em 8 segundos', mods: [add('shield', 1)] },
+  vampiro: { id: 'vampiro', name: 'Dentadura de Vampiro', text: 'A cada 3 acertos, recupera meio coração', mods: [add('vampire', 1)] },
+  martelo: { id: 'martelo', name: 'Marreta do Pedreiro', text: 'Muito mais dano, atira mais devagar', mods: [add('damage', 1), add('fireDelay', 4)] },
   arco: {
-    id: 'arco', name: 'Arco', text: 'Tiros muito rápidos e um pouco mais fortes, atira mais devagar',
+    id: 'arco', name: 'Espeto de Churrasco', text: 'Tiros muito rápidos e um pouco mais fortes, atira mais devagar',
     mods: [add('shotSpeed', 80), add('damage', 0.3), add('fireDelay', 3)],
   },
-  pocaoAzul: { id: 'pocaoAzul', name: 'Poção Azul', text: 'Anda e atira mais rápido', mods: [add('speed', 12), add('fireDelay', -2)] },
-  pocaoVerde: { id: 'pocaoVerde', name: 'Poção Verde', text: 'Mais dois corações, anda mais devagar', mods: [add('maxHp', 4), add('speed', -12)] },
+  pocaoAzul: { id: 'pocaoAzul', name: 'Energético Genérico', text: 'Anda e atira mais rápido', mods: [add('speed', 12), add('fireDelay', -2)] },
+  pocaoVerde: { id: 'pocaoVerde', name: 'Marmita da Vó', text: 'Mais dois corações, anda mais devagar', mods: [add('maxHp', 4), add('speed', -12)] },
 };
 
 export const STAT_CAPS: Record<keyof Stats, [number, number]> = {

@@ -11,11 +11,11 @@ describe('scoreLine', () => {
 
 describe('buildLine', () => {
   it('names the items, or says there are none', () => {
-    expect(buildLine(['cafe', 'lupa'])).toBe('Café, Lupa');
+    expect(buildLine(['cafe', 'lupa'])).toBe('Café Coado na Meia, Bola de Gude Gigante');
     expect(buildLine([])).toBe('Sem itens');
   });
   it('keeps an unknown id rather than failing', () => {
-    expect(buildLine(['cafe', 'mistério'])).toBe('Café, mistério');
+    expect(buildLine(['cafe', 'mistério'])).toBe('Café Coado na Meia, mistério');
   });
 });
 

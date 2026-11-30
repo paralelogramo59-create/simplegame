@@ -298,7 +298,7 @@ export class SoloScene extends Phaser.Scene {
       this.add.rectangle(-BLEED, -BLEED, VIEW_W + 2 * BLEED, VIEW_H + 2 * BLEED, 0x1b1420, 0.6).setOrigin(0).setDepth(90),
       this.add.text(VIEW_W / 2, 110, title, uiText(72)).setOrigin(0.5).setDepth(91),
       this.add.text(VIEW_W / 2, 220, `Você: ${buildLine(this.items)}\nComputador: ${buildLine(this.botItems)}`, uiText(30, '#ffffff'))
-        .setOrigin(0.5).setAlign('center').setDepth(91),
+        .setOrigin(0.5).setAlign('center').setWordWrapWidth(VIEW_W - 120).setDepth(91),
     ]);
     // Buttons only after a moment: a thumb still on a stick must not press one.
     this.time.delayedCall(600, () => {

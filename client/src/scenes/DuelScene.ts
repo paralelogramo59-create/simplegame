@@ -438,7 +438,8 @@ export class DuelScene extends Phaser.Scene {
       `Você: ${buildLine([...(mine?.items ?? [])])}`,
       rival ? `${rival.name}: ${buildLine([...rival.items])}` : '',
     ].filter(Boolean);
-    const body = this.add.text(VIEW_W / 2, 250, lines.join('\n'), uiText(28, '#ffffff')).setOrigin(0.5).setAlign('center');
+    const body = this.add.text(VIEW_W / 2, 250, lines.join('\n'), uiText(28, '#ffffff')).setOrigin(0.5).setAlign('center')
+      .setWordWrapWidth(VIEW_W - 120);
     this.rematchBtn = this.textButton(VIEW_W / 2 - 170, VIEW_H - 90, 'Revanche', () => this.room?.send('rematch'));
     const back = this.textButton(VIEW_W / 2 + 170, VIEW_H - 90, 'Voltar ao menu', () => this.scene.start('MenuScene'));
     this.results = this.toUi(this.add.container(0, 0, [body, this.rematchBtn, back]).setDepth(92));

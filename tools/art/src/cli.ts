@@ -2,6 +2,11 @@
  * Art pipeline commands. Run from the repo root: npm run art -w tools/art -- <command> [args]
  *   seed   frames missing from art/frames: the original 0x72 art scaled x4 (same look), placeholder shots
  *   pack   art/frames/*.png -> client/public/assets/art/atlas.png + atlas.json
+ *   ref <id>             reference strip: the asset's original frames x16 on grey -> art/raw/<id>-ref.png
+ *   gen <id>...          Codex redraws each asset from its reference + the approved style -> art/raw/<id>.png
+ *   process <id> [--stabilize]   slice, fit and (optionally) stabilise art/raw/<id>.png -> art/frames
+ *   gif <id>             before/after animation -> art/raw/<id>.gif
+ *   sheet                every frame in art/frames -> art/raw/contact-sheet.png
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -10,6 +15,12 @@ import { FRAME, GAME_FRAMES, ITEM_FRAME, SHOT_FRAME } from '../../../client/src/
 import { shotFrame, type ShotLook } from '../../../client/src/shots.ts';
 import { blank, readPng, writePng, type Rgba } from './png.ts';
 import { packAtlas } from './pack.ts';
+import { sliceStrip, visibleBounds, type Box } from './slice.ts';
+import { fitFrames } from './fit.ts';
+import { stabilize } from './stabilize.ts';
+import { assetById, stripPrompt } from './assets.ts';
+import { generateImage } from './generate.ts';
+import { blit, contactSheet, writeGif } from './sheet.ts';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 export const FRAMES_DIR = path.join(ROOT, 'art/frames');
@@ -113,7 +124,68 @@ export function pack() {
   console.log(`packed ${frames.length} frames into ${png.width}x${png.height}`);
 }
 
-const commands: Record<string, (...args: string[]) => void> = { seed, pack };
+const RAW = path.join(ROOT, 'art/raw');
+const STYLE = path.join(ROOT, 'art/reference/approved-orc-run.png');
+const REF_SCALE = 16;
+const REF_GAP = 32;
+const GREY: [number, number, number] = [0x8a, 0x8a, 0x8a];
+
+/** The asset's original frames x16, side by side on flat grey, bottoms aligned. */
+function ref(id: string) {
+  const a = assetById(id);
+  const o = loadOriginal();
+  const frames = a.frames.map((n) => upscale(originalFrame(o, n), REF_SCALE));
+  const fw = Math.max(...frames.map((f) => f.width)), fh = Math.max(...frames.map((f) => f.height));
+  const out = blank(frames.length * fw + (frames.length + 1) * REF_GAP, fh + 2 * REF_GAP);
+  for (let i = 0; i < out.width * out.height; i++) out.data.set([...GREY, 255], i * 4);
+  frames.forEach((f, i) => blit(out, f, REF_GAP + i * (fw + REF_GAP), REF_GAP + fh - f.height));
+  fs.mkdirSync(RAW, { recursive: true });
+  writePng(path.join(RAW, `${id}-ref.png`), out);
+  console.log(`${id}-ref.png ${out.width}x${out.height}`);
+}
+
+function gen(...ids: string[]) {
+  for (const id of ids) {
+    const refFile = path.join(RAW, `${id}-ref.png`);
+    if (!fs.existsSync(refFile)) ref(id);
+    generateImage(stripPrompt(assetById(id)), [refFile, STYLE], path.join(RAW, `${id}.png`));
+    console.log(`generated ${id}`);
+  }
+}
+
+const times4 = (b: Box): Box => ({ x0: b.x0 * 4, y0: b.y0 * 4, x1: b.x1 * 4 + 3, y1: b.y1 * 4 + 3 });
+
+function process_(id: string, flag?: string) {
+  const a = assetById(id);
+  const o = loadOriginal();
+  const olds = a.frames.map((n) => originalFrame(o, n));
+  const strip = readPng(path.join(RAW, `${id}.png`));
+  const boxes = sliceStrip(strip);
+  if (boxes.length !== a.frames.length) throw new Error(`${id}: found ${boxes.length} frames in the strip, expected ${a.frames.length}`);
+  const target = { width: olds[0].width * 4, height: olds[0].height * 4, visible: times4(visibleBounds(olds)) };
+  let frames = fitFrames(strip, boxes, target);
+  if (flag === '--stabilize') frames = stabilize(frames, olds, 4);
+  a.frames.forEach((n, i) => writePng(path.join(FRAMES_DIR, `${n}.png`), frames[i]));
+  console.log(`${id}: ${frames.length} frames of ${target.width}x${target.height}${flag === '--stabilize' ? ', stabilised' : ''}`);
+}
+
+function gif(id: string) {
+  const a = assetById(id);
+  const o = loadOriginal();
+  const before = a.frames.map((n) => upscale(originalFrame(o, n), 4));
+  const after = a.frames.map((n) => readPng(path.join(FRAMES_DIR, `${n}.png`)));
+  writeGif(path.join(RAW, `${id}.gif`), [before, after], 125, 2);
+  console.log(`${id}.gif`);
+}
+
+function sheet() {
+  const names = fs.readdirSync(FRAMES_DIR).filter((f) => f.endsWith('.png')).sort();
+  fs.mkdirSync(RAW, { recursive: true });
+  writePng(path.join(RAW, 'contact-sheet.png'), contactSheet(names.map((f) => readPng(path.join(FRAMES_DIR, f)))));
+  console.log(`contact-sheet.png: ${names.length} frames`);
+}
+
+const commands: Record<string, (...args: string[]) => void> = { seed, pack, ref, gen, process: process_, gif, sheet };
 const [command, ...args] = process.argv.slice(2);
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
   if (!commands[command]) {

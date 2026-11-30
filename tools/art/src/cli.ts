@@ -1,12 +1,13 @@
 /**
  * Art pipeline commands. Run from the repo root: npm run art -w tools/art -- <command> [args]
- *   seed   the original 0x72 art scaled x4 into art/frames (the starting atlas: same look)
+ *   seed   frames missing from art/frames: the original 0x72 art scaled x4 (same look), placeholder shots
  *   pack   art/frames/*.png -> client/public/assets/art/atlas.png + atlas.json
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { FRAME, GAME_FRAMES, ITEM_FRAME, SHOT_FRAME } from '../../../client/src/frames.ts';
+import { shotFrame, type ShotLook } from '../../../client/src/shots.ts';
 import { blank, readPng, writePng, type Rgba } from './png.ts';
 import { packAtlas } from './pack.ts';
 
@@ -64,11 +65,11 @@ function centred(img: Rgba, size: number): Rgba {
   return out;
 }
 
-/** Today's 7x7 code-drawn orb: dark outline, coloured body, light core, white glint. */
-function orb(body: [number, number, number], core: [number, number, number]): Rgba {
+/** Today's 7x7 code-drawn orb: dark outline, coloured body, light core, white glint. Long: a 7x3 bar instead. */
+function orb(body: [number, number, number], core: [number, number, number], long = false): Rgba {
   const out = blank(7, 7);
   for (let y = 0; y < 7; y++) for (let x = 0; x < 7; x++) {
-    const d = Math.hypot(x + 0.5 - 3.5, y + 0.5 - 3.5);
+    const d = long ? Math.max(Math.abs(x + 0.5 - 3.5) / 2.33, Math.abs(y + 0.5 - 3.5)) * 2.33 : Math.hypot(x + 0.5 - 3.5, y + 0.5 - 3.5);
     const c = d <= 1.5 ? core : d <= 2.5 ? body : d <= 3.5 ? [0x3b, 0x1f, 0x2b] : null;
     if (c) out.data.set([...c, 255], (y * 7 + x) * 4);
   }
@@ -76,15 +77,29 @@ function orb(body: [number, number, number], core: [number, number, number]): Rg
   return out;
 }
 
+/** Placeholder looks until the item shots are drawn: colour, and long for the ones that rotate. */
+const PLACEHOLDER_SHOTS: Partial<Record<ShotLook, [[number, number, number], [number, number, number], boolean?]>> = {
+  sauce: [[0xd0, 0x30, 0x20], [0xff, 0x80, 0x60]], pebble: [[0x80, 0x80, 0x80], [0xc0, 0xc0, 0xc0]],
+  grape: [[0x6a, 0x7a, 0x30], [0xa0, 0xb0, 0x60]], tooth: [[0xe8, 0xe0, 0xd0], [0xff, 0xff, 0xff], true],
+  brick: [[0xa0, 0x50, 0x30], [0xd0, 0x80, 0x50]], marble: [[0x30, 0x70, 0xd0], [0x90, 0xc0, 0xff]],
+  gum: [[0xf0, 0x70, 0xb0], [0xff, 0xb0, 0xd8]], eye: [[0xf0, 0xf0, 0xf0], [0x40, 0x80, 0x40]],
+  skewer: [[0x90, 0x60, 0x30], [0xc0, 0x90, 0x60], true],
+};
+
 function seed() {
   fs.mkdirSync(FRAMES_DIR, { recursive: true });
   const o = loadOriginal();
-  const put = (name: string, img: Rgba) => writePng(path.join(FRAMES_DIR, `${name}.png`), img);
+  // Never overwrites: a frame already in art/frames (generated art) stays.
+  const put = (name: string, img: Rgba) => {
+    const file = path.join(FRAMES_DIR, `${name}.png`);
+    if (!fs.existsSync(file)) writePng(file, img);
+  };
   for (const name of GAME_FRAMES) put(name, upscale(originalFrame(o, name), 4));
   put(FRAME.doorClosed, centred(originalFrame(o, FRAME.doorClosed), 64));
   for (const [id, frame] of Object.entries(ITEM_FRAME)) put(frame, centred(originalFrame(o, OLD_ITEM_FRAME[id]), 64));
   put(SHOT_FRAME.default, upscale(orb([0xff, 0x9f, 0x43], [0xff, 0xe0, 0x8a]), 4));
   put(SHOT_FRAME.enemy, upscale(orb([0x9b, 0x59, 0xd0], [0xe0, 0xb0, 0xff]), 4));
+  for (const [look, [body, core, long]] of Object.entries(PLACEHOLDER_SHOTS)) put(shotFrame(look as ShotLook), upscale(orb(body, core, long), 4));
   console.log(`seeded ${fs.readdirSync(FRAMES_DIR).length} frames`);
 }
 

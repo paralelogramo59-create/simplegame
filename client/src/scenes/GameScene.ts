@@ -25,8 +25,10 @@ import { play } from '../sfx';
 import { puff } from '../fx';
 import { onTap } from '../press';
 import { createTapConfirm } from '../match';
-import { ANIM, FRAME, ITEM_FRAME, SHOT_FRAME, TEX } from './BootScene';
+import { ANIM, FRAME, ITEM_FRAME, TEX } from './BootScene';
 import { artScale } from '../art';
+import { makeShot, placeShot, type ShotView } from '../shotView';
+import { shotLook } from '../shots';
 import { readKeyboard, type KeyState } from '../input/keyboard';
 import { TouchSticks } from '../input/TouchSticks';
 import { askToRotate } from '../orientation';
@@ -64,6 +66,8 @@ interface Body {
   shadow?: Phaser.GameObjects.Ellipse;
   /** Name and description under an item the player chooses between. */
   label?: Phaser.GameObjects.Text;
+  /** A shot: its look and, for an enemy shot, the purple outline. */
+  shot?: ShotView;
 }
 
 export class GameScene extends Phaser.Scene {
@@ -322,6 +326,7 @@ export class GameScene extends Phaser.Scene {
     this.slamRings.clear();
     for (const body of this.bodies.values()) {
       body.sprite.destroy();
+      body.shot?.glow?.destroy();
       body.shadow?.destroy();
       body.label?.destroy();
     }
@@ -460,9 +465,10 @@ export class GameScene extends Phaser.Scene {
       live.add(b.id);
       const body = this.bodyFor(b.id, () => {
         play('shoot');
-        return { sprite: this.toWorld(this.add.image(0, 0, TEX.atlas, SHOT_FRAME.default)) };
+        const shot = makeShot(this, shotLook(this.floor.items), false, (o) => this.toWorld(o));
+        return { sprite: shot.img, shot };
       });
-      body.sprite.setPosition(ROOM_OFFSET_X + b.x, b.y).setDepth(400).setScale(artScale((b.radius + 1.5) / ORB_RADIUS));
+      placeShot(body.shot!, ROOM_OFFSET_X + b.x, b.y, (b.radius + 1.5) / ORB_RADIUS, this.time.now);
     }
     const newEnemyShots = s.enemyBullets.filter((b) => !this.bodies.has(b.id)).length;
     if (newEnemyShots >= 6) play('bossBurst');
@@ -470,8 +476,11 @@ export class GameScene extends Phaser.Scene {
     this.drawHazards(s.hazards, s.tick);
     for (const b of s.enemyBullets) {
       live.add(b.id);
-      const body = this.bodyFor(b.id, () => ({ sprite: this.toWorld(this.add.image(0, 0, TEX.atlas, SHOT_FRAME.enemy)) }));
-      body.sprite.setPosition(ROOM_OFFSET_X + b.x, b.y).setDepth(400).setScale(artScale(b.radius / ORB_RADIUS));
+      const body = this.bodyFor(b.id, () => {
+        const shot = makeShot(this, 'enemy', true, (o) => this.toWorld(o));
+        return { sprite: shot.img, shot };
+      });
+      placeShot(body.shot!, ROOM_OFFSET_X + b.x, b.y, b.radius / ORB_RADIUS, this.time.now);
     }
     const bob = Math.sin(s.tick / 6) * 1.5;
     for (const pick of s.pickups) {

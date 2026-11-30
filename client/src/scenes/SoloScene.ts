@@ -6,8 +6,10 @@ import {
   DEFAULT_STATS, PLAYER_RADIUS, ROOM_COLS, ROOM_ROWS, TILE,
   type Bot, type DuelSim, type Input, type ItemId,
 } from '@simplegame/shared';
-import { ANIM, FRAME, SHOT_FRAME, TEX } from './BootScene';
+import { ANIM, FRAME, TEX } from './BootScene';
 import { artScale } from '../art';
+import { destroyShot, makeShot, placeShot, type ShotView } from '../shotView';
+import { shotLook } from '../shots';
 import { TouchSticks } from '../input/TouchSticks';
 import { readKeyboard, type KeyState } from '../input/keyboard';
 import { roomTiles } from '../room';
@@ -63,7 +65,7 @@ export class SoloScene extends Phaser.Scene {
   private touch!: TouchSticks;
   private stepper = createStepper();
   private bodies = new Map<string, Body>();
-  private bullets = new Map<number, Phaser.GameObjects.Image>();
+  private bullets = new Map<number, ShotView>();
   private hearts = new Map<string, Phaser.GameObjects.Image[]>();
   private banner!: Phaser.GameObjects.Text;
   private rotateNotice!: Phaser.GameObjects.Container;
@@ -252,17 +254,19 @@ export class SoloScene extends Phaser.Scene {
     const live = new Set<number>();
     for (const bt of this.sim.bullets) {
       live.add(bt.id);
-      let img = this.bullets.get(bt.id);
-      if (!img) {
-        img = this.add.image(0, 0, TEX.atlas, bt.owner === ME ? SHOT_FRAME.default : SHOT_FRAME.enemy).setDepth(400);
-        this.world.add(img);
-        this.bullets.set(bt.id, img);
+      let shot = this.bullets.get(bt.id);
+      if (!shot) {
+        // Shots look like their shooter's items; the computer's are outlined in purple (they hurt).
+        const mine = bt.owner === ME;
+        const look = shotLook(mine ? this.items : this.botItems);
+        shot = makeShot(this, mine || look !== 'default' ? look : 'enemy', !mine, (o) => { this.world.add(o); return o; });
+        this.bullets.set(bt.id, shot);
       }
-      img.setPosition(ROOM_OFFSET_X + bt.x, bt.y).setScale(artScale(orbScale(bt.radius)));
+      placeShot(shot, ROOM_OFFSET_X + bt.x, bt.y, orbScale(bt.radius), this.time.now);
     }
-    for (const [id, img] of this.bullets) {
+    for (const [id, shot] of this.bullets) {
       if (live.has(id)) continue;
-      img.destroy();
+      destroyShot(shot);
       this.bullets.delete(id);
     }
   }

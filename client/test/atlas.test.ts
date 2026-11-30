@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import { ITEMS } from '@simplegame/shared';
 import { FRAME, GAME_FRAMES, ITEM_FRAME, SHOT_FRAME } from '../src/frames';
+import { SHOT_LOOKS, shotFrame } from '../src/shots';
 
 interface Atlas { frames: Record<string, { frame: { w: number; h: number } }>; meta: { size: { w: number; h: number } } }
 const read = (rel: string): Atlas => JSON.parse(fs.readFileSync(new URL(rel, import.meta.url), 'utf8'));
@@ -27,6 +28,10 @@ describe('the game atlas', () => {
   it('has the default and enemy shots', () => {
     expect(size(atlas, SHOT_FRAME.default)).toMatchObject({ w: 28, h: 28 });
     expect(size(atlas, SHOT_FRAME.enemy)).toMatchObject({ w: 28, h: 28 });
+  });
+  it('has a frame for every shot look', () => {
+    expect(SHOT_LOOKS).toHaveLength(11);
+    for (const look of SHOT_LOOKS) expect(size(atlas, shotFrame(look)), look).toMatchObject({ w: 28, h: 28 });
   });
   it('fits in 2048 x 2048, so low-end phones can load it', () => {
     expect(atlas.meta.size.w).toBeLessThanOrEqual(2048);

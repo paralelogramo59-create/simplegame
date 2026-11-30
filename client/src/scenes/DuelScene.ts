@@ -2,8 +2,10 @@ import Phaser from 'phaser';
 import { Callbacks, CloseCode, Predict, type Room } from '@colyseus/sdk';
 import { applyMove, arenaFor, PLAYER_RADIUS, PROTOCOL_VERSION, ROOM_COLS, ROOM_ROWS, TILE, type Input } from '@simplegame/shared';
 import { drawPillars } from '../arena';
-import { ANIM, FRAME, SHOT_FRAME, TEX } from './BootScene';
+import { ANIM, FRAME, TEX } from './BootScene';
 import { artScale } from '../art';
+import { destroyShot, makeShot, placeShot, type ShotView } from '../shotView';
+import { shotLook } from '../shots';
 import { readKeyboard, type KeyState } from '../input/keyboard';
 import { TouchSticks } from '../input/TouchSticks';
 import { askToRotate } from '../orientation';
@@ -73,7 +75,8 @@ export class DuelScene extends Phaser.Scene {
   private ui!: Phaser.GameObjects.Layer;
   private uiCam!: Phaser.Cameras.Scene2D.Camera;
   private fighters = new Map<string, Fighter>();
-  private bullets = new Map<string, Phaser.GameObjects.Image>();
+  /** Shots on screen and their size (orb scale), by state key. */
+  private bullets = new Map<string, { view: ShotView; scale: number }>();
   private myHearts: Phaser.GameObjects.Image[] = [];
   private rivalHearts: Phaser.GameObjects.Image[] = [];
   private overlay!: Phaser.GameObjects.Rectangle;
@@ -252,13 +255,16 @@ export class DuelScene extends Phaser.Scene {
     callbacks.onRemove('players', (_p: unknown, key: unknown) => this.removeFighter(String(key)));
     callbacks.onAdd('bullets', (b: any, key: unknown) => {
       play(b.owner === this.me ? 'shoot' : 'enemyShoot');
-      const sprite = this.add.image(0, 0, TEX.atlas, b.owner === this.me ? SHOT_FRAME.default : SHOT_FRAME.enemy).setDepth(400);
-      sprite.setScale(artScale(orbScale(b.radius)));
-      this.world.add(sprite);
-      this.bullets.set(String(key), sprite);
+      // Each fighter's shots look like their items; the rival's are outlined in purple (they hurt).
+      const mine = b.owner === this.me;
+      const owner = (this.room?.state as any)?.players?.get(b.owner);
+      const look = shotLook([...(owner?.items ?? [])]);
+      const view = makeShot(this, mine || look !== 'default' ? look : 'enemy', !mine, (o) => { this.world.add(o); return o; });
+      this.bullets.set(String(key), { view, scale: orbScale(b.radius) });
     });
     callbacks.onRemove('bullets', (_b: unknown, key: unknown) => {
-      this.bullets.get(String(key))?.destroy();
+      const shot = this.bullets.get(String(key));
+      if (shot) destroyShot(shot.view);
       this.bullets.delete(String(key));
     });
     room.onDrop(() => {
@@ -324,7 +330,8 @@ export class DuelScene extends Phaser.Scene {
     }
     for (const [id, p] of state.players as Map<string, any>) this.drawFighter(id, p, command);
     for (const [id, b] of state.bullets as Map<string, any>) {
-      this.bullets.get(id)?.setPosition(ROOM_OFFSET_X + this.predict.value(b, 'x'), this.predict.value(b, 'y'));
+      const shot = this.bullets.get(id);
+      if (shot) placeShot(shot.view, ROOM_OFFSET_X + this.predict.value(b, 'x'), this.predict.value(b, 'y'), shot.scale, this.time.now);
     }
     this.drawHearts(state);
     this.refreshTexts(state);

@@ -2060,7 +2060,7 @@
     "h": 48
    }
   },
-  "shot_default": {
+  "shot_brick": {
    "frame": {
     "x": 362,
     "y": 1578,
@@ -2080,10 +2080,190 @@
     "h": 28
    }
   },
-  "shot_enemy": {
+  "shot_default": {
    "frame": {
     "x": 392,
     "y": 1578,
+    "w": 28,
+    "h": 28
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 28,
+    "h": 28
+   },
+   "sourceSize": {
+    "w": 28,
+    "h": 28
+   }
+  },
+  "shot_enemy": {
+   "frame": {
+    "x": 422,
+    "y": 1578,
+    "w": 28,
+    "h": 28
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 28,
+    "h": 28
+   },
+   "sourceSize": {
+    "w": 28,
+    "h": 28
+   }
+  },
+  "shot_eye": {
+   "frame": {
+    "x": 452,
+    "y": 1578,
+    "w": 28,
+    "h": 28
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 28,
+    "h": 28
+   },
+   "sourceSize": {
+    "w": 28,
+    "h": 28
+   }
+  },
+  "shot_grape": {
+   "frame": {
+    "x": 482,
+    "y": 1578,
+    "w": 28,
+    "h": 28
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 28,
+    "h": 28
+   },
+   "sourceSize": {
+    "w": 28,
+    "h": 28
+   }
+  },
+  "shot_gum": {
+   "frame": {
+    "x": 2,
+    "y": 1644,
+    "w": 28,
+    "h": 28
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 28,
+    "h": 28
+   },
+   "sourceSize": {
+    "w": 28,
+    "h": 28
+   }
+  },
+  "shot_marble": {
+   "frame": {
+    "x": 32,
+    "y": 1644,
+    "w": 28,
+    "h": 28
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 28,
+    "h": 28
+   },
+   "sourceSize": {
+    "w": 28,
+    "h": 28
+   }
+  },
+  "shot_pebble": {
+   "frame": {
+    "x": 62,
+    "y": 1644,
+    "w": 28,
+    "h": 28
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 28,
+    "h": 28
+   },
+   "sourceSize": {
+    "w": 28,
+    "h": 28
+   }
+  },
+  "shot_sauce": {
+   "frame": {
+    "x": 92,
+    "y": 1644,
+    "w": 28,
+    "h": 28
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 28,
+    "h": 28
+   },
+   "sourceSize": {
+    "w": 28,
+    "h": 28
+   }
+  },
+  "shot_skewer": {
+   "frame": {
+    "x": 122,
+    "y": 1644,
+    "w": 28,
+    "h": 28
+   },
+   "rotated": false,
+   "trimmed": false,
+   "spriteSourceSize": {
+    "x": 0,
+    "y": 0,
+    "w": 28,
+    "h": 28
+   },
+   "sourceSize": {
+    "w": 28,
+    "h": 28
+   }
+  },
+  "shot_tooth": {
+   "frame": {
+    "x": 152,
+    "y": 1644,
     "w": 28,
     "h": 28
    },
@@ -2105,7 +2285,7 @@
   "image": "atlas.png",
   "size": {
    "w": 512,
-   "h": 1644
+   "h": 1674
   },
   "scale": "1"
  }

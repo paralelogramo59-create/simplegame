@@ -29,6 +29,7 @@ const ME = 'me';
 const BOT = 'bot';
 /** Practice: the dummy's health, refilled every tick (it is never knocked out). */
 const DUMMY_HP = 99;
+const DUMMY_TINT = 0x8a8a8a;
 const IDLE: Input = { moveX: 0, moveY: 0, aimX: 0, aimY: 0 };
 
 interface Body {
@@ -141,9 +142,9 @@ export class SoloScene extends Phaser.Scene {
       this.time.delayedCall(LEAVE_CONFIRM_MS, () => { if (menu.active) menu.setText(label); });
     });
     if (this.practice) {
-      this.toUi(this.add.text(VIEW_W / 2, 10, 'Esperando o oponente · treine no boneco', uiText(24, '#ffe08a')).setOrigin(0.5, 0).setDepth(70));
-      this.rivalText = this.toUi(this.add.text(VIEW_W / 2, 42, '', uiText(22, '#ffffff')).setOrigin(0.5, 0).setDepth(70));
-      this.netText = this.toUi(this.add.text(VIEW_W / 2, 72, '', uiText(28, '#ff9f8a')).setOrigin(0.5, 0).setDepth(95));
+      this.toUi(this.add.text(VIEW_W / 2, VIEW_H - 34, 'Esperando o oponente · treine no boneco', uiText(24, '#ffe08a')).setOrigin(0.5).setDepth(70));
+      this.rivalText = this.toUi(this.add.text(VIEW_W / 2, 16, '', uiText(24, '#ffffff')).setOrigin(0.5, 0).setDepth(70));
+      this.netText = this.toUi(this.add.text(VIEW_W / 2, 52, '', uiText(28, '#ff9f8a')).setOrigin(0.5, 0).setDepth(95));
     }
     const shade = this.add.rectangle(-BLEED, -BLEED, VIEW_W + 2 * BLEED, VIEW_H + 2 * BLEED, 0x1b1420, 0.92).setOrigin(0);
     const text = this.add.text(VIEW_W / 2, VIEW_H / 2, 'Gire o celular', uiText(64)).setOrigin(0.5);
@@ -226,6 +227,7 @@ export class SoloScene extends Phaser.Scene {
       }
       const flashing = p.hp > 0 && (p.hp < b.lastHp || p.invuln > 30 - FLASH_TICKS);
       if (flashing && !mine) b.sprite.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
+      else if (!mine && this.practice) b.sprite.setTint(DUMMY_TINT).setTintMode(Phaser.TintModes.MULTIPLY);
       else b.sprite.clearTint();
       b.sprite.setPosition(ROOM_OFFSET_X + p.x, feetY + 1).setDepth(100 + feetY).setFlipX(facingLeft)
         .setAlpha(p.invuln > 0 && Math.floor(p.invuln / 3) % 2 === 1 ? 0.3 : 1);
@@ -287,6 +289,7 @@ export class SoloScene extends Phaser.Scene {
 
   private showResults() {
     this.phase = 'over';
+    setMood('calm');
     const won = this.sim.winner === ME;
     play(this.sim.winner === null ? 'beep' : won ? 'win' : 'lose');
     const title = this.sim.winner === null ? 'Empate' : won ? 'Você venceu!' : 'Você perdeu';

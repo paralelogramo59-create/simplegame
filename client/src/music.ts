@@ -9,7 +9,7 @@ export type Mood = 'calm' | 'duel';
 
 export interface Voice {
   wave: OscillatorType;
-  /** Peak gain of each note, below every sound effect's. */
+  /** Peak gain of each note; a track's voices together stay below every sound effect. */
   vol: number;
   /** How much of its step a note lasts (0..1]. */
   gate: number;
@@ -32,11 +32,11 @@ export const TRACKS: Record<Mood, Track> = {
     stepsPerBeat: 2,
     voices: [
       {
-        wave: 'triangle', vol: 0.035, gate: 0.9,
+        wave: 'triangle', vol: 0.028, gate: 0.9,
         notes: [45, _, _, _, 52, _, _, _, 41, _, _, _, 48, _, _, _, 48, _, _, _, 55, _, _, _, 43, _, _, _, 50, _, _, _],
       },
       {
-        wave: 'triangle', vol: 0.022, gate: 0.6,
+        wave: 'triangle', vol: 0.018, gate: 0.6,
         notes: [69, _, 72, 76, _, 72, 69, _, 65, _, 69, 72, _, 69, 65, _, 67, _, 72, 76, _, 72, 67, _, 67, _, 71, 74, _, 71, 67, _],
       },
     ],

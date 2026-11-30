@@ -114,3 +114,14 @@ describe('joinErrorNotice with Colyseus 0.18 matchmaking codes (520-526)', () =>
     expect(joinErrorNotice(Object.assign(new Error('no handler'), { code: 520 }), false)).toBe('Não foi possível criar a sala');
   });
 });
+
+describe('practising', () => {
+  it('only while this phone is done with this round\'s floor and the rival is not', async () => {
+    const { practising } = await import('../src/match');
+    expect(practising('floor', 7, 7, false)).toBe(true);
+    expect(practising('floor', 7, 7, true)).toBe(false);
+    expect(practising('floor', 7, null, false)).toBe(false);
+    expect(practising('floor', 8, 7, false)).toBe(false);
+    expect(practising('countdown', 7, 7, false)).toBe(false);
+  });
+});

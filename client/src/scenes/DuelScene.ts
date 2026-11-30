@@ -15,7 +15,7 @@ import { inviteUrl, shareInvite, shareMessage } from '../invite';
 import { setMood } from '../music';
 import { buzz } from '../vibe';
 import { addResult, countsOnLeave, leaveOutcome, localStore, outcomeOf, readRecord, saveRecord, shouldCount, type Outcome } from '../record';
-import { buildLine, createTapConfirm, floorDoneResendDue, joinErrorNotice, reasonLine, rivalProgressLine, roundTitle, scoreLine } from '../match';
+import { buildLine, createTapConfirm, floorDoneResendDue, joinErrorNotice, practising, reasonLine, rivalProgressLine, roundTitle, scoreLine } from '../match';
 import { onTap } from '../press';
 import { BLEED, VIEW_H, VIEW_W, WORLD_W, ZOOM, fitCameras, orbScale, uiText } from '../view';
 import { drawBackdrop } from '../backdrop';
@@ -352,9 +352,12 @@ export class DuelScene extends Phaser.Scene {
     if (state.phase !== 'floor' || this.doneSeed === state.seed) this.stopFloor();
     // Whoever finishes first practises on a dummy in this round's arena (local only) until
     // the rival is done; the duel screen comes back with the countdown.
-    if (floorWait) this.startPractice(state.seed);
+    const rival = [...(state.players as Map<string, any>).entries()].find(([id]) => id !== this.me)?.[1];
+    const practise = practising(state.phase, state.seed, this.doneSeed, rival?.floorDone === true);
+    if (practise) this.startPractice(state.seed);
     else this.stopPractice();
-    const duelVisible = state.phase !== 'floor';
+    // The second to finish waits on the overlay for the countdown, as before practice existed.
+    const duelVisible = state.phase !== 'floor' || (floorWait && !practise);
     this.world.setVisible(duelVisible);
     this.ui.setVisible(duelVisible);
     this.overlay.setVisible(state.phase !== 'fight');
@@ -546,6 +549,7 @@ export class DuelScene extends Phaser.Scene {
   private endForGood(title: string) {
     if (this.terminal) return;
     this.terminal = true;
+    setMood('calm');
     this.shareBtn.setVisible(false);
     this.stopPractice();
     this.setNetNotice('');

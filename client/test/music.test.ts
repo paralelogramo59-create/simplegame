@@ -109,3 +109,12 @@ describe('scheduleMusic', () => {
     setMood(null);
   });
 });
+
+describe('music mix', () => {
+  it('all voices of a track together stay quieter than the quietest sound effect', () => {
+    const quietestEffect = Math.min(...Object.values(SOUNDS).flat().map((t) => t.vol));
+    for (const track of Object.values(TRACKS)) {
+      expect(track.voices.reduce((sum, v) => sum + v.vol, 0)).toBeLessThan(quietestEffect);
+    }
+  });
+});

@@ -81,3 +81,11 @@ export function createTapConfirm(windowMs: number): (now: number) => boolean {
     return false;
   };
 }
+
+/**
+ * Whether this phone practises: its floor for this round is done and the rival's is not.
+ * The second to finish skips it (the countdown is a round trip away).
+ */
+export function practising(phase: string, seed: number, doneSeed: number | null, rivalDone: boolean): boolean {
+  return phase === 'floor' && doneSeed === seed && !rivalDone;
+}

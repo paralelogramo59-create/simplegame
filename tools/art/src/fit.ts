@@ -2,6 +2,39 @@ import { blank, type Rgba } from './png';
 import type { Box } from './slice';
 
 /**
+ * For tiles: cuts one box out of a generated sheet and stretches it to fill exactly the
+ * original's visible box (each axis on its own), so the tile keeps its place in the frame
+ * and meets its neighbours. Area averaged, hard-edged like fitFrames.
+ */
+export function fitExact(img: Rgba, b: Box, target: { width: number; height: number; visible: Box }): Rgba {
+  const vis = target.visible;
+  const ow = vis.x1 - vis.x0 + 1;
+  const oh = vis.y1 - vis.y0 + 1;
+  const sx = (b.x1 - b.x0 + 1) / ow;
+  const sy = (b.y1 - b.y0 + 1) / oh;
+  const out = blank(target.width, target.height);
+  for (let oy = 0; oy < oh; oy++) {
+    for (let ox = 0; ox < ow; ox++) {
+      let r = 0, g = 0, bl = 0, a = 0, n = 0;
+      for (let y = Math.floor(b.y0 + oy * sy); y < Math.ceil(b.y0 + (oy + 1) * sy); y++) {
+        for (let x = Math.floor(b.x0 + ox * sx); x < Math.ceil(b.x0 + (ox + 1) * sx); x++) {
+          const i = (y * img.width + x) * 4;
+          const al = img.data[i + 3] / 255;
+          r += img.data[i] * al;
+          g += img.data[i + 1] * al;
+          bl += img.data[i + 2] * al;
+          a += al;
+          n++;
+        }
+      }
+      if (n === 0 || a / n < 0.5) continue;
+      out.data.set([Math.round(r / a), Math.round(g / a), Math.round(bl / a), 255], ((vis.y0 + oy) * target.width + vis.x0 + ox) * 4);
+    }
+  }
+  return out;
+}
+
+/**
  * Cuts each box out of a generated strip and fits it into a frame of the target size: one
  * common scale for all frames (the tallest box gets the original's visible height), the
  * lowest row on the original feet row, centred on the original's visible centre, area

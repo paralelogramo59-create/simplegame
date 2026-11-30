@@ -15,11 +15,11 @@ import { FRAME, GAME_FRAMES, ITEM_FRAME, SHOT_FRAME } from '../../../client/src/
 import { shotFrame, type ShotLook } from '../../../client/src/shots.ts';
 import { blank, readPng, writePng, type Rgba } from './png.ts';
 import { packAtlas } from './pack.ts';
-import { sliceStrip, visibleBounds, type Box } from './slice.ts';
-import { fitFrames } from './fit.ts';
+import { sliceStrip, splitEven, visibleBounds, type Box } from './slice.ts';
+import { fitExact, fitFrames } from './fit.ts';
 import { stabilize } from './stabilize.ts';
 import { removeBackground } from './background.ts';
-import { assetById, stripPrompt } from './assets.ts';
+import { assetById, stripPrompt, tilePrompt } from './assets.ts';
 import { generateImage } from './generate.ts';
 import { blit, contactSheet, writeGif } from './sheet.ts';
 
@@ -149,12 +149,13 @@ function gen(...ids: string[]) {
   for (const id of ids) {
     const refFile = path.join(RAW, `${id}-ref.png`);
     if (!fs.existsSync(refFile)) ref(id);
-    generateImage(stripPrompt(assetById(id)), [refFile, STYLE], path.join(RAW, `${id}.png`));
+    const a = assetById(id);
+    generateImage(a.kind === 'tiles' ? tilePrompt(a) : stripPrompt(a), [refFile, STYLE], path.join(RAW, `${id}.png`));
     console.log(`generated ${id}`);
   }
 }
 
-const times4 = (b: Box): Box => ({ x0: b.x0 * 4, y0: b.y0 * 4, x1: b.x1 * 4 + 3, y1: b.y1 * 4 + 3 });
+const times = (b: Box, k: number): Box => ({ x0: b.x0 * k, y0: b.y0 * k, x1: b.x1 * k + k - 1, y1: b.y1 * k + k - 1 });
 
 function process_(id: string, flag?: string) {
   const a = assetById(id);
@@ -162,9 +163,19 @@ function process_(id: string, flag?: string) {
   const olds = a.frames.map((n) => originalFrame(o, n));
   // A flat background painted despite the prompt is removed first.
   const strip = removeBackground(readPng(path.join(RAW, `${id}.png`)));
-  const boxes = sliceStrip(strip);
+  let boxes = sliceStrip(strip);
+  // Tiles drawn edge to edge come back as one block: cut it evenly.
+  if (a.kind === 'tiles' && boxes.length === 1 && a.frames.length > 1) boxes = splitEven(boxes[0], a.frames.length);
   if (boxes.length !== a.frames.length) throw new Error(`${id}: found ${boxes.length} frames in the strip, expected ${a.frames.length}`);
-  const target = { width: olds[0].width * 4, height: olds[0].height * 4, visible: times4(visibleBounds(olds)) };
+  const k = a.scale ?? 4;
+  if (a.kind === 'tiles') {
+    // Each tile on its own: stretched to exactly where its original sits in the frame.
+    const tiles = boxes.map((b, i) => fitExact(strip, b, { width: olds[i].width * k, height: olds[i].height * k, visible: times(visibleBounds([olds[i]]), k) }));
+    a.frames.forEach((n, i) => writePng(path.join(FRAMES_DIR, `${n}.png`), tiles[i]));
+    console.log(`${id}: ${tiles.length} tiles`);
+    return;
+  }
+  const target = { width: olds[0].width * k, height: olds[0].height * k, visible: times(visibleBounds(olds), k) };
   let frames = fitFrames(strip, boxes, target);
   if (flag === '--stabilize') frames = stabilize(frames, olds, 4);
   a.frames.forEach((n, i) => writePng(path.join(FRAMES_DIR, `${n}.png`), frames[i]));

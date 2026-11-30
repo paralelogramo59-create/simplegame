@@ -45,6 +45,17 @@ export function sliceStrip(img: Rgba, minWidth = 20): Box[] {
   return boxes;
 }
 
+/** One block holding n pieces drawn edge to edge (seamless tiles), cut into n equal boxes. */
+export function splitEven(b: Box, n: number): Box[] {
+  const w = (b.x1 - b.x0 + 1) / n;
+  return Array.from({ length: n }, (_, i) => ({
+    x0: b.x0 + Math.round(i * w),
+    y0: b.y0,
+    x1: b.x0 + Math.round((i + 1) * w) - 1,
+    y1: b.y1,
+  }));
+}
+
 /** Union of the visible pixels of same-size frames. */
 export function visibleBounds(frames: Rgba[]): Box {
   const b: Box = { x0: Infinity, y0: Infinity, x1: -1, y1: -1 };

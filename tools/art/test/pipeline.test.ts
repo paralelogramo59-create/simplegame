@@ -120,3 +120,27 @@ describe('removeBackground', () => {
     expect(removeBackground(img).data).toEqual(img.data);
   });
 });
+
+describe('fitExact (tiles)', () => {
+  it('stretches a slice to fill exactly the original visible box, so tiles keep their place and meet their neighbours', async () => {
+    const { fitExact } = await import('../src/fit');
+    const strip = blank(100, 60);
+    rect(strip, 10, 5, 50, 40);
+    const [box] = sliceStrip(strip);
+    const out = fitExact(strip, box, { width: 64, height: 64, visible: { x0: 0, y0: 16, x1: 15, y1: 63 } });
+    expect(alphaAt(out, 0, 16)).toBe(255);
+    expect(alphaAt(out, 15, 63)).toBe(255);
+    expect(alphaAt(out, 16, 40)).toBe(0);
+    expect(alphaAt(out, 5, 15)).toBe(0);
+  });
+});
+
+describe('splitEven', () => {
+  it('splits one joined block into n equal boxes, left to right', async () => {
+    const { splitEven } = await import('../src/slice');
+    expect(splitEven({ x0: 10, y0: 5, x1: 109, y1: 24 }, 4)).toEqual([
+      { x0: 10, y0: 5, x1: 34, y1: 24 }, { x0: 35, y0: 5, x1: 59, y1: 24 },
+      { x0: 60, y0: 5, x1: 84, y1: 24 }, { x0: 85, y0: 5, x1: 109, y1: 24 },
+    ]);
+  });
+});

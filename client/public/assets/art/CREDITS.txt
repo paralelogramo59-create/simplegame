@@ -4,4 +4,6 @@ Original designs: 16x16 DungeonTileset II, version 1.7, by 0x72
 https://0x72.itch.io/dungeontileset-ii — Creative Commons Zero v1.0 Universal (CC0)
 (the original pack and its licence are kept in art/source/0x72/).
 
-This atlas holds those sprites at 4 texels per original pixel.
+The characters, rooms, doors and hearts were redrawn from those originals, and the
+item icons and shot looks were drawn new, with OpenAI image generation through the
+Codex CLI, then processed into this atlas (tools/art) at 4 texels per original pixel.

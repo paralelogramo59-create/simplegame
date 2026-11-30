@@ -2,7 +2,8 @@ import Phaser from 'phaser';
 import { Callbacks, CloseCode, Predict, type Room } from '@colyseus/sdk';
 import { applyMove, arenaFor, PLAYER_RADIUS, PROTOCOL_VERSION, ROOM_COLS, ROOM_ROWS, TILE, type Input } from '@simplegame/shared';
 import { drawPillars } from '../arena';
-import { ANIM, FRAME, TEX } from './BootScene';
+import { ANIM, FRAME, SHOT_FRAME, TEX } from './BootScene';
+import { artScale } from '../art';
 import { readKeyboard, type KeyState } from '../input/keyboard';
 import { TouchSticks } from '../input/TouchSticks';
 import { askToRotate } from '../orientation';
@@ -137,7 +138,7 @@ export class DuelScene extends Phaser.Scene {
     drawBackdrop(this, this.world);
     const rng = new Phaser.Math.RandomDataGenerator(['arena']);
     roomTiles(ROOM_COLS, ROOM_ROWS, () => rng.frac()).forEach((row, r) => row.forEach((frame, c) => {
-      this.world.add(this.add.image(ROOM_OFFSET_X + c * TILE, r * TILE, TEX.atlas, frame).setOrigin(0));
+      this.world.add(this.add.image(ROOM_OFFSET_X + c * TILE, r * TILE, TEX.atlas, frame).setOrigin(0).setScale(artScale()));
     }));
     this.keys = this.input.keyboard!.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT') as KeyState;
     this.touch = new TouchSticks(this, this.ui, this.uiCam);
@@ -251,8 +252,8 @@ export class DuelScene extends Phaser.Scene {
     callbacks.onRemove('players', (_p: unknown, key: unknown) => this.removeFighter(String(key)));
     callbacks.onAdd('bullets', (b: any, key: unknown) => {
       play(b.owner === this.me ? 'shoot' : 'enemyShoot');
-      const sprite = this.add.image(0, 0, b.owner === this.me ? TEX.bullet : TEX.enemyBullet).setDepth(400);
-      sprite.setScale(orbScale(b.radius));
+      const sprite = this.add.image(0, 0, TEX.atlas, b.owner === this.me ? SHOT_FRAME.default : SHOT_FRAME.enemy).setDepth(400);
+      sprite.setScale(artScale(orbScale(b.radius)));
       this.world.add(sprite);
       this.bullets.set(String(key), sprite);
     });
@@ -278,7 +279,7 @@ export class DuelScene extends Phaser.Scene {
 
   private addFighter(id: string, p: { x: number; y: number; name: string; hp: number }) {
     const mine = id === this.me;
-    const sprite = this.add.sprite(0, 0, TEX.atlas).setOrigin(0.5, 1).play(mine ? ANIM.playerIdle : ANIM.rivalIdle);
+    const sprite = this.add.sprite(0, 0, TEX.atlas).setOrigin(0.5, 1).setScale(artScale()).play(mine ? ANIM.playerIdle : ANIM.rivalIdle);
     const shadow = this.add.ellipse(0, 0, 12, 4, 0x000000, 0.35).setDepth(50);
     const bubble = this.add.circle(0, 0, 9).setFillStyle(0x8fd3ff, 0.15).setStrokeStyle(1, 0x8fd3ff, 0.9).setDepth(450).setVisible(false);
     this.world.add([shadow, sprite, bubble]);
@@ -525,7 +526,7 @@ export class DuelScene extends Phaser.Scene {
         hearts = [];
         for (let i = 0; i < count; i++) {
           const x = mine ? ROOM_OFFSET_X + 3 + i * 14 : WORLD_W - ROOM_OFFSET_X - 16 - i * 14;
-          const heart = this.add.image(x, 2, TEX.atlas, FRAME.heartFull).setOrigin(0).setDepth(500);
+          const heart = this.add.image(x, 2, TEX.atlas, FRAME.heartFull).setOrigin(0).setScale(artScale()).setDepth(500);
           this.world.add(heart);
           hearts.push(heart);
         }

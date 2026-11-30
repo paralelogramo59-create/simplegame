@@ -1,4 +1,5 @@
 import type Phaser from 'phaser';
+import { artScale } from './art';
 import { TILE, type Obstacle } from '@simplegame/shared';
 import { TEX } from './scenes/BootScene';
 
@@ -11,8 +12,8 @@ export function drawPillars(scene: Phaser.Scene, layer: Phaser.GameObjects.Layer
   for (const o of obstacles) {
     for (let y = o.y; y < o.y + o.h; y += TILE) {
       for (let x = o.x; x < o.x + o.w; x += TILE) {
-        drawn.push(scene.add.image(offsetX + x, y, TEX.atlas, 'wall_mid').setOrigin(0).setDepth(100 + y + TILE));
-        if (y === o.y) drawn.push(scene.add.image(offsetX + x, y - TILE / 2, TEX.atlas, 'wall_top_mid').setOrigin(0).setDepth(100 + y + TILE));
+        drawn.push(scene.add.image(offsetX + x, y, TEX.atlas, 'wall_mid').setOrigin(0).setScale(artScale()).setDepth(100 + y + TILE));
+        if (y === o.y) drawn.push(scene.add.image(offsetX + x, y - TILE / 2, TEX.atlas, 'wall_top_mid').setOrigin(0).setScale(artScale()).setDepth(100 + y + TILE));
       }
     }
   }

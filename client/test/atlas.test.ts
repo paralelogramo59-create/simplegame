@@ -1,0 +1,35 @@
+import { describe, it, expect } from 'vitest';
+import fs from 'node:fs';
+import { ITEMS } from '@simplegame/shared';
+import { FRAME, GAME_FRAMES, ITEM_FRAME, SHOT_FRAME } from '../src/frames';
+
+interface Atlas { frames: Record<string, { frame: { w: number; h: number } }>; meta: { size: { w: number; h: number } } }
+const read = (rel: string): Atlas => JSON.parse(fs.readFileSync(new URL(rel, import.meta.url), 'utf8'));
+const original = read('../../art/source/0x72/dungeon.json');
+const atlas = read('../public/assets/art/atlas.json');
+const size = (a: Atlas, name: string) => a.frames[name]?.frame;
+
+describe('the game atlas', () => {
+  it('has every sprite at exactly 4 times its original size, so world sizes and hitboxes do not change', () => {
+    expect(GAME_FRAMES.length).toBeGreaterThan(60);
+    for (const name of GAME_FRAMES) {
+      const old = size(original, name);
+      expect(old, name).toBeDefined();
+      expect(size(atlas, name), name).toMatchObject({ w: old.w * 4, h: old.h * 4 });
+    }
+  });
+  it('has the door at one tile (it is drawn stretched to a tile)', () => {
+    expect(size(atlas, FRAME.doorClosed)).toMatchObject({ w: 64, h: 64 });
+  });
+  it('has an icon for every item', () => {
+    for (const id of Object.keys(ITEMS) as (keyof typeof ITEMS)[]) expect(size(atlas, ITEM_FRAME[id]), id).toMatchObject({ w: 64, h: 64 });
+  });
+  it('has the default and enemy shots', () => {
+    expect(size(atlas, SHOT_FRAME.default)).toMatchObject({ w: 28, h: 28 });
+    expect(size(atlas, SHOT_FRAME.enemy)).toMatchObject({ w: 28, h: 28 });
+  });
+  it('fits in 2048 x 2048, so low-end phones can load it', () => {
+    expect(atlas.meta.size.w).toBeLessThanOrEqual(2048);
+    expect(atlas.meta.size.h).toBeLessThanOrEqual(2048);
+  });
+});

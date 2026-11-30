@@ -25,7 +25,8 @@ import { play } from '../sfx';
 import { puff } from '../fx';
 import { onTap } from '../press';
 import { createTapConfirm } from '../match';
-import { ANIM, FRAME, ITEM_FRAME, TEX } from './BootScene';
+import { ANIM, FRAME, ITEM_FRAME, SHOT_FRAME, TEX } from './BootScene';
+import { artScale } from '../art';
 import { readKeyboard, type KeyState } from '../input/keyboard';
 import { TouchSticks } from '../input/TouchSticks';
 import { askToRotate } from '../orientation';
@@ -145,7 +146,7 @@ export class GameScene extends Phaser.Scene {
     this.keys = this.input.keyboard!.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT') as KeyState;
     this.player = {
       shadow: this.makeShadow(12),
-      sprite: this.toWorld(this.add.sprite(0, 0, TEX.atlas).setOrigin(0.5, 1).play(ANIM.playerIdle)),
+      sprite: this.toWorld(this.add.sprite(0, 0, TEX.atlas).setOrigin(0.5, 1).setScale(artScale()).play(ANIM.playerIdle)),
     };
     this.touch = new TouchSticks(this, this.ui, this.uiCam);
     if (this.online) {
@@ -334,7 +335,7 @@ export class GameScene extends Phaser.Scene {
     this.roomView = [];
     roomTiles(ROOM_COLS, ROOM_ROWS, () => rng.frac(), doors).forEach((row, r) => row.forEach((frame, c) => {
       this.roomView.push(this.toWorld(
-        this.add.image(ROOM_OFFSET_X + c * TILE, r * TILE, TEX.atlas, frame).setOrigin(0).setDepth(0),
+        this.add.image(ROOM_OFFSET_X + c * TILE, r * TILE, TEX.atlas, frame).setOrigin(0).setScale(artScale()).setDepth(0),
       ));
     }));
     this.closedDoors = (Object.keys(spec.doors) as Dir[]).map((dir) => {
@@ -397,7 +398,7 @@ export class GameScene extends Phaser.Scene {
       const radius = ENEMY[e.kind].radius;
       const body = this.bodyFor(e.id, () => ({
         shadow: this.makeShadow(radius * 2 + 2),
-        sprite: this.toWorld(this.add.sprite(0, 0, TEX.atlas).setOrigin(0.5, 1).play(e.kind)),
+        sprite: this.toWorld(this.add.sprite(0, 0, TEX.atlas).setOrigin(0.5, 1).setScale(artScale()).play(e.kind)),
       }));
       this.place(body, e.x, e.y, radius);
       body.sprite.setFlipX(p.x < e.x);
@@ -459,9 +460,9 @@ export class GameScene extends Phaser.Scene {
       live.add(b.id);
       const body = this.bodyFor(b.id, () => {
         play('shoot');
-        return { sprite: this.toWorld(this.add.image(0, 0, TEX.bullet)) };
+        return { sprite: this.toWorld(this.add.image(0, 0, TEX.atlas, SHOT_FRAME.default)) };
       });
-      body.sprite.setPosition(ROOM_OFFSET_X + b.x, b.y).setDepth(400).setScale((b.radius + 1.5) / ORB_RADIUS);
+      body.sprite.setPosition(ROOM_OFFSET_X + b.x, b.y).setDepth(400).setScale(artScale((b.radius + 1.5) / ORB_RADIUS));
     }
     const newEnemyShots = s.enemyBullets.filter((b) => !this.bodies.has(b.id)).length;
     if (newEnemyShots >= 6) play('bossBurst');
@@ -469,16 +470,16 @@ export class GameScene extends Phaser.Scene {
     this.drawHazards(s.hazards, s.tick);
     for (const b of s.enemyBullets) {
       live.add(b.id);
-      const body = this.bodyFor(b.id, () => ({ sprite: this.toWorld(this.add.image(0, 0, TEX.enemyBullet)) }));
-      body.sprite.setPosition(ROOM_OFFSET_X + b.x, b.y).setDepth(400).setScale(b.radius / ORB_RADIUS);
+      const body = this.bodyFor(b.id, () => ({ sprite: this.toWorld(this.add.image(0, 0, TEX.atlas, SHOT_FRAME.enemy)) }));
+      body.sprite.setPosition(ROOM_OFFSET_X + b.x, b.y).setDepth(400).setScale(artScale(b.radius / ORB_RADIUS));
     }
     const bob = Math.sin(s.tick / 6) * 1.5;
     for (const pick of s.pickups) {
       live.add(pick.id);
       const body = this.bodyFor(pick.id, () => {
-        if (pick.kind === 'exit') return { sprite: this.toWorld(this.add.image(0, 0, TEX.atlas, FRAME.exit).setDepth(2)) };
+        if (pick.kind === 'exit') return { sprite: this.toWorld(this.add.image(0, 0, TEX.atlas, FRAME.exit).setScale(artScale()).setDepth(2)) };
         const frame = pick.kind === 'heart' ? FRAME.heartFull : ITEM_FRAME[pick.item!];
-        const body: Body = { shadow: this.makeShadow(10), sprite: this.toWorld(this.add.image(0, 0, TEX.atlas, frame)) };
+        const body: Body = { shadow: this.makeShadow(10), sprite: this.toWorld(this.add.image(0, 0, TEX.atlas, frame).setScale(artScale())) };
         // A choice shows what it does before the player commits to it.
         if (pick.kind === 'item' && pick.choice !== undefined) {
           const item = ITEMS[pick.item!];
@@ -549,7 +550,7 @@ export class GameScene extends Phaser.Scene {
       this.hearts = [];
       for (let i = 0; i < count; i++) {
         this.hearts.push(this.toWorld(
-          this.add.image(ROOM_OFFSET_X + 3 + i * 14, 2, TEX.atlas, FRAME.heartFull).setOrigin(0).setDepth(500),
+          this.add.image(ROOM_OFFSET_X + 3 + i * 14, 2, TEX.atlas, FRAME.heartFull).setOrigin(0).setScale(artScale()).setDepth(500),
         ));
       }
     }

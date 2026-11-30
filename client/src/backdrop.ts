@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { TEX } from './scenes/BootScene';
+import { artScale } from './art';
 import { backdropTiles } from './view';
 
 const DECOR: [frame: string, chance: number][] = [
@@ -23,6 +24,6 @@ export function drawBackdrop(scene: Phaser.Scene, layer: Phaser.GameObjects.Laye
       acc += chance;
       if (roll < acc) { frame = decor; break; }
     }
-    layer.add(scene.add.image(t.x, t.y, TEX.atlas, frame).setOrigin(0).setDepth(-1).setTint(0x7a6a78));
+    layer.add(scene.add.image(t.x, t.y, TEX.atlas, frame).setOrigin(0).setScale(artScale()).setDepth(-1).setTint(0x7a6a78));
   }
 }

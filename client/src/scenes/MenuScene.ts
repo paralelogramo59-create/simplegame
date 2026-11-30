@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { ANIM, TEX } from './BootScene';
+import { artScale } from '../art';
 import { invitedRoom } from '../invite';
 import { localStore, readRecord, recordLine } from '../record';
 import { makeNickname, openRooms, roomLabel, type ListedRoom } from '../lobby';
@@ -56,7 +57,7 @@ export class MenuScene extends Phaser.Scene {
     if (invited) history.replaceState(null, '', location.pathname);
     fitCameras(this, null, this.cameras.main);
     this.add.text(VIEW_W / 2, 52, 'Duelo na Masmorra', uiText(64)).setOrigin(0.5);
-    this.add.sprite(70, 470, TEX.atlas).setScale(4).play(ANIM.playerIdle);
+    this.add.sprite(70, 470, TEX.atlas).setScale(artScale(4)).play(ANIM.playerIdle);
 
     const nickText = this.add.text(48, 110, `Você: ${this.nick}`, uiText(30, '#ffffff')).setOrigin(0, 0.5);
     // Online results on this phone (solo matches don't count).

@@ -6,7 +6,8 @@ import {
   DEFAULT_STATS, PLAYER_RADIUS, ROOM_COLS, ROOM_ROWS, TILE,
   type Bot, type DuelSim, type Input, type ItemId,
 } from '@simplegame/shared';
-import { ANIM, FRAME, TEX } from './BootScene';
+import { ANIM, FRAME, SHOT_FRAME, TEX } from './BootScene';
+import { artScale } from '../art';
 import { TouchSticks } from '../input/TouchSticks';
 import { readKeyboard, type KeyState } from '../input/keyboard';
 import { roomTiles } from '../room';
@@ -120,7 +121,7 @@ export class SoloScene extends Phaser.Scene {
     drawBackdrop(this, this.world);
     const rng = new Phaser.Math.RandomDataGenerator(['arena']);
     roomTiles(ROOM_COLS, ROOM_ROWS, () => rng.frac()).forEach((row, r) => row.forEach((frame, c) => {
-      this.world.add(this.add.image(ROOM_OFFSET_X + c * TILE, r * TILE, TEX.atlas, frame).setOrigin(0));
+      this.world.add(this.add.image(ROOM_OFFSET_X + c * TILE, r * TILE, TEX.atlas, frame).setOrigin(0).setScale(artScale()));
     }));
     drawPillars(this, this.world, arena, ROOM_OFFSET_X);
     this.keys = this.input.keyboard!.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT') as KeyState;
@@ -198,7 +199,7 @@ export class SoloScene extends Phaser.Scene {
 
   private addFighter(id: string) {
     const mine = id === ME;
-    const sprite = this.add.sprite(0, 0, TEX.atlas).setOrigin(0.5, 1).play(mine ? ANIM.playerIdle : ANIM.rivalIdle);
+    const sprite = this.add.sprite(0, 0, TEX.atlas).setOrigin(0.5, 1).setScale(artScale()).play(mine ? ANIM.playerIdle : ANIM.rivalIdle);
     const shadow = this.add.ellipse(0, 0, 12, 4, 0x000000, 0.35).setDepth(50);
     const bubble = this.add.circle(0, 0, 9).setFillStyle(0x8fd3ff, 0.15).setStrokeStyle(1, 0x8fd3ff, 0.9).setDepth(450).setVisible(false);
     this.world.add([shadow, sprite, bubble]);
@@ -253,11 +254,11 @@ export class SoloScene extends Phaser.Scene {
       live.add(bt.id);
       let img = this.bullets.get(bt.id);
       if (!img) {
-        img = this.add.image(0, 0, bt.owner === ME ? TEX.bullet : TEX.enemyBullet).setDepth(400);
+        img = this.add.image(0, 0, TEX.atlas, bt.owner === ME ? SHOT_FRAME.default : SHOT_FRAME.enemy).setDepth(400);
         this.world.add(img);
         this.bullets.set(bt.id, img);
       }
-      img.setPosition(ROOM_OFFSET_X + bt.x, bt.y).setScale(orbScale(bt.radius));
+      img.setPosition(ROOM_OFFSET_X + bt.x, bt.y).setScale(artScale(orbScale(bt.radius)));
     }
     for (const [id, img] of this.bullets) {
       if (live.has(id)) continue;
@@ -275,7 +276,7 @@ export class SoloScene extends Phaser.Scene {
       row = [];
       for (let i = 0; i < count; i++) {
         const x = id === ME ? ROOM_OFFSET_X + 3 + i * 14 : ROOM_OFFSET_X + 240 - 17 - i * 14;
-        const img = this.add.image(x, 2, TEX.atlas, FRAME.heartFull).setOrigin(0).setDepth(500);
+        const img = this.add.image(x, 2, TEX.atlas, FRAME.heartFull).setOrigin(0).setScale(artScale()).setDepth(500);
         this.world.add(img);
         row.push(img);
       }

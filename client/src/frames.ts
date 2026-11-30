@@ -1,0 +1,68 @@
+import { ITEMS, type EnemyKind, type ItemId } from '@simplegame/shared';
+
+/**
+ * Atlas frame names (no Phaser here, so tests and the art tools can read them). The names
+ * are those of the original 0x72 DungeonTileset II; the redrawn atlas keeps them, at 4
+ * texels per world pixel (see art.ts).
+ */
+
+/** Hero animations: frame-name prefixes, frames f0 to f3. */
+export const HERO_ANIMS = {
+  playerIdle: 'elf_f_idle_anim_f',
+  playerRun: 'elf_f_run_anim_f',
+  rivalIdle: 'knight_m_idle_anim_f',
+  rivalRun: 'knight_m_run_anim_f',
+} as const;
+
+/** One looping animation per enemy kind: frame-name prefix (f0 to f3) and frame rate. */
+export const ENEMY_ANIMS: Record<EnemyKind, [prefix: string, frameRate: number]> = {
+  chaser: ['swampy_anim_f', 8],
+  bat: ['imp_run_anim_f', 12],
+  shooter: ['necromancer_anim_f', 6],
+  charger: ['goblin_run_anim_f', 10],
+  skeleton: ['skelet_run_anim_f', 8],
+  tinyZombie: ['tiny_zombie_run_anim_f', 12],
+  orc: ['masked_orc_run_anim_f', 8],
+  pumpkin: ['pumpkin_dude_run_anim_f', 8],
+  demon: ['big_demon_run_anim_f', 8],
+  ogre: ['ogre_run_anim_f', 8],
+  bigZombie: ['big_zombie_run_anim_f', 8],
+};
+
+export const FRAME = {
+  playerHit: 'elf_f_hit_anim_f0',
+  rivalHit: 'knight_m_hit_anim_f0',
+  heartFull: 'ui_heart_full',
+  heartHalf: 'ui_heart_half',
+  heartEmpty: 'ui_heart_empty',
+  exit: 'floor_ladder',
+  doorClosed: 'doors_leaf_closed',
+} as const;
+
+/** Room tiles, walls and wall decorations (room.ts, backdrop.ts, arena.ts). */
+export const TILE_FRAMES = [
+  'floor_1', 'floor_2', 'floor_3', 'floor_4', 'floor_5', 'floor_6', 'floor_7', 'floor_8',
+  'wall_mid', 'wall_top_mid', 'wall_left', 'wall_right', 'wall_edge_left', 'wall_edge_right',
+  'wall_hole_1', 'wall_hole_2', 'wall_banner_green', 'wall_banner_red',
+] as const;
+
+/** Item icons, 64x64 texels (one tile). */
+export const ITEM_FRAME = Object.fromEntries(
+  (Object.keys(ITEMS) as ItemId[]).map((id) => [id, `item_${id}`]),
+) as Record<ItemId, string>;
+
+/** Shots, 28x28 texels (the 7-pixel orb). */
+export const SHOT_FRAME = {
+  default: 'shot_default',
+  enemy: 'shot_enemy',
+} as const;
+
+const anim = (prefix: string) => [0, 1, 2, 3].map((i) => prefix + i);
+
+/** Every frame drawn at its own size: 4 times its original 0x72 size in the atlas. */
+export const GAME_FRAMES: string[] = [
+  ...Object.values(HERO_ANIMS).flatMap(anim),
+  ...Object.values(ENEMY_ANIMS).flatMap(([prefix]) => anim(prefix)),
+  FRAME.playerHit, FRAME.rivalHit, FRAME.heartFull, FRAME.heartHalf, FRAME.heartEmpty, FRAME.exit,
+  ...TILE_FRAMES,
+];

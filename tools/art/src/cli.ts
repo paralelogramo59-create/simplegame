@@ -16,10 +16,10 @@ import { shotFrame, type ShotLook } from '../../../client/src/shots.ts';
 import { blank, readPng, writePng, type Rgba } from './png.ts';
 import { packAtlas } from './pack.ts';
 import { sliceStrip, splitEven, visibleBounds, type Box } from './slice.ts';
-import { fitExact, fitFrames } from './fit.ts';
+import { fitExact, fitFrames, fitIcon } from './fit.ts';
 import { stabilize } from './stabilize.ts';
 import { removeBackground } from './background.ts';
-import { assetById, stripPrompt, tilePrompt } from './assets.ts';
+import { assetById, iconPrompt, stripPrompt, tilePrompt } from './assets.ts';
 import { generateImage } from './generate.ts';
 import { blit, contactSheet, writeGif } from './sheet.ts';
 
@@ -147,9 +147,14 @@ function ref(id: string) {
 
 function gen(...ids: string[]) {
   for (const id of ids) {
+    const a = assetById(id);
+    if (a.kind === 'icons') {
+      generateImage(iconPrompt(a), [STYLE], path.join(RAW, `${id}.png`));
+      console.log(`generated ${id}`);
+      continue;
+    }
     const refFile = path.join(RAW, `${id}-ref.png`);
     if (!fs.existsSync(refFile)) ref(id);
-    const a = assetById(id);
     generateImage(a.kind === 'tiles' ? tilePrompt(a) : stripPrompt(a), [refFile, STYLE], path.join(RAW, `${id}.png`));
     console.log(`generated ${id}`);
   }
@@ -159,6 +164,16 @@ const times = (b: Box, k: number): Box => ({ x0: b.x0 * k, y0: b.y0 * k, x1: b.x
 
 function process_(id: string, flag?: string) {
   const a = assetById(id);
+  if (a.kind === 'icons') {
+    const sheet = removeBackground(readPng(path.join(RAW, `${id}.png`)));
+    let boxes = sliceStrip(sheet);
+    if (boxes.length === 1 && a.frames.length > 1) boxes = splitEven(boxes[0], a.frames.length);
+    if (boxes.length !== a.frames.length) throw new Error(`${id}: found ${boxes.length} icons, expected ${a.frames.length}`);
+    const size = a.size ?? 64;
+    a.frames.forEach((n, i) => writePng(path.join(FRAMES_DIR, `${n}.png`), fitIcon(sheet, boxes[i], size, size >= 64 ? 4 : 1)));
+    console.log(`${id}: ${a.frames.length} icons of ${size}x${size}`);
+    return;
+  }
   const o = loadOriginal();
   const olds = a.frames.map((n) => originalFrame(o, n));
   // A flat background painted despite the prompt is removed first.

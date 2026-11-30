@@ -8,8 +8,15 @@ export interface Asset {
   frames: string[];
   /** What the original shows, for the prompt (the model also sees it). */
   subject: string;
-  /** Tiles: separate pieces, each fitted exactly to its original's place, no outline, seamless. */
-  kind?: 'tiles';
+  /**
+   * Tiles: separate pieces, each fitted exactly to its original's place, no outline, seamless.
+   * Icons: new objects drawn from descriptions (no original), each fitted into a square.
+   */
+  kind?: 'tiles' | 'icons';
+  /** Icons: what each one shows, in frame order. */
+  icons?: string[];
+  /** Icons: the square size in texels (items 64, shots 28). */
+  size?: number;
   /** Texels per original pixel (4; the door is drawn stretched to one tile, so 2). */
   scale?: number;
 }
@@ -52,6 +59,79 @@ export const ASSETS: Asset[] = [
   },
 ];
 
+const item = (id: string) => `item_${id}`;
+const shot = (look: string) => `shot_${look}`;
+
+/** The new item icons (64x64) and shot looks (28x28): gross-funny Brazilian everyday objects. */
+export const ICON_ASSETS: Asset[] = [
+  {
+    id: 'items-1', kind: 'icons', size: 64, subject: 'game item icons', frames: ['cafe', 'bota', 'luneta', 'pimenta', 'coracao', 'estilingue'].map(item),
+    icons: [
+      'an old dirty striped sock used as a coffee filter, dripping brown coffee into a chipped enamel mug',
+      'a worn rubber flip-flop sandal with little rocket flames shooting from its heel',
+      'binoculars made of two thick green glass bottle bottoms tied together with tape',
+      'a small bottle of red hot sauce with a stained blank label, mold spots and red sauce oozing from the cap',
+      'a small glossy red chicken heart with a little bandage on it',
+      'a wooden Y-shaped slingshot with a rubber band and a pebble in the pouch',
+    ],
+  },
+  {
+    id: 'items-2', kind: 'icons', size: 64, subject: 'game item icons', frames: ['trevo', 'agulha', 'bigorna', 'lupa', 'ricochete', 'teleguiado'].map(item),
+    icons: [
+      'a bunch of rotten green-brown grapes with two flies buzzing around',
+      'a small baby tooth with a drop of blood at the root',
+      'an orange clay brick with round holes in its side, chipped at a corner',
+      'a big glass marble with a colorful swirl inside',
+      'a wad of pink chewed bubble gum with tooth marks and a stretchy strand',
+      'a glass eyeball with a green iris and red veins',
+    ],
+  },
+  {
+    id: 'items-3', kind: 'icons', size: 64, subject: 'game item icons', frames: ['escudo', 'vampiro', 'martelo', 'arco', 'pocaoAzul', 'pocaoVerde'].map(item),
+    icons: [
+      'a dented aluminum cooking-pot lid with a black handle on top',
+      'cheap plastic vampire fang dentures, a bit grimy',
+      'a heavy sledgehammer with a cement-stained wooden handle',
+      'a metal barbecue skewer with three grilled meat chunks',
+      'a dented energy drink can with a big lightning bolt, no text or brand',
+      'a round aluminum lunchbox, lid half open, rice and beans inside, a little steam',
+    ],
+  },
+  {
+    id: 'shots-1', kind: 'icons', size: 28, subject: 'tiny flying projectile sprites seen from above', frames: ['default', 'enemy', 'sauce', 'pebble', 'grape', 'tooth'].map(shot),
+    icons: [
+      'a warm orange glowing magic orb',
+      'a purple slimy glob of goo',
+      'a drop of red hot sauce',
+      'a small grey pebble',
+      'a single rotten green-brown grape (not purple)',
+      'a small white tooth flying, pointing to the right',
+    ],
+  },
+  {
+    id: 'shots-2', kind: 'icons', size: 28, subject: 'tiny flying projectile sprites seen from above', frames: ['brick', 'marble', 'gum', 'eye', 'skewer'].map(shot),
+    icons: [
+      'a chunk of orange clay brick',
+      'a glass marble with a blue swirl',
+      'a pink wad of chewed gum',
+      'a glass eyeball with a green iris looking to the right',
+      'a short metal skewer with one meat chunk, pointing to the right',
+    ],
+  },
+];
+
+/** The prompt for drawing new icons from descriptions (the style reference is the only image). */
+export function iconPrompt(a: Asset): string {
+  const list = (a.icons ?? []).map((d, i) => `(${i + 1}) ${d}`).join('; ');
+  return [
+    `The attached image is only a style reference. Use $imagegen to draw ${a.icons?.length} separate ${a.subject} for a gross-funny dark dungeon roguelike, in the art style of the attached image:`,
+    'bold pixel art, every pixel a crisp hard-edged square, no anti-aliasing, no blur, chunky readable shapes, thick dark outline, 2 to 3 shade tones per color, grimy colors.',
+    `Draw, left to right in one horizontal row with clear empty gaps between them, all about the same size: ${list}.`,
+    'Each one must read clearly when shown very small. Background fully transparent. No text, letters, logos or brands. No borders or frame lines.',
+    'Do not write any files; reply with the generated image path only.',
+  ].join(' ');
+}
+
 /** The prompt for redrawing tiles and other static pieces. */
 export function tilePrompt(a: Asset): string {
   const n = a.frames.length;
@@ -69,8 +149,8 @@ export function tilePrompt(a: Asset): string {
 }
 
 export function assetById(id: string): Asset {
-  const a = ASSETS.find((x) => x.id === id);
-  if (!a) throw new Error(`no asset ${id}; known: ${ASSETS.map((x) => x.id).join(', ')}`);
+  const a = [...ASSETS, ...ICON_ASSETS].find((x) => x.id === id);
+  if (!a) throw new Error(`no asset ${id}; known: ${[...ASSETS, ...ICON_ASSETS].map((x) => x.id).join(', ')}`);
   return a;
 }
 

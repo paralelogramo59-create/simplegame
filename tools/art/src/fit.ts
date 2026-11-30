@@ -1,6 +1,19 @@
 import { blank, type Rgba } from './png';
 import type { Box } from './slice';
 
+/** For icons and shots: one box scaled uniformly to fit a size x size square minus `margin`, centred. */
+export function fitIcon(img: Rgba, b: Box, size: number, margin: number): Rgba {
+  const avail = size - 2 * margin;
+  const bw = b.x1 - b.x0 + 1;
+  const bh = b.y1 - b.y0 + 1;
+  const scale = Math.min(avail / bw, avail / bh);
+  const ow = Math.max(1, Math.round(bw * scale));
+  const oh = Math.max(1, Math.round(bh * scale));
+  const x0 = Math.floor((size - ow) / 2);
+  const y0 = Math.floor((size - oh) / 2);
+  return fitExact(img, b, { width: size, height: size, visible: { x0, y0, x1: x0 + ow - 1, y1: y0 + oh - 1 } });
+}
+
 /**
  * For tiles: cuts one box out of a generated sheet and stretches it to fill exactly the
  * original's visible box (each axis on its own), so the tile keeps its place in the frame

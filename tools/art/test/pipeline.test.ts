@@ -144,3 +144,19 @@ describe('splitEven', () => {
     ]);
   });
 });
+
+describe('fitIcon', () => {
+  it('scales an icon uniformly to fit the square minus the margin, centred', async () => {
+    const { fitIcon } = await import('../src/fit');
+    const sheet = blank(300, 100);
+    rect(sheet, 20, 10, 200, 50);
+    const [box] = sliceStrip(sheet);
+    const out = fitIcon(sheet, box, 64, 4);
+    expect([out.width, out.height]).toEqual([64, 64]);
+    let x0 = 64, x1 = -1, y0 = 64, y1 = -1;
+    for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) if (alphaAt(out, x, y)) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    expect([x0, x1]).toEqual([4, 59]);
+    expect(y1 - y0 + 1).toBe(14);
+    expect(Math.abs((y0 + y1) / 2 - 31.5)).toBeLessThanOrEqual(1);
+  });
+});

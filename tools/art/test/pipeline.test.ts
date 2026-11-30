@@ -99,3 +99,24 @@ describe('packAtlas', () => {
     expect(() => packAtlas([{ name: 'huge', img: blank(300, 300) }], 2, 256)).toThrow();
   });
 });
+
+describe('removeBackground', () => {
+  it('clears a flat background connected to the border and keeps the sprite, even its light pixels inside', async () => {
+    const { removeBackground } = await import('../src/background');
+    const img = blank(40, 30);
+    rect(img, 0, 0, 40, 30, [250, 250, 248, 255]);
+    rect(img, 10, 5, 20, 20, [20, 20, 20, 255]);
+    rect(img, 15, 10, 10, 10, [250, 250, 248, 255]);
+    const out = removeBackground(img);
+    expect(alphaAt(out, 0, 0)).toBe(0);
+    expect(alphaAt(out, 39, 29)).toBe(0);
+    expect(alphaAt(out, 10, 5)).toBe(255);
+    expect(alphaAt(out, 20, 15)).toBe(255);
+  });
+  it('leaves an image that already has a transparent border alone', async () => {
+    const { removeBackground } = await import('../src/background');
+    const img = blank(10, 10);
+    rect(img, 3, 3, 4, 4);
+    expect(removeBackground(img).data).toEqual(img.data);
+  });
+});

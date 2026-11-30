@@ -18,6 +18,7 @@ import { packAtlas } from './pack.ts';
 import { sliceStrip, visibleBounds, type Box } from './slice.ts';
 import { fitFrames } from './fit.ts';
 import { stabilize } from './stabilize.ts';
+import { removeBackground } from './background.ts';
 import { assetById, stripPrompt } from './assets.ts';
 import { generateImage } from './generate.ts';
 import { blit, contactSheet, writeGif } from './sheet.ts';
@@ -159,7 +160,8 @@ function process_(id: string, flag?: string) {
   const a = assetById(id);
   const o = loadOriginal();
   const olds = a.frames.map((n) => originalFrame(o, n));
-  const strip = readPng(path.join(RAW, `${id}.png`));
+  // A flat background painted despite the prompt is removed first.
+  const strip = removeBackground(readPng(path.join(RAW, `${id}.png`)));
   const boxes = sliceStrip(strip);
   if (boxes.length !== a.frames.length) throw new Error(`${id}: found ${boxes.length} frames in the strip, expected ${a.frames.length}`);
   const target = { width: olds[0].width * 4, height: olds[0].height * 4, visible: times4(visibleBounds(olds)) };
@@ -185,7 +187,24 @@ function sheet() {
   console.log(`contact-sheet.png: ${names.length} frames`);
 }
 
-const commands: Record<string, (...args: string[]) => void> = { seed, pack, ref, gen, process: process_, gif, sheet };
+/** For each asset, its original frames (x4) above the redrawn ones -> art/raw/compare.png. */
+function compare(...ids: string[]) {
+  const o = loadOriginal();
+  const rows: Rgba[][] = [];
+  for (const id of ids) {
+    const a = assetById(id);
+    rows.push(a.frames.map((n) => upscale(originalFrame(o, n), 4)));
+    rows.push(a.frames.map((n) => readPng(path.join(FRAMES_DIR, `${n}.png`))));
+  }
+  const cell = Math.max(...rows.flat().map((f) => Math.max(f.width, f.height))) + 8;
+  const out = blank(8 + Math.max(...rows.map((r) => r.length)) * cell, 8 + rows.length * cell);
+  for (let i = 0; i < out.width * out.height; i++) out.data.set([0x3a, 0x2c, 0x34, 255], i * 4);
+  rows.forEach((r, j) => r.forEach((f, i) => blit(out, f, 8 + i * cell + ((cell - 8 - f.width) >> 1), 8 + j * cell + (cell - 8 - f.height))));
+  writePng(path.join(RAW, 'compare.png'), out);
+  console.log(`compare.png ${out.width}x${out.height}`);
+}
+
+const commands: Record<string, (...args: string[]) => void> = { seed, pack, ref, gen, process: process_, gif, sheet, compare };
 const [command, ...args] = process.argv.slice(2);
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
   if (!commands[command]) {

@@ -24,8 +24,8 @@ export function generateImage(prompt: string, refs: string[], out: string): void
   const reply = out.replace(/\.png$/, '.reply.txt');
   const args = [codexScript(), 'exec', '--skip-git-repo-check', '--ephemeral', '-C', dir, '-o', reply];
   for (const r of refs) args.push('-i', r);
-  args.push(prompt);
-  const run = spawnSync(process.execPath, args, { encoding: 'utf8', timeout: 10 * 60 * 1000 });
+  // The prompt goes on stdin: `-i` takes several files and would swallow it as one more image.
+  const run = spawnSync(process.execPath, args, { input: prompt, encoding: 'utf8', timeout: 10 * 60 * 1000 });
   fs.writeFileSync(out.replace(/\.png$/, '.log'), `${run.stdout ?? ''}\n${run.stderr ?? ''}`);
   const text = fs.existsSync(reply) ? fs.readFileSync(reply, 'utf8') : '';
   const image = text.match(/[A-Za-z]:[^`'"\n]*?\.png/)?.[0];

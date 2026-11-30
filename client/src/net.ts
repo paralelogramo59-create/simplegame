@@ -3,16 +3,20 @@ import type { ListedRoom } from './lobby';
 
 export const SERVER_PORT = 2567;
 
-/** The configured server URL, or the page's own host on the game server port. */
-export function serverUrl(envUrl: string | undefined, hostname: string): string {
-  return envUrl ? envUrl : `http://${hostname}:${SERVER_PORT}`;
+/**
+ * The configured server URL; else, in development, the page's host on the game server
+ * port; else the page's own origin (the game server serves the built page too).
+ */
+export function serverUrl(envUrl: string | undefined, page: { hostname: string; origin: string }, dev: boolean): string {
+  if (envUrl) return envUrl;
+  return dev ? `http://${page.hostname}:${SERVER_PORT}` : page.origin;
 }
 
 let client: Client | undefined;
 
 /** One Colyseus client for the whole page. */
 export function getClient(): Client {
-  client ??= new Client(serverUrl(import.meta.env.VITE_SERVER_URL, location.hostname));
+  client ??= new Client(serverUrl(import.meta.env.VITE_SERVER_URL, location, import.meta.env.DEV));
   return client;
 }
 

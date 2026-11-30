@@ -1,5 +1,6 @@
 # Render Blueprint for the game server. In the Render dashboard: New > Blueprint,
-# pick this repo, Deploy Blueprint. The web client is published separately (Netlify).
+# pick this repo, Deploy Blueprint. The server also serves the built web page
+# (client/dist), so its address is the game; Netlify can publish the same page too.
 services:
   - type: web
     name: simplegame
@@ -8,7 +9,7 @@ services:
     # Closest Render region to Brazil. Can't be changed after creation.
     region: virginia
     branch: main
-    buildCommand: npm ci --include=dev
+    buildCommand: npm ci --include=dev && npm run build -w client
     startCommand: npm run start -w server
     healthCheckPath: /
     autoDeployTrigger: commit

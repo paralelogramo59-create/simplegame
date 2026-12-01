@@ -405,6 +405,11 @@ describe('DuelRoom', () => {
     await expect(colyseus.connectTo(room, { v: 2, name: 'Bia' })).rejects.toMatchObject({ code: VERSION_MISMATCH });
   });
 
+  it('refuses a page from before challenge rooms (protocol 4): its floors give one item less', async () => {
+    const room = await colyseus.createRoom<DuelRoom>('duel', { v: PROTOCOL_VERSION, name: 'Ana', mode: 'single' });
+    await expect(colyseus.connectTo(room, { v: 4, name: 'Bia' })).rejects.toMatchObject({ code: VERSION_MISMATCH });
+  });
+
   it("builds each round's duel on that round's arena", async () => {
     const { room, a, b } = await floorRoom('bo3');
     await finishFloors(room, a, b);

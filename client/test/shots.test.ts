@@ -14,11 +14,17 @@ describe('shotLook', () => {
     expect(shotLook(['agulha', 'teleguiado'])).toBe('eye');
     expect(shotLook(['teleguiado', 'agulha'])).toBe('tooth');
   });
-  it('has a look for each of the nine shot-changing items', () => {
+  it('has a look for each of the twelve shot-changing items', () => {
     expect(SHOT_LOOK).toEqual({
       pimenta: 'sauce', estilingue: 'pebble', trevo: 'grape', agulha: 'tooth', bigorna: 'brick',
       lupa: 'marble', ricochete: 'gum', teleguiado: 'eye', arco: 'skewer',
+      bomba: 'firecracker', bumerangue: 'slipper', lencol: 'ghost',
     });
+  });
+  it('a firecracker, slipper or ghost shot keeps its own look under any later look item', () => {
+    expect(shotLook(['bomba', 'pimenta'])).toBe('firecracker');
+    expect(shotLook(['pimenta', 'bumerangue', 'agulha'])).toBe('slipper');
+    expect(shotLook(['lencol', 'laser', 'pimenta'])).toBe('sauce');
   });
 });
 

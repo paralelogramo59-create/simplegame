@@ -30,7 +30,7 @@ describe('the game atlas', () => {
     expect(size(atlas, SHOT_FRAME.enemy)).toMatchObject({ w: 28, h: 28 });
   });
   it('has a frame for every shot look', () => {
-    expect(SHOT_LOOKS).toHaveLength(12);
+    expect(SHOT_LOOKS).toHaveLength(15);
     for (const look of SHOT_LOOKS) expect(size(atlas, shotFrame(look)), look).toMatchObject({ w: 28, h: 28 });
   });
   it('has the obstacle frames', () => {

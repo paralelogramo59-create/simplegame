@@ -108,6 +108,25 @@ export const ICON_ASSETS: Asset[] = [
     ],
   },
   {
+    id: 'items-4', kind: 'icons', size: 64, subject: 'game item icons', frames: ['laser', 'raio', 'bomba', 'bumerangue', 'botijao', 'lencol'].map(item),
+    icons: [
+      'a cheap black plastic laser pointer from a street vendor, shining a red dot',
+      'a fat battery for a TV remote control with little blue sparks',
+      'a bundle of red festival firecrackers tied together with a lit sparking fuse',
+      'a worn blue-and-white rubber flip-flop sandal, the classic slipper a mother throws',
+      'an orange household gas cylinder with a dented side and a brass valve on top',
+      'a small white bedsheet ghost with two black eye holes, a little dirty at the hem',
+    ],
+  },
+  {
+    id: 'shots-3', kind: 'icons', size: 28, subject: 'tiny flying projectile sprites seen from above', frames: ['firecracker', 'slipper', 'ghost'].map(shot),
+    icons: [
+      'a small red firecracker with a sparking fuse, pointing to the right',
+      'a small blue-and-white flip-flop sandal flying, pointing to the right',
+      'a tiny white bedsheet ghost',
+    ],
+  },
+  {
     id: 'shots-1', kind: 'icons', size: 28, subject: 'tiny flying projectile sprites seen from above', frames: ['default', 'enemy', 'sauce', 'pebble', 'grape', 'tooth'].map(shot),
     icons: [
       'a warm orange glowing magic orb',

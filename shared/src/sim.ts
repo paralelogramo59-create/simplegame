@@ -12,6 +12,8 @@ import {
   CHARGER_REST,
   CHARGER_WINDUP,
   CONTACT_DAMAGE,
+  DART_RANGE,
+  DART_SPEED,
   DEMON_RAIN_EVERY,
   DEMON_RING_EVERY,
   DT,
@@ -67,9 +69,9 @@ import {
   VAMPIRE_HITS,
   isBoss,
 } from './constants';
-import { blocksShots, flowField, hitBlock, onSpikes, pushOut, tileRect, walkObstacles, waypoint } from './blocks';
+import { blocksShots, flowField, hitBlock, onSpikes, pushOut, tileRect, turretFires, walkObstacles, waypoint } from './blocks';
 import { createRng, rand } from './rng';
-import type { Bullet, Enemy, EnemyKind, Hazard, Input, Obstacle, Player, RoomState, Stats } from './types';
+import type { Bullet, Dir, Enemy, EnemyKind, Hazard, Input, Obstacle, Player, RoomState, Stats } from './types';
 
 /** Non-finite components become 0; vectors longer than 1 are scaled to length 1. */
 function sanitise(x: number, y: number): { x: number; y: number } {
@@ -169,12 +171,13 @@ export function step(state: RoomState, input: Input, stats: Stats): void {
     actEnemies(state, nav);
     separate(state, nav);
   }
+  if (!state.trapsOff) fireDarts(state);
   state.enemyBullets = moveBullets(state.enemyBullets, shotRects);
   if (p.invuln > 0) p.invuln--;
   // Telegraphed area hits resolve first: they are the big ones the player was warned about.
   stepHazards(state, stats);
   touchPlayer(state, frozen, stats);
-  if (onSpikes(state.blocks, p.x, p.y)) hurt(p, SPIKE_DAMAGE, stats);
+  if (onSpikes(state.blocks, p.x, p.y, state.tick, state.trapsOff === true)) hurt(p, SPIKE_DAMAGE, stats);
   hitPlayer(state, stats);
   if (state.grace > 0) state.grace--;
   state.cleared = state.enemies.length === 0;
@@ -726,6 +729,31 @@ function bigZombie(state: RoomState, e: Enemy): void {
       ttl: 1,
       damage: 0,
       puddleTtl: e.enraged ? PUDDLE_TTL_ENRAGED : PUDDLE_TTL,
+    });
+  }
+}
+
+const DART_RADIUS = 2;
+const AIM: Record<Dir, [number, number]> = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
+
+/** Each dart trap on its beat shoots a dart from just outside its tile, straight along its direction. */
+function fireDarts(state: RoomState): void {
+  for (const b of state.blocks) {
+    if (b.kind !== 'turret' || !b.dir || !turretFires(b, state.tick)) continue;
+    const [dx, dy] = AIM[b.dir];
+    const reach = TILE / 2 + DART_RADIUS + 1;
+    state.enemyBullets.push({
+      id: state.nextId++,
+      x: b.col * TILE + TILE / 2 + dx * reach,
+      y: b.row * TILE + TILE / 2 + dy * reach,
+      vx: dx * DART_SPEED,
+      vy: dy * DART_SPEED,
+      ttl: Math.round((DART_RANGE / DART_SPEED) * TICK_RATE),
+      radius: DART_RADIUS,
+      damage: 1,
+      pierce: 0,
+      hits: [],
+      look: 'dart',
     });
   }
 }

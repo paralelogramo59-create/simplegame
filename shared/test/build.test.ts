@@ -2,12 +2,12 @@ import { describe, it, expect } from 'vitest';
 import { reachableItems, validateBuild, duelHp, generateFloor, ITEMS, type ItemId } from '../src/index';
 
 const SEED = 77;
-const [choiceA, choiceB, bossItem] = reachableItems(SEED);
-const unreachable = (Object.keys(ITEMS) as ItemId[]).find((id) => ![choiceA, choiceB, bossItem].includes(id))!;
+const [choiceA, choiceB, bossItem, challengeItem] = reachableItems(SEED);
+const unreachable = (Object.keys(ITEMS) as ItemId[]).find((id) => ![choiceA, choiceB, bossItem, challengeItem].includes(id))!;
 
 describe('reachableItems', () => {
-  it('is the two item-room choices and the boss item', () => {
-    expect(reachableItems(SEED)).toEqual(generateFloor(SEED).items.slice(0, 3));
+  it('is the two item-room choices, the boss item and the challenge room item', () => {
+    expect(reachableItems(SEED)).toEqual(generateFloor(SEED).items.slice(0, 4));
   });
 });
 
@@ -28,8 +28,11 @@ describe('validateBuild', () => {
     expect(validateBuild(SEED, undefined)).toEqual([]);
     expect(validateBuild(SEED, { 0: choiceA, length: 1 })).toEqual([]);
   });
-  it('never keeps more than two items', () => {
-    expect(validateBuild(SEED, [choiceA, choiceB, bossItem, choiceA, bossItem, unreachable])).toHaveLength(2);
+  it('keeps the challenge item once, with one choice and the boss item', () => {
+    expect(validateBuild(SEED, [challengeItem, choiceB, challengeItem, bossItem])).toEqual([challengeItem, choiceB, bossItem]);
+  });
+  it('never keeps more than three items', () => {
+    expect(validateBuild(SEED, [choiceA, choiceB, bossItem, challengeItem, choiceA, bossItem, challengeItem, unreachable])).toHaveLength(3);
   });
 });
 

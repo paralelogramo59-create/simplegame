@@ -33,6 +33,8 @@ export interface FloorState {
   saved: Omit<Pickup, 'id'>[][];
   /** Each room's obstacles; a room's live state uses this same array, so broken crates stay broken. */
   blocks: Block[][];
+  /** Challenge rooms whose button was pressed: traps off, reward given. */
+  solved: boolean[];
   finished: boolean;
 }
 
@@ -56,6 +58,7 @@ export function createFloor(seed: number): FloorState {
     cleared: new Array(n).fill(false),
     saved,
     blocks: layout.rooms.map((r) => r.blocks.map((b) => ({ ...b }))),
+    solved: new Array(n).fill(false),
     finished: false,
   };
   f.room = buildRoom(f, layout.startId, player, 0);
@@ -93,6 +96,7 @@ function buildRoom(f: FloorState, roomId: number, player: Player, tick: number):
     cleared: false,
     grace: 0,
     rng: (f.layout.seed ^ Math.imul(roomId + 1, 0x9e3779b9)) >>> 0,
+    trapsOff: f.solved[roomId],
   };
   room.pickups = f.saved[roomId].map((p) => ({ ...p, id: room.nextId++ }));
   if (!f.cleared[roomId]) {
@@ -120,6 +124,7 @@ export function stepFloor(f: FloorState, input: Input): void {
     room.enemyBullets = [];
     dropRewards(f);
   }
+  pressButton(f);
   collectPickups(f);
   if (f.finished || !f.cleared[f.roomId]) return;
   const doors = f.layout.rooms[f.roomId].doors;
@@ -142,6 +147,24 @@ function dropRewards(f: FloorState): void {
     drop({ kind: 'item', item: f.layout.items[2], x: ROOM_W / 2, y: 60 });
     drop({ kind: 'exit', x: ROOM_W / 2, y: 96 });
   }
+}
+
+/**
+ * Challenge room: standing on the button switches the traps off for good, clears the darts
+ * in flight and drops the floor's 4th item by the chest. Once per floor.
+ */
+function pressButton(f: FloorState): void {
+  const room = f.room;
+  if (f.solved[f.roomId]) return;
+  const p = room.player;
+  const col = Math.floor(p.x / TILE), row = Math.floor(p.y / TILE);
+  if (!room.blocks.some((b) => b.kind === 'button' && b.col === col && b.row === row)) return;
+  f.solved[f.roomId] = true;
+  room.trapsOff = true;
+  room.enemyBullets = room.enemyBullets.filter((b) => b.look !== 'dart');
+  const chest = room.blocks.find((b) => b.kind === 'chest');
+  const spot = chest ? freeSpot(room.blocks, chest.col * TILE + TILE / 2, chest.row * TILE + TILE / 2) : { x: p.x, y: p.y };
+  room.pickups.push({ id: room.nextId++, kind: 'item', item: f.layout.items[3], ...spot });
 }
 
 /**

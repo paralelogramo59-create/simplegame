@@ -1,9 +1,9 @@
 import { generateFloor } from './floor';
 import type { ItemId } from './types';
 
-/** The only items a floor offers: the item room's two choices, then the boss's item. */
+/** The only items a floor offers: the item room's two choices, the boss's item, the challenge room's item. */
 export function reachableItems(seed: number): ItemId[] {
-  return generateFloor(seed).items.slice(0, 3);
+  return generateFloor(seed).items.slice(0, 4);
 }
 
 /**
@@ -14,7 +14,7 @@ export function reachableItems(seed: number): ItemId[] {
  */
 export function validateBuild(seed: number, items: unknown): ItemId[] {
   if (!Array.isArray(items)) return [];
-  const [choiceA, choiceB, bossItem] = reachableItems(seed);
+  const [choiceA, choiceB, bossItem, challengeItem] = reachableItems(seed);
   const kept: ItemId[] = [];
   let choiceTaken = false;
   for (const item of items) {
@@ -25,7 +25,7 @@ export function validateBuild(seed: number, items: unknown): ItemId[] {
       if (choiceTaken) continue;
       choiceTaken = true;
       kept.push(id);
-    } else if (id === bossItem) {
+    } else if (id === bossItem || id === challengeItem) {
       kept.push(id);
     }
   }

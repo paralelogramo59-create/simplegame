@@ -109,6 +109,8 @@ export interface Bullet {
   bounces?: number;
   /** Turn rate toward the nearest target, rad/s (Teleguiado). */
   homing?: number;
+  /** Drawn as something other than a plain shot: a dart from a dart trap. */
+  look?: 'dart';
 }
 
 /** A solid block in a duel arena, in world px (tile-aligned). */
@@ -196,4 +198,6 @@ export interface RoomState {
   grace: number;
   /** Seeded random state for in-room behaviour; advance with rand(). */
   rng: number;
+  /** A solved challenge room: its spikes lie flat and its dart traps are silent. */
+  trapsOff?: boolean;
 }

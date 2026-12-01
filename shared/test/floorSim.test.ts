@@ -251,6 +251,44 @@ describe('edge cases', () => {
     expect(f.cleared.filter(Boolean).length).toBe(before + 1);
   });
 
+  it('stepping on the button switches the traps off and drops the 4th item by the chest', () => {
+    const f = createFloor(5);
+    const id = f.layout.challengeId;
+    enterRoom(f, id, null);
+    const button = f.room.blocks.find((b) => b.kind === 'button')!;
+    const chest = f.room.blocks.find((b) => b.kind === 'chest')!;
+    f.room.player.x = button.col * 16 + 8;
+    f.room.player.y = button.row * 16 + 8;
+    stepFloor(f, idle);
+    expect(f.solved[id]).toBe(true);
+    expect(f.room.trapsOff).toBe(true);
+    const spot = freeSpot(f.room.blocks, chest.col * 16 + 8, chest.row * 16 + 8);
+    expect(f.room.pickups.map(({ kind, item, x, y }) => ({ kind, item, x, y }))).toEqual([{ kind: 'item', item: f.layout.items[3], x: spot.x, y: spot.y }]);
+  });
+
+  it('the room stays solved and gives nothing more after leaving and coming back', () => {
+    const f = createFloor(5);
+    const id = f.layout.challengeId;
+    enterRoom(f, id, null);
+    const button = f.room.blocks.find((b) => b.kind === 'button')!;
+    f.room.player.x = button.col * 16 + 8;
+    f.room.player.y = button.row * 16 + 8;
+    stepFloor(f, idle);
+    const reward = f.room.pickups[0];
+    f.room.player.x = reward.x;
+    f.room.player.y = reward.y;
+    stepFloor(f, idle);
+    expect(f.items).toEqual([f.layout.items[3]]);
+    enterRoom(f, f.layout.startId, null);
+    enterRoom(f, id, null);
+    expect(f.room.trapsOff).toBe(true);
+    f.room.player.x = button.col * 16 + 8;
+    f.room.player.y = button.row * 16 + 8;
+    stepFloor(f, idle);
+    expect(f.room.pickups).toEqual([]);
+    expect(f.items).toEqual([f.layout.items[3]]);
+  });
+
   it('a broken crate stays broken after leaving and coming back', () => {
     const f = createFloor(5);
     const normal = f.layout.rooms.find((r) => r.kind === 'normal')!;

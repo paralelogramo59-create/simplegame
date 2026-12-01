@@ -62,6 +62,11 @@ export function createFloor(seed: number): FloorState {
   return f;
 }
 
+/** Rooms cleared so far, not counting the optional challenge room (the rival sees this out of FLOOR_ROOMS). */
+export function clearedRooms(f: FloorState): number {
+  return f.cleared.filter((c, i) => c && f.layout.rooms[i].kind !== 'challenge').length;
+}
+
 /** Leaves the current room (keeping its pickups) and enters another, arriving through `from`. */
 export function enterRoom(f: FloorState, roomId: number, from: Dir | null): void {
   f.saved[f.roomId] = f.room.pickups.map(({ id: _id, ...rest }) => rest);

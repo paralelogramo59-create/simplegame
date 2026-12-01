@@ -73,9 +73,38 @@ function tryLayout(seed: number, rng: () => number): FloorLayout | null {
     if (room.kind === 'normal') fillFromLayout(room, used, rng);
   }
   item.blocks = parseGrid(ITEM_ROOM_GRID).blocks;
-  // Drawn last, so the rest of the floor stays what it was for this seed.
   boss.spawns = [bossSpawn(boss, BOSS_KINDS[Math.floor(rng() * BOSS_KINDS.length)])];
-  return { seed, rooms, startId: start.id, bossId: boss.id, itemRoomId: item.id, items: floorItemPool(seed) };
+  const challenge = attachChallenge(rooms, at, key, rng);
+  if (!challenge) return null;
+  return { seed, rooms, startId: start.id, bossId: boss.id, itemRoomId: item.id, challengeId: challenge.id, items: floorItemPool(seed) };
+}
+
+/**
+ * Adds the challenge room on a free grid cell whose only neighbour is the start or a normal
+ * room, so it is a dead end that changes nothing else; null when no cell fits.
+ */
+function attachChallenge(rooms: RoomSpec[], at: Map<number, RoomSpec>, key: (gx: number, gy: number) => number, rng: () => number): RoomSpec | null {
+  const spots: { gx: number; gy: number; dir: Dir; parent: RoomSpec }[] = [];
+  for (let gy = 0; gy < FLOOR_GRID; gy++) {
+    for (let gx = 0; gx < FLOOR_GRID; gx++) {
+      if (at.has(key(gx, gy))) continue;
+      const near = DIRS.filter((d) => {
+        const nx = gx + DELTA[d][0], ny = gy + DELTA[d][1];
+        return nx >= 0 && ny >= 0 && nx < FLOOR_GRID && ny < FLOOR_GRID && at.has(key(nx, ny));
+      });
+      if (near.length !== 1) continue;
+      const [dir] = near;
+      const parent = at.get(key(gx + DELTA[dir][0], gy + DELTA[dir][1]))!;
+      if (parent.kind === 'start' || parent.kind === 'normal') spots.push({ gx, gy, dir, parent });
+    }
+  }
+  if (spots.length === 0) return null;
+  const { gx, gy, dir, parent } = spots[Math.floor(rng() * spots.length)];
+  const room: RoomSpec = { id: rooms.length, gx, gy, kind: 'challenge', depth: parent.depth + 1, doors: { [dir]: parent.id }, spawns: [], blocks: [] };
+  parent.doors[OPPOSITE[dir]] = room.id;
+  rooms.push(room);
+  at.set(key(gx, gy), room);
+  return room;
 }
 
 /** The kinds that can fill each enemy slot of a layout. */

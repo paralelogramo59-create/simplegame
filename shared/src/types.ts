@@ -135,7 +135,7 @@ export interface Block {
 
 /** What an enemy slot in a room layout asks for; the floor fills it with a kind of that role. */
 export type Role = 'walker' | 'shooter' | 'flyer' | 'heavy' | 'swarm';
-export type RoomKind = 'start' | 'normal' | 'item' | 'boss';
+export type RoomKind = 'start' | 'normal' | 'item' | 'boss' | 'challenge';
 
 export interface RoomSpec {
   id: number;
@@ -158,6 +158,8 @@ export interface FloorLayout {
   startId: number;
   bossId: number;
   itemRoomId: number;
+  /** The optional challenge room: a dead end added to the 9-room tree (always the last room). */
+  challengeId: number;
   /** Seeded item order: [0] and [1] are the item room's choice, [2] is dropped by the boss. */
   items: ItemId[];
 }

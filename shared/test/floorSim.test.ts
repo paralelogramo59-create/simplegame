@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  createFloor, stepFloor, enterRoom, freeSpot, isBoss, computeStats, DEFAULT_STATS, DOOR_POINT, OPPOSITE, ENTER_GRACE,
+  clearedRooms, createFloor, stepFloor, enterRoom, freeSpot, isBoss, computeStats, DEFAULT_STATS, DOOR_POINT, OPPOSITE, ENTER_GRACE,
   type Dir, type FloorState, type Input, type ItemId,
 } from '../src/index';
 
@@ -240,6 +240,15 @@ describe('edge cases', () => {
     stepFloor(f, idle);
     expect(f.room.player.hp).toBe(0);
     expect(f.room.pickups).toHaveLength(1);
+  });
+
+  it('clearedRooms leaves the challenge room out', () => {
+    const f = createFloor(5);
+    const before = clearedRooms(f);
+    enterRoom(f, f.layout.challengeId, null);
+    expect(f.cleared[f.layout.challengeId]).toBe(true);
+    expect(clearedRooms(f)).toBe(before);
+    expect(f.cleared.filter(Boolean).length).toBe(before + 1);
   });
 
   it('a broken crate stays broken after leaving and coming back', () => {

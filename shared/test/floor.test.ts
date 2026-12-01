@@ -23,13 +23,14 @@ function sameRoom(r: RoomSpec, i: number, fx: boolean, fy: boolean): boolean {
 }
 
 describe('generateFloor', () => {
-  it('builds a tree of 9 rooms with symmetric, grid-adjacent doors, for 200 seeds', () => {
+  it('builds a tree of 9 rooms plus the challenge room, with symmetric, grid-adjacent doors, for 200 seeds', () => {
     for (const seed of SEEDS) {
       const f = generateFloor(seed);
-      expect(f.rooms).toHaveLength(FLOOR_ROOMS);
+      expect(f.rooms).toHaveLength(FLOOR_ROOMS + 1);
+      expect(f.rooms.filter((r) => r.kind !== 'challenge')).toHaveLength(FLOOR_ROOMS);
       f.rooms.forEach((r, i) => expect(r.id).toBe(i));
       const total = f.rooms.reduce((n, r) => n + Object.keys(r.doors).length, 0);
-      expect(total).toBe(2 * (FLOOR_ROOMS - 1));
+      expect(total).toBe(2 * FLOOR_ROOMS);
       for (const r of f.rooms) {
         expect(r.gx).toBeGreaterThanOrEqual(0);
         expect(r.gx).toBeLessThan(FLOOR_GRID);
@@ -48,7 +49,24 @@ describe('generateFloor', () => {
           if (!seen.has(id!)) { seen.add(id!); queue.push(id!); }
         }
       }
-      expect(seen.size).toBe(FLOOR_ROOMS);
+      expect(seen.size).toBe(FLOOR_ROOMS + 1);
+    }
+  });
+
+  it('adds one challenge room as a dead end next to the start or a normal room', () => {
+    for (const seed of SEEDS) {
+      const f = generateFloor(seed);
+      const challenges = f.rooms.filter((r) => r.kind === 'challenge');
+      expect(challenges).toHaveLength(1);
+      const c = challenges[0];
+      expect(c.id).toBe(f.challengeId);
+      expect(doorCount(f, c.id)).toBe(1);
+      const parent = f.rooms[Object.values(c.doors)[0]!];
+      expect(['start', 'normal']).toContain(parent.kind);
+      expect(c.depth).toBe(parent.depth + 1);
+      expect(c.spawns).toEqual([]);
+      const touching = f.rooms.filter((r) => r.id !== c.id && Math.abs(r.gx - c.gx) + Math.abs(r.gy - c.gy) === 1);
+      expect(touching.map((r) => r.id)).toEqual([parent.id]);
     }
   });
 
@@ -62,7 +80,7 @@ describe('generateFloor', () => {
       expect(doorCount(f, f.itemRoomId)).toBe(1);
       expect(f.rooms[f.bossId].kind).toBe('boss');
       expect(f.rooms[f.itemRoomId].kind).toBe('item');
-      const deadEndDepths = f.rooms.filter((r) => r.id !== f.startId && doorCount(f, r.id) === 1).map((r) => r.depth);
+      const deadEndDepths = f.rooms.filter((r) => r.id !== f.startId && r.kind !== 'challenge' && doorCount(f, r.id) === 1).map((r) => r.depth);
       expect(f.rooms[f.bossId].depth).toBe(Math.max(...deadEndDepths));
     }
   });

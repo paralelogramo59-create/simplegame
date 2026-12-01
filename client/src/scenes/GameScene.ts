@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { setMood } from '../music';
 import { buzz } from '../vibe';
 import {
+  clearedRooms,
   createFloor,
   createStepper,
   stepFloor,
@@ -278,7 +279,7 @@ export class GameScene extends Phaser.Scene {
 
   private reportProgress() {
     if (this.ended) return;
-    const cleared = this.floor.cleared.filter(Boolean).length;
+    const cleared = clearedRooms(this.floor);
     this.game.events.emit('floor-progress', { cleared, active: this.sawInput });
     this.sawInput = false;
   }

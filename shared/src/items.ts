@@ -57,7 +57,7 @@ export const ITEMS: Record<ItemId, ItemDef> = {
   },
   raio: {
     id: 'raio', name: 'Pilha de Controle Remoto', text: 'Tiro vira um raio curto que mira sozinho e pula entre alvos',
-    mods: [add('fireDelay', 2)], shot: 'raio',
+    mods: [add('fireDelay', 2), mul('damage', 0.5)], shot: 'raio',
   },
   bomba: {
     id: 'bomba', name: 'Bombinha de São João', text: 'Tiros explodem e quebram pedras e caixotes',

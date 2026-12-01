@@ -96,7 +96,7 @@ export const RAIO_WIDTH = 2;
 export const CHARGE_TICKS = 30;
 export const GAS_TICKS = 15;
 export const GAS_WIDTH = 6;
-export const GAS_DAMAGE = 3;
+export const GAS_DAMAGE = 1.25;
 export const GAS_RANGE = 1.5;
 
 /**

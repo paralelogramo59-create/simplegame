@@ -21,8 +21,8 @@ export interface Layout {
 /** How much each slot counts toward a room's enemy budget (a swarm is three weak enemies). */
 export const SLOT_WEIGHT: Record<Role, number> = { walker: 1, shooter: 1, flyer: 1, heavy: 1, swarm: 2 };
 
-/** Where a swarm slot's three enemies stand, in px from the slot's tile centre. */
-export const SWARM_OFFSETS: readonly (readonly [number, number])[] = [[-5, -4], [5, -4], [0, 5]];
+/** Where a swarm slot's three enemies stand, in px from the slot's tile centre: their bodies stay inside that tile. */
+export const SWARM_OFFSETS: readonly (readonly [number, number])[] = [[-4, -3], [4, -3], [0, 4]];
 
 const BLOCK: Record<string, BlockKind> = { '#': 'rock', c: 'crate', o: 'pit', '^': 'spikes' };
 const SLOT: Record<string, Role> = { w: 'walker', s: 'shooter', f: 'flyer', h: 'heavy', z: 'swarm' };

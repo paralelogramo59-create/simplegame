@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
-  createRoom, freeSpot, step, DEFAULT_STATS,
+  createFloor, createRoom, enterRoom, flowField, freeSpot, spawnEnemy, step, walkObstacles,
+  DEFAULT_STATS, DT, ENEMY, ROOM_COLS, ROOM_ROWS,
   type Block, type BlockKind, type Input, type RoomState,
 } from '../src/index';
 
@@ -99,4 +100,99 @@ describe('freeSpot', () => {
     expect(freeSpot([at(7, 4, 'rock')], 120, 72)).toEqual({ x: 120, y: 56 });
     expect(freeSpot([at(7, 4, 'spikes'), at(7, 3, 'rock')], 120, 72)).toEqual({ x: 104, y: 72 });
   });
+});
+
+/** A ground enemy's body overlaps a tile that stops walking (same square test as moveBody). */
+function insideBlock(s: RoomState, e: { x: number; y: number }, r: number): boolean {
+  return walkObstacles(s.blocks).some((o) => e.x + r > o.x + 1e-6 && e.x - r < o.x + o.w - 1e-6 && e.y + r > o.y + 1e-6 && e.y - r < o.y + o.h - 1e-6);
+}
+const rockColumn = (col: number, rows: number[]) => rows.map((row) => at(col, row, 'rock'));
+
+describe('enemies and blocks', () => {
+  it('flowField counts steps around a rock wall and marks blocked tiles Infinity', () => {
+    const field = flowField(rockColumn(7, [1, 2, 3, 4, 5, 6]), { x: 168, y: 40 });
+    const idx = (col: number, row: number) => row * ROOM_COLS + col;
+    expect(field).toHaveLength(ROOM_COLS * ROOM_ROWS);
+    expect(field[idx(10, 2)]).toBe(0);
+    expect(field[idx(7, 3)]).toBe(Infinity);
+    expect(field[idx(0, 0)]).toBe(Infinity);
+    expect(field[idx(7, 7)]).toBe(8);
+    expect(field[idx(4, 2)]).toBe(16);
+  });
+
+  it('a chaser reaches a player behind a wall of rocks with one gap', () => {
+    const s = room(rockColumn(7, [1, 2, 3, 4, 5, 6]));
+    spawnEnemy(s, 'chaser', 40, 40);
+    s.player.x = 200;
+    s.player.y = 40;
+    for (let t = 0; t < 450 && s.player.hp === DEFAULT_STATS.maxHp; t++) {
+      step(s, idle, DEFAULT_STATS);
+      expect(insideBlock(s, s.enemies[0], ENEMY.chaser.radius), `tick ${t}`).toBe(false);
+    }
+    expect(s.player.hp).toBeLessThan(DEFAULT_STATS.maxHp);
+  });
+
+  it('a crowd pushed against rocks never ends a tick inside one', () => {
+    const s = room([at(8, 4, 'rock'), at(9, 4, 'rock'), at(8, 5, 'rock'), at(9, 5, 'rock')]);
+    s.player.hp = 1000;
+    for (const [x, y] of [[200, 40], [200, 72], [200, 110], [180, 120], [210, 90], [170, 30]]) spawnEnemy(s, 'chaser', x, y);
+    for (let t = 0; t < 200; t++) {
+      step(s, idle, DEFAULT_STATS);
+      for (const e of s.enemies) expect(insideBlock(s, e, ENEMY.chaser.radius), `tick ${t}`).toBe(false);
+    }
+  });
+
+  it("a charger's dash stops at a rock", () => {
+    const s = room(rockColumn(7, [1, 2, 3, 4, 5, 6, 7]));
+    s.player.x = 200;
+    const c = spawnEnemy(s, 'charger', 60, 72);
+    let dashed = false;
+    for (let t = 0; t < 120; t++) {
+      step(s, idle, DEFAULT_STATS);
+      if (c.phase === 2) dashed = true;
+      expect(c.x).toBeLessThanOrEqual(112 - ENEMY.charger.radius + 1e-6);
+    }
+    expect(dashed).toBe(true);
+  });
+
+  it('a bat flies over rocks and pits', () => {
+    const ring = [[6, 3], [7, 3], [8, 3], [6, 4], [8, 4], [6, 5], [7, 5], [8, 5]] as const;
+    const s = room(ring.map(([col, row], i) => at(col, row, i % 2 ? 'pit' : 'rock')));
+    s.player.x = 30;
+    const bat = spawnEnemy(s, 'bat', 120, 72);
+    run(s, idle, 30);
+    expect(Math.hypot(bat.x - 120, bat.y - 72)).toBeGreaterThan(20);
+  });
+
+  it("rooms without blocks keep today's straight chase", () => {
+    const s = room([]);
+    s.player.x = 200;
+    s.player.y = 100;
+    const e = spawnEnemy(s, 'chaser', 40, 40);
+    run(s, idle, 10);
+    const d = Math.hypot(160, 60);
+    expect(e.x).toBeCloseTo(40 + (160 / d) * ENEMY.chaser.speed * DT * 10, 6);
+    expect(e.y).toBeCloseTo(40 + (60 / d) * ENEMY.chaser.speed * DT * 10, 6);
+  });
+
+  it('no walker ends inside a block across 50 floors', () => {
+    const bad: string[] = [];
+    for (let seed = 1; seed <= 50; seed++) {
+      const f = createFloor(seed);
+      for (const r of f.layout.rooms.filter((x) => x.kind === 'normal')) {
+        const spot = freeSpot(f.blocks[r.id], 120, 72);
+        f.room.player.x = spot.x;
+        f.room.player.y = spot.y;
+        enterRoom(f, r.id, null);
+        f.room.player.hp = 1000;
+        for (let t = 0; t < 300; t++) {
+          step(f.room, idle, f.stats);
+          for (const e of f.room.enemies) {
+            if (e.kind !== 'bat' && insideBlock(f.room, e, ENEMY[e.kind].radius)) bad.push(`seed ${seed} room ${r.id} tick ${t} ${e.kind}`);
+          }
+        }
+      }
+    }
+    expect(bad.slice(0, 5)).toEqual([]);
+  }, 20000);
 });

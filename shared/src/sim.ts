@@ -66,7 +66,7 @@ import {
   VAMPIRE_HITS,
   isBoss,
 } from './constants';
-import { blocksShots, hitBlock, onSpikes, tileRect, walkObstacles } from './blocks';
+import { blocksShots, flowField, hitBlock, onSpikes, pushOut, tileRect, walkObstacles, waypoint } from './blocks';
 import { createRng, rand } from './rng';
 import type { Bullet, Enemy, EnemyKind, Hazard, Input, Obstacle, Player, RoomState, Stats } from './types';
 
@@ -164,8 +164,9 @@ export function step(state: RoomState, input: Input, stats: Stats): void {
   if (state.hazards.length > 0 && !state.enemies.some((e) => isBoss(e.kind))) state.hazards = [];
   const frozen = state.grace > 0;
   if (!frozen) {
-    actEnemies(state);
-    separate(state);
+    const nav = navFor(state);
+    actEnemies(state, nav);
+    separate(state, nav);
   }
   state.enemyBullets = moveBullets(state.enemyBullets, shotRects);
   if (p.invuln > 0) p.invuln--;
@@ -416,18 +417,30 @@ function touching(e: Enemy, state: RoomState): boolean {
   return Math.hypot(e.x - state.player.x, e.y - state.player.y) < radiusOf(e) + PLAYER_RADIUS;
 }
 
-function actEnemies(state: RoomState): void {
+/** How ground enemies get around a room's blocks this tick: null when nothing stops walking. */
+interface Nav {
+  /** Steps from the player's tile (see flowField). */
+  field: number[];
+  obstacles: Obstacle[];
+}
+
+function navFor(state: RoomState): Nav | null {
+  const obstacles = walkObstacles(state.blocks);
+  return obstacles.length > 0 ? { field: flowField(state.blocks, state.player), obstacles } : null;
+}
+
+function actEnemies(state: RoomState, nav: Nav | null): void {
   for (const e of state.enemies) {
-    if (e.kind === 'chaser') chase(state, e);
+    if (e.kind === 'chaser') chase(state, e, ENEMY.chaser.speed, nav);
     else if (e.kind === 'bat') flutter(state, e);
     else if (e.kind === 'shooter') shoot(state, e);
-    else if (e.kind === 'charger') charge(state, e);
+    else if (e.kind === 'charger') charge(state, e, nav);
     else if (e.kind === 'demon') demon(state, e);
-    else if (e.kind === 'ogre') ogre(state, e);
+    else if (e.kind === 'ogre') ogre(state, e, nav);
     else if (e.kind === 'bigZombie') bigZombie(state, e);
-    else if (e.kind === 'skeleton') skeleton(state, e);
-    else if (e.kind === 'tinyZombie' || e.kind === 'pumpkin') chase(state, e);
-    else if (e.kind === 'orc') chase(state, e, e.enraged ? ENEMY.orc.speed * 2 : ENEMY.orc.speed);
+    else if (e.kind === 'skeleton') skeleton(state, e, nav);
+    else if (e.kind === 'tinyZombie' || e.kind === 'pumpkin') chase(state, e, ENEMY[e.kind].speed, nav);
+    else if (e.kind === 'orc') chase(state, e, e.enraged ? ENEMY.orc.speed * 2 : ENEMY.orc.speed, nav);
     else if (isBoss(e.kind)) boss(state, e);
   }
 }
@@ -443,7 +456,7 @@ const CONTACT_DEPTH = 1;
  * Pushes overlapping ground enemies apart so a group never merges into one sprite.
  * When one of the two is a shooter, the other takes the whole push.
  */
-function separate(state: RoomState): void {
+function separate(state: RoomState, nav: Nav | null): void {
   const ground = state.enemies.filter((e) => e.kind !== 'bat' && !e.air);
   for (let i = 0; i < ground.length; i++) {
     for (let j = i + 1; j < ground.length; j++) {
@@ -478,13 +491,15 @@ function separate(state: RoomState): void {
     e.x = clamp(e.x, TILE + r, ROOM_W - TILE - r);
     e.y = clamp(e.y, TILE + r, ROOM_H - TILE - r);
   }
+  // Last: nobody ends the tick inside a rock, crate or pit.
+  if (nav) for (const e of ground) pushOut(e, radiusOf(e), nav.obstacles);
 }
 
 /**
  * Phase 0 rests; phase 1 winds up, aimed at where the player was when it began;
  * phase 2 dashes along that line until the dash ends or it hits a wall.
  */
-function charge(state: RoomState, e: Enemy): void {
+function charge(state: RoomState, e: Enemy, nav: Nav | null): void {
   if (e.phase === 0) {
     if (--e.timer > 0) return;
     const p = state.player;
@@ -502,12 +517,7 @@ function charge(state: RoomState, e: Enemy): void {
     e.timer = CHARGER_DASH;
     return;
   }
-  const r = radiusOf(e), travel = ENEMY.charger.speed * DT;
-  const x = clamp(e.x + e.vx * travel, TILE + r, ROOM_W - TILE - r);
-  const y = clamp(e.y + e.vy * travel, TILE + r, ROOM_H - TILE - r);
-  const hitWall = x !== e.x + e.vx * travel || y !== e.y + e.vy * travel;
-  e.x = x;
-  e.y = y;
+  const hitWall = dash(e, ENEMY.charger.speed * DT, nav);
   if (--e.timer <= 0 || hitWall) {
     e.phase = 0;
     e.timer = CHARGER_REST;
@@ -579,7 +589,7 @@ function startLeap(e: Enemy): void {
  * chases the player, then it lands with a slam and a ring of shots. Enraged: a wider fan
  * and two leaps in a row.
  */
-function ogre(state: RoomState, e: Enemy): void {
+function ogre(state: RoomState, e: Enemy, nav: Nav | null): void {
   const p = state.player;
   if (e.phase === 3) {
     const dx = p.x - e.x, dy = p.y - e.y;
@@ -619,12 +629,7 @@ function ogre(state: RoomState, e: Enemy): void {
     e.timer = OGRE_DASH_TICKS;
     return;
   }
-  const r = radiusOf(e), travel = OGRE_DASH_SPEED * DT;
-  const x = clamp(e.x + e.vx * travel, TILE + r, ROOM_W - TILE - r);
-  const y = clamp(e.y + e.vy * travel, TILE + r, ROOM_H - TILE - r);
-  const hitWall = x !== e.x + e.vx * travel || y !== e.y + e.vy * travel;
-  e.x = x;
-  e.y = y;
+  const hitWall = dash(e, OGRE_DASH_SPEED * DT, nav);
   if (--e.timer > 0 && !hitWall) return;
   e.count = (e.count ?? 1) - 1;
   if (e.count > 0) {
@@ -640,8 +645,15 @@ function ogre(state: RoomState, e: Enemy): void {
   e.timer = OGRE_REST;
 }
 
+/** One tick of a dash along (vx, vy); true when a wall or a block cut it short. */
+function dash(e: Enemy, travel: number, nav: Nav | null): boolean {
+  const tx = e.x + e.vx * travel, ty = e.y + e.vy * travel;
+  moveBody(e, e.vx * travel, e.vy * travel, radiusOf(e), nav?.obstacles);
+  return e.x !== tx || e.y !== ty;
+}
+
 /** Esqueleto: keeps its distance by moving sideways to the player, fires a 3-shot spread. */
-function skeleton(state: RoomState, e: Enemy): void {
+function skeleton(state: RoomState, e: Enemy, nav: Nav | null): void {
   const p = state.player;
   e.timer2 = (e.timer2 ?? SKELETON_TURN) - 1;
   if (e.timer2 <= 0) {
@@ -651,9 +663,8 @@ function skeleton(state: RoomState, e: Enemy): void {
   const dx = p.x - e.x, dy = p.y - e.y;
   const dist = Math.hypot(dx, dy) || 1;
   const side = e.phase === 0 ? 1 : -1;
-  const r = radiusOf(e), travel = ENEMY.skeleton.speed * DT;
-  e.x = clamp(e.x + (-dy / dist) * side * travel, TILE + r, ROOM_W - TILE - r);
-  e.y = clamp(e.y + (dx / dist) * side * travel, TILE + r, ROOM_H - TILE - r);
+  const travel = ENEMY.skeleton.speed * DT;
+  moveBody(e, (-dy / dist) * side * travel, (dx / dist) * side * travel, radiusOf(e), nav?.obstacles);
   if (--e.timer > 0) return;
   const aim = Math.atan2(dy, dx);
   for (let i = -1; i <= 1; i++) enemyShot(state, e, aim + i * SPREAD_WIDE, ENEMY_SHOT_SPEED);
@@ -739,15 +750,22 @@ function hitPlayer(state: RoomState, stats: Stats): void {
   });
 }
 
-/** Walks straight at the player; stops when touching. */
-function chase(state: RoomState, e: Enemy, speed = ENEMY[e.kind].speed): void {
+/**
+ * Walks at the player; stops when touching. Around blocks it follows the room's flow field
+ * and slides along them instead of walking through.
+ */
+function chase(state: RoomState, e: Enemy, speed = ENEMY[e.kind].speed, nav: Nav | null = null): void {
   if (touching(e, state)) return;
-  const p = state.player;
-  const dx = p.x - e.x, dy = p.y - e.y;
+  const goal = nav ? waypoint(nav.field, nav.obstacles, e, state.player, radiusOf(e)) : state.player;
+  const dx = goal.x - e.x, dy = goal.y - e.y;
   const dist = Math.hypot(dx, dy);
+  if (dist === 0) return;
   const travel = Math.min(speed * DT, dist);
-  e.x += (dx / dist) * travel;
-  e.y += (dy / dist) * travel;
+  if (nav) moveBody(e, (dx / dist) * travel, (dy / dist) * travel, radiusOf(e), nav.obstacles);
+  else {
+    e.x += (dx / dist) * travel;
+    e.y += (dy / dist) * travel;
+  }
 }
 
 /** Flies in a straight line, bounces off walls, picks a new random direction every BAT_TURN_TICKS. */

@@ -1,14 +1,41 @@
-import { ROOM_COLS, ROOM_H, ROOM_ROWS, ROOM_W, TILE } from './constants';
+import { ROOM_COLS, ROOM_H, ROOM_ROWS, ROOM_W, SPIKE_PERIOD, SPIKE_UP, SPIKE_WARN, TILE, TURRET_PERIOD, TURRET_WARN } from './constants';
 import type { Block, BlockKind, Obstacle } from './types';
 
-/** Rocks, crates and pits stop anyone walking. */
+/** Rocks, crates, pits, dart traps and chests stop anyone walking. */
 export function blocksWalk(kind: BlockKind): boolean {
-  return kind === 'rock' || kind === 'crate' || kind === 'pit';
+  return kind === 'rock' || kind === 'crate' || kind === 'pit' || kind === 'turret' || kind === 'chest';
 }
 
-/** Rocks and crates stop shots; shots fly over pits. */
+/** Rocks, crates, dart traps and chests stop shots; shots fly over pits. */
 export function blocksShots(kind: BlockKind): boolean {
-  return kind === 'rock' || kind === 'crate';
+  return kind === 'rock' || kind === 'crate' || kind === 'turret' || kind === 'chest';
+}
+
+/**
+ * How far up a spike tile is: 0 flat, 1 and 2 rising (the warning), 3 up (it hurts).
+ * Plain spikes are always up; rhythmic ones follow the beat; switched off, all lie flat.
+ */
+export function spikeStage(tick: number, phase: 0 | 1 | undefined, off: boolean): 0 | 1 | 2 | 3 {
+  if (phase === undefined) return 3;
+  if (off) return 0;
+  const t = (tick + phase * SPIKE_UP) % SPIKE_PERIOD;
+  if (t >= SPIKE_PERIOD - SPIKE_UP) return 3;
+  if (t >= SPIKE_PERIOD - SPIKE_UP - SPIKE_WARN / 2) return 2;
+  if (t >= SPIKE_PERIOD - SPIKE_UP - SPIKE_WARN) return 1;
+  return 0;
+}
+
+/** Each dart trap keeps its own beat, so a row of them does not fire as one. */
+const turretBeat = (b: Block, tick: number) => (tick + b.col * 11 + b.row * 7) % TURRET_PERIOD;
+
+/** A dart trap shoots on this tick. */
+export function turretFires(b: Block, tick: number): boolean {
+  return turretBeat(b, tick) === 0;
+}
+
+/** One of the TURRET_WARN ticks before a dart trap shoots (it flashes). */
+export function turretWarning(b: Block, tick: number): boolean {
+  return turretBeat(b, tick) >= TURRET_PERIOD - TURRET_WARN;
 }
 
 /** The tile a block stands on, in world px. */
@@ -21,10 +48,10 @@ export function walkObstacles(blocks: Block[]): Obstacle[] {
   return blocks.filter((b) => blocksWalk(b.kind)).map(tileRect);
 }
 
-/** True when the point stands on a spikes tile. */
-export function onSpikes(blocks: Block[], x: number, y: number): boolean {
+/** True when the point stands on a spikes tile that is up on this tick. */
+export function onSpikes(blocks: Block[], x: number, y: number, tick = 0, off = false): boolean {
   const col = Math.floor(x / TILE), row = Math.floor(y / TILE);
-  return blocks.some((b) => b.kind === 'spikes' && b.col === col && b.row === row);
+  return blocks.some((b) => b.kind === 'spikes' && b.col === col && b.row === row && spikeStage(tick, b.phase, off) === 3);
 }
 
 /**

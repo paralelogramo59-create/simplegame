@@ -1,5 +1,5 @@
 import { CRATE_HP } from './constants';
-import type { Block, BlockKind, Role } from './types';
+import type { Block, BlockKind, Dir, Role } from './types';
 
 /**
  * A handmade room: the 13×7 tiles inside the walls, one string per row. Layout cell
@@ -24,7 +24,14 @@ export const SLOT_WEIGHT: Record<Role, number> = { walker: 1, shooter: 1, flyer:
 /** Where a swarm slot's three enemies stand, in px from the slot's tile centre: their bodies stay inside that tile. */
 export const SWARM_OFFSETS: readonly (readonly [number, number])[] = [[-4, -3], [4, -3], [0, 4]];
 
-const BLOCK: Record<string, BlockKind> = { '#': 'rock', c: 'crate', o: 'pit', '^': 'spikes' };
+const BLOCK: Record<string, BlockKind> = {
+  '#': 'rock', c: 'crate', o: 'pit', '^': 'spikes', x: 'spikes', y: 'spikes', b: 'button', k: 'chest',
+  U: 'turret', D: 'turret', L: 'turret', R: 'turret',
+};
+const PHASE: Record<string, 0 | 1> = { x: 0, y: 1 };
+const AIM: Record<string, Dir> = { U: 'up', D: 'down', L: 'left', R: 'right' };
+const SWAP_X: Record<string, string> = { L: 'R', R: 'L' };
+const SWAP_Y: Record<string, string> = { U: 'D', D: 'U' };
 const SLOT: Record<string, Role> = { w: 'walker', s: 'shooter', f: 'flyer', h: 'heavy', z: 'swarm' };
 
 export const LAYOUTS: readonly Layout[] = [
@@ -266,10 +273,67 @@ export const ITEM_ROOM_GRID: readonly string[] = [
   '#...........#',
 ];
 
-/** The grid flipped left-right and/or top-bottom. */
+/** The grid flipped left-right and/or top-bottom; dart traps turn with it. */
 export function mirrorGrid(grid: readonly string[], flipX: boolean, flipY: boolean): string[] {
-  const rows = flipY ? [...grid].reverse() : [...grid];
-  return flipX ? rows.map((r) => [...r].reverse().join('')) : rows;
+  let rows = flipY ? [...grid].reverse().map((r) => [...r].map((ch) => SWAP_Y[ch] ?? ch).join('')) : [...grid];
+  if (flipX) rows = rows.map((r) => [...r].reverse().map((ch) => SWAP_X[ch] ?? ch).join(''));
+  return rows;
+}
+
+/**
+ * Challenge rooms: a trap path from the only door to a floor button, with the chest beside
+ * it. Extra legend: `x`/`y` rhythmic spikes up in opposite halves of the beat, `b` button,
+ * `k` chest, `U`/`D`/`L`/`R` a dart trap shooting that way. Authored with the door at the
+ * bottom (`down`) or on the left (`left`); challengeGrid turns them to the real door.
+ */
+export const CHALLENGE_LAYOUTS: readonly { door: 'down' | 'left'; grid: readonly string[] }[] = [
+  { door: 'down', grid: [
+    'bkooooooooooo',
+    '.DoooDoooDooo',
+    '.............',
+    'o#ooo#ooo#oo.',
+    '.x.y.x.y.x.y.',
+    '.oooooooooooo',
+    '.............',
+  ] },
+  { door: 'down', grid: [
+    'ooooooooookbo',
+    'Roooooooooo.o',
+    'oooooooooooyo',
+    'Roooooooooo.o',
+    'oooooooooooxo',
+    'ooooooooooo.o',
+    '.............',
+  ] },
+  { door: 'left', grid: [
+    '.o...obkooooo',
+    '.oxo.o.oooooo',
+    '.o.#.Lyoooooo',
+    '.oyo.o.oooooo',
+    '.o.#.Lxoooooo',
+    '.oxo.o.oooooo',
+    '...o...oooooo',
+  ] },
+  { door: 'left', grid: [
+    'oooooooDoooDo',
+    '.....oooooooo',
+    '.....x.y.x.yk',
+    '.....y.x.y.xb',
+    '.....x.y.x.y.',
+    '.....oo#ooo#o',
+    '.....oooooooo',
+  ] },
+];
+
+/**
+ * Challenge layout `index` turned so its door is `door` (`up` flips a `down` layout top to
+ * bottom, `right` flips a `left` one left to right); `flip` mirrors it along the other axis.
+ */
+export function challengeGrid(index: number, door: Dir, flip: boolean): string[] {
+  const l = CHALLENGE_LAYOUTS[index];
+  const vertical = door === 'down' || door === 'up';
+  if (vertical !== (l.door === 'down')) throw new Error(`challenge layout ${index} has its door ${l.door}, not ${door}`);
+  return vertical ? mirrorGrid(l.grid, flip, door === 'up') : mirrorGrid(l.grid, door === 'right', flip);
 }
 
 /** A grid's blocks and enemy slots, row by row, in room tile coordinates. */
@@ -279,7 +343,10 @@ export function parseGrid(grid: readonly string[]): { blocks: Block[]; slots: { 
   grid.forEach((line, lr) => [...line].forEach((ch, lc) => {
     const col = lc + 1, row = lr + 1;
     const kind = BLOCK[ch];
-    if (kind) blocks.push(kind === 'crate' ? { col, row, kind, hp: CRATE_HP } : { col, row, kind });
+    if (kind === 'crate') blocks.push({ col, row, kind, hp: CRATE_HP });
+    else if (PHASE[ch] !== undefined) blocks.push({ col, row, kind: 'spikes', phase: PHASE[ch] });
+    else if (AIM[ch]) blocks.push({ col, row, kind: 'turret', dir: AIM[ch] });
+    else if (kind) blocks.push({ col, row, kind });
     else if (SLOT[ch]) slots.push({ role: SLOT[ch], col, row });
   }));
   return { blocks, slots };

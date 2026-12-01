@@ -134,6 +134,16 @@ export const CRATE_HP = 3;
 /** Standing on spikes hurts this much (half a heart), through the normal invulnerability. */
 export const SPIKE_DAMAGE = 1;
 
+/** Rhythmic spikes: a beat of SPIKE_PERIOD ticks, up for the last SPIKE_UP, rising (a warning) for SPIKE_WARN before. */
+export const SPIKE_PERIOD = 60;
+export const SPIKE_UP = 30;
+export const SPIKE_WARN = 10;
+/** Dart traps: one dart every TURRET_PERIOD ticks, telegraphed for TURRET_WARN ticks; px/s and px. */
+export const TURRET_PERIOD = 54;
+export const TURRET_WARN = 12;
+export const DART_SPEED = 100;
+export const DART_RANGE = 200;
+
 export const FLOOR_GRID = 7;
 export const FLOOR_ROOMS = 9;
 

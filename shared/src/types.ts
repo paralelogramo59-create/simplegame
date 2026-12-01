@@ -122,7 +122,7 @@ export interface Obstacle {
 export type Dir = 'up' | 'down' | 'left' | 'right';
 
 /** What stands on a floor tile: rocks, crates and pits stop walking; rocks and crates stop shots; debris is a broken crate. */
-export type BlockKind = 'rock' | 'crate' | 'debris' | 'pit' | 'spikes';
+export type BlockKind = 'rock' | 'crate' | 'debris' | 'pit' | 'spikes' | 'turret' | 'button' | 'chest';
 
 /** One obstacle tile in a floor room, in room tile coordinates (the walls are col 0 and 14, row 0 and 8). */
 export interface Block {
@@ -131,6 +131,10 @@ export interface Block {
   kind: BlockKind;
   /** Crates only: damage left before it breaks into debris. */
   hp?: number;
+  /** Rhythmic spikes (challenge rooms): which half of the beat they are up in. Unset: always up. */
+  phase?: 0 | 1;
+  /** Dart traps: which way they shoot. */
+  dir?: Dir;
 }
 
 /** What an enemy slot in a room layout asks for; the floor fills it with a kind of that role. */

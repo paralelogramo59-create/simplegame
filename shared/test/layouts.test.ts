@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import {
   CRATE_HP, DEFAULT_STATS, DOOR_FRONT, DOOR_POINT, ENTER_GRACE, ITEM_ROOM_GRID, LAYOUTS, SLOT_WEIGHT, STAT_CAPS, SWARM_OFFSETS, TILE,
-  createRoom, mirrorGrid, parseGrid, step, type Dir, type Input,
+  CHALLENGE_LAYOUTS, SPIKE_PERIOD, TURRET_PERIOD, TURRET_WARN,
+  challengeGrid, createRoom, freeSpot, mirrorGrid, parseGrid, spikeStage, step, turretFires, turretWarning, type Dir, type Input,
 } from '../src/index';
 
 const ROWS = 7, COLS = 13;
@@ -147,5 +148,80 @@ describe('entering a layout room', () => {
       }
     }
     expect(hurt).toEqual([]);
+  });
+});
+
+const FAMILY = { down: ['down', 'up'], left: ['left', 'right'] } as const;
+/** Every challenge layout, turned to each door it fits, in both flips. */
+const challengeVariants = CHALLENGE_LAYOUTS.flatMap((l, i) => FAMILY[l.door].flatMap((door) =>
+  [false, true].map((flip) => ({ i, door: door as Dir, flip, grid: challengeGrid(i, door, flip) }))));
+const walkBlocked = (ch: string) => '#coUDLRk'.includes(ch);
+
+describe('challenge layouts', () => {
+  it('challenge grids are 7 rows of 13 legend characters, one button, one chest, no enemy slots', () => {
+    expect(CHALLENGE_LAYOUTS.filter((l) => l.door === 'down').length).toBeGreaterThanOrEqual(2);
+    expect(CHALLENGE_LAYOUTS.filter((l) => l.door === 'left').length).toBeGreaterThanOrEqual(2);
+    for (const [i, l] of CHALLENGE_LAYOUTS.entries()) {
+      expect(l.grid, `challenge ${i}`).toHaveLength(ROWS);
+      for (const row of l.grid) expect(row, `challenge ${i}`).toMatch(/^[.#co^xybkUDLR]{13}$/);
+      const all = l.grid.join('');
+      expect(all.split('b').length - 1, `challenge ${i}`).toBe(1);
+      expect(all.split('k').length - 1, `challenge ${i}`).toBe(1);
+      expect(parseGrid(l.grid).slots).toEqual([]);
+    }
+  });
+
+  it('keep the door front plain floor and the button and the reward spot reachable', () => {
+    for (const v of challengeVariants) {
+      const label = `challenge ${v.i} ${v.door} ${v.flip}`;
+      const front = DOOR_FRONT[v.door];
+      expect(cellOf(v.grid, front.col, front.row), label).toBe('.');
+      const { blocks } = parseGrid(v.grid);
+      const seen = new Set([`${front.col},${front.row}`]);
+      const queue = [[front.col, front.row]];
+      while (queue.length) {
+        const [c, r] = queue.shift()!;
+        for (const [dc, dr] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
+          const nc = c + dc, nr = r + dr;
+          if (nc < 1 || nr < 1 || nc > COLS || nr > ROWS || seen.has(`${nc},${nr}`) || walkBlocked(cellOf(v.grid, nc, nr))) continue;
+          seen.add(`${nc},${nr}`);
+          queue.push([nc, nr]);
+        }
+      }
+      const button = blocks.find((b) => b.kind === 'button')!;
+      const chest = blocks.find((b) => b.kind === 'chest')!;
+      const spot = freeSpot(blocks, chest.col * TILE + 8, chest.row * TILE + 8);
+      expect(seen.has(`${button.col},${button.row}`), `${label} button`).toBe(true);
+      expect(seen.has(`${Math.floor(spot.x / TILE)},${Math.floor(spot.y / TILE)}`), `${label} reward`).toBe(true);
+    }
+  });
+
+  it('mirrorGrid turns dart traps with the flip', () => {
+    const grid = ['R...........U', ...Array(5).fill('.............'), 'L...........D'];
+    expect(mirrorGrid(grid, true, false)[0]).toBe('U...........L');
+    expect(mirrorGrid(grid, false, true)[0]).toBe('L...........U');
+    expect(mirrorGrid(grid, false, true)[6]).toBe('R...........D');
+    expect(parseGrid(grid).blocks.filter((b) => b.kind === 'turret').map((b) => b.dir)).toEqual(['right', 'up', 'left', 'down']);
+  });
+
+  it('spikeStage follows the 60-tick rhythm with a warning, and phases alternate', () => {
+    const stages = Array.from({ length: 60 }, (_, t) => spikeStage(t, 0, false));
+    expect(stages.slice(0, 20).every((s) => s === 0)).toBe(true);
+    expect(stages.slice(20, 25).every((s) => s === 1)).toBe(true);
+    expect(stages.slice(25, 30).every((s) => s === 2)).toBe(true);
+    expect(stages.slice(30, 60).every((s) => s === 3)).toBe(true);
+    for (let t = 0; t < 120; t++) expect(spikeStage(t, 1, false)).toBe(spikeStage(t + 30, 0, false));
+    expect(spikeStage(45, 0, true)).toBe(0);
+    expect(spikeStage(5, undefined, false)).toBe(3);
+    expect(SPIKE_PERIOD).toBe(60);
+  });
+
+  it('turretFires once every TURRET_PERIOD ticks and warns TURRET_WARN ticks before', () => {
+    const b = { col: 3, row: 2, kind: 'turret' as const, dir: 'right' as const };
+    const fires = Array.from({ length: TURRET_PERIOD * 3 }, (_, t) => t).filter((t) => turretFires(b, t));
+    expect(fires).toHaveLength(3);
+    expect(fires[1] - fires[0]).toBe(TURRET_PERIOD);
+    const warn = Array.from({ length: TURRET_PERIOD }, (_, i) => fires[1] - TURRET_PERIOD + i).filter((t) => turretWarning(b, t));
+    expect(warn).toEqual(Array.from({ length: TURRET_WARN }, (_, i) => fires[1] - TURRET_WARN + i));
   });
 });

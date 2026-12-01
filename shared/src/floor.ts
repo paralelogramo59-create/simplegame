@@ -1,6 +1,6 @@
 import { BOSS_KINDS, FLOOR_GRID, FLOOR_ROOMS, ROOM_H, ROOM_W, TILE } from './constants';
 import { floorItemPool } from './items';
-import { ITEM_ROOM_GRID, LAYOUTS, SWARM_OFFSETS, mirrorGrid, parseGrid } from './layouts';
+import { CHALLENGE_LAYOUTS, ITEM_ROOM_GRID, LAYOUTS, SWARM_OFFSETS, challengeGrid, mirrorGrid, parseGrid } from './layouts';
 import { createRng } from './rng';
 import type { Dir, EnemyKind, FloorLayout, Role, RoomSpec } from './types';
 
@@ -81,7 +81,8 @@ function tryLayout(seed: number, rng: () => number): FloorLayout | null {
 
 /**
  * Adds the challenge room on a free grid cell whose only neighbour is the start or a normal
- * room, so it is a dead end that changes nothing else; null when no cell fits.
+ * room, so it is a dead end that changes nothing else, with a challenge layout turned to its
+ * door; null when no cell fits.
  */
 function attachChallenge(rooms: RoomSpec[], at: Map<number, RoomSpec>, key: (gx: number, gy: number) => number, rng: () => number): RoomSpec | null {
   const spots: { gx: number; gy: number; dir: Dir; parent: RoomSpec }[] = [];
@@ -100,7 +101,10 @@ function attachChallenge(rooms: RoomSpec[], at: Map<number, RoomSpec>, key: (gx:
   }
   if (spots.length === 0) return null;
   const { gx, gy, dir, parent } = spots[Math.floor(rng() * spots.length)];
-  const room: RoomSpec = { id: rooms.length, gx, gy, kind: 'challenge', depth: parent.depth + 1, doors: { [dir]: parent.id }, spawns: [], blocks: [] };
+  const family = CHALLENGE_LAYOUTS.map((l, i) => ({ l, i })).filter(({ l }) => (l.door === 'down') === (dir === 'down' || dir === 'up'));
+  const { i } = family[Math.floor(rng() * family.length)];
+  const blocks = parseGrid(challengeGrid(i, dir, rng() < 0.5)).blocks;
+  const room: RoomSpec = { id: rooms.length, gx, gy, kind: 'challenge', depth: parent.depth + 1, doors: { [dir]: parent.id }, spawns: [], blocks };
   parent.doors[OPPOSITE[dir]] = room.id;
   rooms.push(room);
   at.set(key(gx, gy), room);

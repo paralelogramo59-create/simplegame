@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   generateFloor, floorItemPool, isBoss, mirrorGrid, parseGrid, DOOR_POINT, FLOOR_GRID, FLOOR_ROOMS,
-  ITEM_ROOM_GRID, LAYOUTS, ROLE_POOL, SWARM_OFFSETS, TILE,
+  CHALLENGE_LAYOUTS, ITEM_ROOM_GRID, LAYOUTS, ROLE_POOL, SWARM_OFFSETS, TILE, challengeGrid,
   type Dir, type FloorLayout, type Role, type RoomSpec,
 } from '../src/index';
 
@@ -50,6 +50,17 @@ describe('generateFloor', () => {
         }
       }
       expect(seen.size).toBe(FLOOR_ROOMS + 1);
+    }
+  });
+
+  it('gives the challenge room a challenge layout turned to its door', () => {
+    for (const seed of SEEDS) {
+      const f = generateFloor(seed);
+      const c = f.rooms[f.challengeId];
+      const door = Object.keys(c.doors)[0] as Dir;
+      const fits = CHALLENGE_LAYOUTS.some((l, i) => (l.door === 'down') === (door === 'down' || door === 'up')
+        && [false, true].some((flip) => JSON.stringify(parseGrid(challengeGrid(i, door, flip)).blocks) === JSON.stringify(c.blocks)));
+      expect(fits, `seed ${seed}`).toBe(true);
     }
   });
 

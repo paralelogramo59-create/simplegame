@@ -5,7 +5,7 @@ export interface Input {
   aimY: number;
 }
 
-import type { ShotKind } from './shots';
+import type { Beam, ShotKind } from './shots';
 
 export interface Stats {
   maxHp: number;
@@ -119,6 +119,10 @@ export interface Bullet {
   homing?: number;
   /** Drawn as something other than a plain shot: a dart from a dart trap. */
   look?: 'dart';
+  /** A shot item's bullet: a firecracker, a slipper or a ghost shot. */
+  kind?: 'bomba' | 'bumerangue' | 'lencol';
+  /** A slipper on its way back. */
+  back?: boolean;
 }
 
 /** A solid block in a duel arena, in world px (tile-aligned). */
@@ -198,6 +202,8 @@ export interface RoomState {
   /** Telegraphed area attacks; emptied when the room is cleared. */
   hazards: Hazard[];
   pickups: Pickup[];
+  /** Lasers, bolts, gas beams and blasts on screen (see Beam). */
+  beams: Beam[];
   /** Obstacle tiles; empty in rooms without a layout (and in duels). */
   blocks: Block[];
   nextId: number;

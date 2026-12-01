@@ -75,6 +75,18 @@ export function freeSpot(blocks: Block[], x: number, y: number): { x: number; y:
   return best ?? { x, y };
 }
 
+/** A blast breaks the rocks and crates whose tile it reaches into debris; nothing else breaks. */
+export function blastBlocks(blocks: Block[], x: number, y: number, r: number): void {
+  for (const b of blocks) {
+    if (b.kind !== 'rock' && b.kind !== 'crate') continue;
+    const nx = Math.max(b.col * TILE, Math.min(x, b.col * TILE + TILE));
+    const ny = Math.max(b.row * TILE, Math.min(y, b.row * TILE + TILE));
+    if (Math.hypot(nx - x, ny - y) > r) continue;
+    b.kind = 'debris';
+    delete b.hp;
+  }
+}
+
 /** A shot's damage on a block: a crate loses it and breaks into debris at 0; nothing else changes. */
 export function hitBlock(b: Block, damage: number): void {
   if (b.kind !== 'crate') return;

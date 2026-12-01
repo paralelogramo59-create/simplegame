@@ -69,7 +69,8 @@ import {
   VAMPIRE_HITS,
   isBoss,
 } from './constants';
-import { blocksShots, flowField, hitBlock, onSpikes, pushOut, tileRect, turretFires, walkObstacles, waypoint } from './blocks';
+import { blastBlocks, blocksShots, flowField, hitBlock, onSpikes, pushOut, tileRect, turretFires, walkObstacles, waypoint } from './blocks';
+import { BOOMERANG_RETURN, explode, steerBoomerangs, stepBeams, type ShotWorld } from './shots';
 import { createRng, rand } from './rng';
 import type { Bullet, Dir, Enemy, EnemyKind, Hazard, Input, Obstacle, Player, RoomState, Stats } from './types';
 
@@ -95,6 +96,7 @@ export function createRoom(seed: number, stats: Stats): RoomState {
     enemyBullets: [],
     hazards: [],
     pickups: [],
+    beams: [],
     blocks: [],
     nextId: 1,
     cleared: false,
@@ -154,14 +156,19 @@ export function step(state: RoomState, input: Input, stats: Stats): void {
 
   applyMove(p, input, stats.speed, walkObstacles(state.blocks));
 
-  fireShots(state, p, input, stats, state.bullets);
-  // A pierced enemy is no longer a target: the shot goes on to the next one.
-  steerBullets(state.bullets, (b) => state.enemies.filter((e) => !e.air && !b.hits.includes(e.id)));
   // Rocks and crates stop shots; the player's shots wear crates down.
   const solid = state.blocks.filter((b) => blocksShots(b.kind));
   const shotRects = solid.map(tileRect);
-  state.bullets = moveBullets(state.bullets, shotRects, (i, b) => hitBlock(solid[i], b.damage));
-  hitEnemies(state, stats);
+  const world = floorWorld(state, stats, shotRects);
+  const nextId = () => state.nextId++;
+  fireShots(state, p, input, stats, state.bullets);
+  // A pierced enemy is no longer a target: the shot goes on to the next one.
+  steerBullets(state.bullets, (b) => state.enemies.filter((e) => !e.air && !b.hits.includes(e.id)));
+  state.bullets = steerBoomerangs(state.bullets, () => p);
+  state.bullets = moveBullets(state.bullets, shotRects, (i, b) => { if (b.kind !== 'bomba') hitBlock(solid[i], b.damage); },
+    (b) => { if (b.kind === 'bomba') explode(b, world, state.beams, nextId); });
+  hitEnemies(state, stats, world);
+  state.beams = stepBeams(state.beams);
   enrage(state);
   // Only bosses make area attacks; when the boss dies, its fire, blobs and puddles go with it.
   if (state.hazards.length > 0 && !state.enemies.some((e) => isBoss(e.kind))) state.hazards = [];
@@ -214,6 +221,22 @@ export function moveBody(p: { x: number; y: number }, dx: number, dy: number, r:
   }
 }
 
+/** What the player's shots meet on a floor: the room's blockers and its enemies on the ground. */
+function floorWorld(state: RoomState, stats: Stats, blockers: Obstacle[]): ShotWorld {
+  return {
+    blockers,
+    targets: state.enemies.filter((e) => !e.air).map((e) => ({ key: e.id, x: e.x, y: e.y, r: radiusOf(e) })),
+    hit: (key, damage) => {
+      const e = state.enemies.find((x) => x.id === key);
+      if (!e) return;
+      e.hp -= damage;
+      landedHit(state.player, stats);
+    },
+    blast: (x, y, r) => blastBlocks(state.blocks, x, y, r),
+    home: state.player,
+  };
+}
+
 /** Counts the fire cooldown down and, when aiming and ready, appends the player's shots to `out`. */
 export function fireShots(state: { nextId: number }, p: Player, input: Input, stats: Stats, out: Bullet[]): void {
   if (p.fireCooldown > 0) p.fireCooldown--;
@@ -222,6 +245,9 @@ export function fireShots(state: { nextId: number }, p: Player, input: Input, st
   if (len === 0 || p.fireCooldown > 0) return;
   const base = Math.atan2(aim.y, aim.x);
   const ttl = Math.round((stats.range / stats.shotSpeed) * TICK_RATE);
+  const kind = stats.shot === 'bomba' || stats.shot === 'bumerangue' || stats.shot === 'lencol' ? stats.shot : undefined;
+  // A slipper comes back on its own: no bounce, no homing; it goes through what it hits.
+  const slipper = kind === 'bumerangue';
   for (let i = 0; i < stats.shotCount; i++) {
     const angle = base + (i - (stats.shotCount - 1) / 2) * SPREAD;
     out.push({
@@ -233,10 +259,11 @@ export function fireShots(state: { nextId: number }, p: Player, input: Input, st
       ttl,
       radius: stats.shotSize,
       damage: stats.damage,
-      pierce: stats.pierce,
+      pierce: slipper ? 1 : stats.pierce,
       hits: [],
-      ...(stats.bounce > 0 ? { bounces: stats.bounce } : {}),
-      ...(stats.homing > 0 ? { homing: HOMING_TURN } : {}),
+      ...(kind ? { kind } : {}),
+      ...(stats.bounce > 0 && !slipper ? { bounces: stats.bounce } : {}),
+      ...(stats.homing > 0 && !slipper ? { homing: HOMING_TURN } : {}),
     });
   }
   p.fireCooldown = stats.fireDelay;
@@ -247,20 +274,40 @@ export function fireShots(state: { nextId: number }, p: Player, input: Input, st
  * still have a bounce (then they reflect on the side they hit). `onBlock` hears every
  * touch of an obstacle, by its index (a crate takes the shot's damage).
  */
-export function moveBullets(bullets: Bullet[], obstacles: Obstacle[] = [], onBlock?: (index: number, b: Bullet) => void): Bullet[] {
+export function moveBullets(
+  bullets: Bullet[],
+  obstacles: Obstacle[] = [],
+  onBlock?: (index: number, b: Bullet) => void,
+  onEnd?: (b: Bullet) => void,
+): Bullet[] {
+  /** A slipper on its way out turns back instead of ending; anything else ends. */
+  const stop = (b: Bullet, px: number, py: number): boolean => {
+    if (b.kind === 'bumerangue' && !b.back) {
+      b.back = true;
+      b.hits = [];
+      b.ttl = BOOMERANG_RETURN;
+      b.x = px;
+      b.y = py;
+      return true;
+    }
+    onEnd?.(b);
+    return false;
+  };
   return bullets.filter((b) => {
     const px = b.x, py = b.y;
     b.x += b.vx * DT;
     b.y += b.vy * DT;
     b.ttl--;
-    if (b.ttl <= 0) return false;
-    for (let i = 0; i < obstacles.length; i++) {
+    if (b.ttl <= 0) return stop(b, b.x, b.y);
+    // Ghost shots and slippers coming home pass through obstacles (not walls).
+    const solid = b.kind !== 'lencol' && !b.back ? obstacles : [];
+    for (let i = 0; i < solid.length; i++) {
       const o = obstacles[i];
       const inX = b.x > o.x - b.radius && b.x < o.x + o.w + b.radius;
       const inY = b.y > o.y - b.radius && b.y < o.y + o.h + b.radius;
       if (!inX || !inY) continue;
       onBlock?.(i, b);
-      if ((b.bounces ?? 0) <= 0) return false;
+      if ((b.bounces ?? 0) <= 0) return stop(b, px, py);
       b.bounces = (b.bounces ?? 0) - 1;
       const wasInX = px > o.x - b.radius && px < o.x + o.w + b.radius;
       if (!wasInX) {
@@ -276,7 +323,7 @@ export function moveBullets(bullets: Bullet[], obstacles: Obstacle[] = [], onBlo
     const minY = TILE + b.radius, maxY = ROOM_H - TILE - b.radius;
     const outX = b.x < minX || b.x > maxX, outY = b.y < minY || b.y > maxY;
     if (!outX && !outY) return true;
-    if ((b.bounces ?? 0) <= 0) return false;
+    if ((b.bounces ?? 0) <= 0) return stop(b, clamp(b.x, minX, maxX), clamp(b.y, minY, maxY));
     b.bounces = (b.bounces ?? 0) - 1;
     if (outX) {
       b.vx = -b.vx;
@@ -323,11 +370,16 @@ export function steerBullets(bullets: Bullet[], targetsFor: (b: Bullet) => { x: 
  * A bullet hits the first enemy it overlaps. Without pierce it is consumed;
  * with pierce it keeps flying and never hits the same enemy twice.
  */
-function hitEnemies(state: RoomState, stats: Stats): void {
+function hitEnemies(state: RoomState, stats: Stats, world: ShotWorld): void {
   state.bullets = state.bullets.filter((b) => {
     const target = state.enemies.find((e) =>
       !e.air && !b.hits.includes(e.id) && Math.hypot(e.x - b.x, e.y - b.y) < b.radius + radiusOf(e));
     if (!target) return true;
+    // A firecracker goes off on the first enemy it touches; its blast does the damage.
+    if (b.kind === 'bomba') {
+      explode(b, world, state.beams, () => state.nextId++);
+      return false;
+    }
     target.hp -= b.damage;
     landedHit(state.player, stats);
     if (b.pierce <= 0) return false;

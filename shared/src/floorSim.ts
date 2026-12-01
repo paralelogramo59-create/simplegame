@@ -91,6 +91,7 @@ function buildRoom(f: FloorState, roomId: number, player: Player, tick: number):
     enemyBullets: [],
     hazards: [],
     pickups: [],
+    beams: [],
     blocks: f.blocks[roomId],
     nextId: 1,
     cleared: false,

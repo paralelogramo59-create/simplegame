@@ -129,6 +129,11 @@ export const SHIELD_RECHARGE = 240;
 export const VAMPIRE_HITS = 3;
 export const VAMPIRE_COOLDOWN = 90;
 
+/** Damage a crate takes from the player's shots before it breaks. */
+export const CRATE_HP = 3;
+/** Standing on spikes hurts this much (half a heart), through the normal invulnerability. */
+export const SPIKE_DAMAGE = 1;
+
 export const FLOOR_GRID = 7;
 export const FLOOR_ROOMS = 9;
 
@@ -143,6 +148,14 @@ export const DOOR_TILE: Record<Dir, { col: number; row: number }> = {
   down: { col: 7, row: 8 },
   left: { col: 0, row: 4 },
   right: { col: 14, row: 4 },
+};
+
+/** The floor tile just inside each door: a layout keeps it plain floor. */
+export const DOOR_FRONT: Record<Dir, { col: number; row: number }> = {
+  up: { col: 7, row: 1 },
+  down: { col: 7, row: 7 },
+  left: { col: 1, row: 4 },
+  right: { col: 13, row: 4 },
 };
 
 /** Where a player stands just inside each door; also where they appear when entering through it. */

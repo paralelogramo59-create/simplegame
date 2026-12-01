@@ -90,6 +90,7 @@ export function createRoom(seed: number, stats: Stats): RoomState {
     enemyBullets: [],
     hazards: [],
     pickups: [],
+    blocks: [],
     nextId: 1,
     cleared: false,
     grace: 0,

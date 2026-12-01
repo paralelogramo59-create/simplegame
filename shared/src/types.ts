@@ -120,6 +120,21 @@ export interface Obstacle {
 }
 
 export type Dir = 'up' | 'down' | 'left' | 'right';
+
+/** What stands on a floor tile: rocks, crates and pits stop walking; rocks and crates stop shots; debris is a broken crate. */
+export type BlockKind = 'rock' | 'crate' | 'debris' | 'pit' | 'spikes';
+
+/** One obstacle tile in a floor room, in room tile coordinates (the walls are col 0 and 14, row 0 and 8). */
+export interface Block {
+  col: number;
+  row: number;
+  kind: BlockKind;
+  /** Crates only: damage left before it breaks into debris. */
+  hp?: number;
+}
+
+/** What an enemy slot in a room layout asks for; the floor fills it with a kind of that role. */
+export type Role = 'walker' | 'shooter' | 'flyer' | 'heavy' | 'swarm';
 export type RoomKind = 'start' | 'normal' | 'item' | 'boss';
 
 export interface RoomSpec {
@@ -133,6 +148,8 @@ export interface RoomSpec {
   /** Neighbour room id through each door. */
   doors: Partial<Record<Dir, number>>;
   spawns: { kind: EnemyKind; x: number; y: number }[];
+  /** The room's obstacles, from its layout. */
+  blocks: Block[];
 }
 
 export interface FloorLayout {
@@ -165,6 +182,8 @@ export interface RoomState {
   /** Telegraphed area attacks; emptied when the room is cleared. */
   hazards: Hazard[];
   pickups: Pickup[];
+  /** Obstacle tiles; empty in rooms without a layout (and in duels). */
+  blocks: Block[];
   nextId: number;
   cleared: boolean;
   /** Ticks left during which enemies neither move nor attack. */

@@ -33,7 +33,7 @@ function tryLayout(seed: number, rng: () => number): FloorLayout | null {
   const at = new Map<number, RoomSpec>();
   const key = (gx: number, gy: number) => gy * FLOOR_GRID + gx;
   const add = (gx: number, gy: number, depth: number): RoomSpec => {
-    const room: RoomSpec = { id: rooms.length, gx, gy, kind: 'normal', depth, doors: {}, spawns: [] };
+    const room: RoomSpec = { id: rooms.length, gx, gy, kind: 'normal', depth, doors: {}, spawns: [], blocks: [] };
     rooms.push(room);
     at.set(key(gx, gy), room);
     return room;

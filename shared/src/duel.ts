@@ -1,5 +1,6 @@
 import { INVULN_TICKS, PLAYER_RADIUS } from './constants';
 import { applyMove, fireShots, hurt, landedHit, moveBullets, steerBullets, tickShield, tickVampire } from './sim';
+import { explode, steerBoomerangs, stepBeams, type Beam, type ShotWorld } from './shots';
 import type { Bullet, Input, Obstacle, Player, Stats } from './types';
 
 /** Where each player starts: left and right of the arena's centre line. */
@@ -27,6 +28,8 @@ export interface DuelSim {
   winner: string | null;
   /** The arena's pillars. */
   obstacles: Obstacle[];
+  /** Lasers, bolts, gas beams and blasts on screen, each with its shooter. */
+  beams: (Beam & { owner: string })[];
 }
 
 export function createDuel(players: { id: string; stats: Stats }[], obstacles: Obstacle[] = []): DuelSim {
@@ -47,6 +50,23 @@ export function createDuel(players: { id: string; stats: Stats }[], obstacles: O
     over: false,
     winner: null,
     obstacles,
+    beams: [],
+  };
+}
+
+/**
+ * What a duelist's shots meet: the pillars (which never break) and the other living
+ * duelists; a hit goes through `hurt` and counts for the shooter's Vampiro.
+ */
+function worldFor(sim: DuelSim, shooter: DuelPlayer): ShotWorld {
+  return {
+    blockers: sim.obstacles,
+    targets: sim.players.filter((p) => p.id !== shooter.id && p.hp > 0).map((p) => ({ key: p.id, x: p.x, y: p.y, r: PLAYER_RADIUS })),
+    hit: (key, damage) => {
+      const target = sim.players.find((p) => p.id === key);
+      if (target && hurt(target, damage, target.stats)) landedHit(shooter, shooter.stats);
+    },
+    home: shooter,
   };
 }
 
@@ -71,23 +91,41 @@ export function stepDuel(sim: DuelSim, inputs: Record<string, Input | undefined>
     }
     applyMove(p, input, p.stats.speed, sim.obstacles);
     const shots: Bullet[] = [];
-    fireShots(sim, p, input, p.stats, shots);
+    fireShots(sim, p, input, p.stats, shots, sim.beams, worldFor(sim, p), p.id);
     for (const b of shots) sim.bullets.push({ ...b, owner: p.id });
   }
 
+  const ownerOf = (b: Bullet) => sim.players.find((p) => p.id === (b as DuelBullet).owner);
+  const nextId = () => sim.nextId++;
   steerBullets(sim.bullets, (b) => sim.players.filter((p) => p.id !== (b as DuelBullet).owner && p.hp > 0));
-  sim.bullets = moveBullets(sim.bullets, sim.obstacles) as DuelBullet[];
+  // A slipper goes home to its shooter.
+  sim.bullets = steerBoomerangs(sim.bullets, ownerOf) as DuelBullet[];
+  sim.bullets = moveBullets(sim.bullets, sim.obstacles, undefined, (b) => {
+    const shooter = ownerOf(b);
+    if (b.kind === 'bomba' && shooter) explode(b, worldFor(sim, shooter), sim.beams, nextId);
+  }) as DuelBullet[];
   for (const p of sim.players) if (p.invuln > 0) p.invuln--;
   sim.bullets = sim.bullets.filter((b) => {
     const target = sim.players.find((p) =>
-      p.id !== b.owner && p.hp > 0 && Math.hypot(p.x - b.x, p.y - b.y) < b.radius + PLAYER_RADIUS);
+      p.id !== b.owner && p.hp > 0 && !b.hits.includes(p.id)
+      && Math.hypot(p.x - b.x, p.y - b.y) < b.radius + PLAYER_RADIUS);
     if (!target) return true;
-    if (hurt(target, b.damage, target.stats)) {
-      const shooter = sim.players.find((p) => p.id === b.owner);
-      if (shooter) landedHit(shooter, shooter.stats);
+    const shooter = ownerOf(b);
+    if (b.kind === 'bomba') {
+      if (shooter) explode(b, worldFor(sim, shooter), sim.beams, nextId);
+      return false;
+    }
+    if (hurt(target, b.damage, target.stats) && shooter) landedHit(shooter, shooter.stats);
+    // A slipper flies on and can hit again on its way back.
+    if (b.kind === 'bumerangue') {
+      b.hits.push(target.id);
+      return true;
     }
     return false;
   });
+  // Gas beams burn whoever walks into them, each with its own shooter's reach.
+  sim.beams = sim.players.flatMap((p) =>
+    stepBeams(sim.beams.filter((x) => x.owner === p.id), worldFor(sim, p)) as (Beam & { owner: string })[]);
 
   const down = sim.players.filter((p) => p.hp <= 0);
   if (down.length > 0) {

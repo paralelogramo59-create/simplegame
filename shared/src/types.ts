@@ -115,8 +115,8 @@ export interface Bullet {
   radius: number;
   damage: number;
   pierce: number;
-  /** Enemy ids this bullet already hit (pierce only). */
-  hits: number[];
+  /** Enemy ids (floor) or player ids (duel slippers) this bullet already hit. */
+  hits: (number | string)[];
   /** Wall bounces left (Ricochete). */
   bounces?: number;
   /** Turn rate toward the nearest target, rad/s (Teleguiado). */

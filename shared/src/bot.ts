@@ -1,4 +1,5 @@
 import { createRng, rand } from './rng';
+import { CHARGE_TICKS } from './shots';
 import { generateFloor } from './floor';
 import type { DuelSim } from './duel';
 import type { Input, ItemId } from './types';
@@ -51,6 +52,8 @@ export function botInput(bot: Bot, sim: DuelSim, selfId: string): Input {
   const m = Math.hypot(mx, my) || 1;
   const target = bot.seen[0];
   const aim = Math.atan2(target.y - me.y, target.x - me.x) + (rand(bot) * 2 - 1) * BOT_AIM_ERROR;
+  // Botijão: keep aiming while it charges; let go for a tick once it is full.
+  if (me.stats.shot === 'botijao' && (me.charge ?? 0) >= CHARGE_TICKS) return { moveX: mx / m, moveY: my / m, aimX: 0, aimY: 0 };
   return { moveX: mx / m, moveY: my / m, aimX: Math.cos(aim), aimY: Math.sin(aim) };
 }
 

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import { ITEMS } from '@simplegame/shared';
-import { BLOCK_FRAME, FRAME, GAME_FRAMES, ITEM_FRAME, SHOT_FRAME, SPIKE_FRAMES } from '../src/frames';
+import { BLOCK_FRAME, BUTTON_DOWN, CHEST_OPEN, FRAME, GAME_FRAMES, ITEM_FRAME, SHOT_FRAME, SPIKE_FRAMES } from '../src/frames';
 import { SHOT_LOOKS, shotFrame } from '../src/shots';
 
 interface Atlas { frames: Record<string, { frame: { w: number; h: number } }>; meta: { size: { w: number; h: number } } }
@@ -30,7 +30,7 @@ describe('the game atlas', () => {
     expect(size(atlas, SHOT_FRAME.enemy)).toMatchObject({ w: 28, h: 28 });
   });
   it('has a frame for every shot look', () => {
-    expect(SHOT_LOOKS).toHaveLength(11);
+    expect(SHOT_LOOKS).toHaveLength(12);
     for (const look of SHOT_LOOKS) expect(size(atlas, shotFrame(look)), look).toMatchObject({ w: 28, h: 28 });
   });
   it('has the obstacle frames', () => {
@@ -38,6 +38,12 @@ describe('the game atlas', () => {
     expect(size(atlas, BLOCK_FRAME.debris)).toMatchObject({ w: 64, h: 64 });
     for (const name of [BLOCK_FRAME.crate, BLOCK_FRAME.pit, ...SPIKE_FRAMES]) expect(GAME_FRAMES, name).toContain(name);
     expect(SPIKE_FRAMES).toContain(BLOCK_FRAME.spikes);
+  });
+  it('has the challenge room frames', () => {
+    expect(size(atlas, BLOCK_FRAME.turret)).toMatchObject({ w: 64, h: 64 });
+    expect(size(atlas, shotFrame('dart'))).toMatchObject({ w: 28, h: 28 });
+    for (const name of [BLOCK_FRAME.button, BUTTON_DOWN, ...CHEST_OPEN]) expect(GAME_FRAMES, name).toContain(name);
+    expect(CHEST_OPEN[0]).toBe(BLOCK_FRAME.chest);
   });
   it('fits in 2048 x 2048, so low-end phones can load it', () => {
     expect(atlas.meta.size.w).toBeLessThanOrEqual(2048);

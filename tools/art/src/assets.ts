@@ -53,6 +53,11 @@ export const ASSETS: Asset[] = [
     subject: 'a brick wall with a small hole, a brick wall with a bigger hole, a brick wall with a green banner, a brick wall with a red banner, and a ladder going down through a hole in the stone floor',
   },
   { id: 'door', kind: 'tiles', scale: 2, frames: ['doors_leaf_closed'], subject: 'a closed wooden dungeon door with iron bands and studs, seen from the front' },
+  { id: 'chest', frames: anim('chest_full_open_anim_f').slice(0, 3), subject: 'a wooden treasure chest with iron bands opening: closed, the lid lifting, open with a golden glow inside' },
+  {
+    id: 'button', kind: 'tiles', frames: ['button_red_up', 'button_red_down'],
+    subject: 'a grey stone floor plate with a big glossy red round pressure button in its middle: first the button raised and shiny, then the same plate with the button pressed flat and darker',
+  },
   { id: 'crate', frames: ['crate'], subject: 'a wooden dungeon crate with dark iron corner bands, standing on the floor' },
   {
     id: 'floor-traps', kind: 'tiles', frames: ['hole', ...anim('floor_spikes_anim_f')],
@@ -130,6 +135,14 @@ export const BLOCK_ASSETS: Asset[] = [
   {
     id: 'rock', kind: 'icons', size: 64, subject: 'dungeon floor obstacles seen from the front, each filling its square', frames: ['rock'],
     icons: ['a big grey dungeon boulder with cracks and a little moss'],
+  },
+  {
+    id: 'dart-trap', kind: 'icons', size: 64, subject: 'dungeon trap blocks seen from the front, each filling its square', frames: ['dart_trap'],
+    icons: ['a grey stone block carved as a grim gargoyle face whose open mouth is a dark round hole'],
+  },
+  {
+    id: 'dart', kind: 'icons', size: 28, subject: 'tiny flying projectile sprites seen from above', frames: ['shot_dart'],
+    icons: ['a small wooden dart with a sharp metal tip and red feathers, pointing to the right'],
   },
   {
     id: 'debris', kind: 'icons', size: 64, subject: 'debris lying on a dungeon floor', frames: ['crate_broken'],

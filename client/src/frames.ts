@@ -69,7 +69,15 @@ export const BLOCK_FRAME: Record<BlockKind, string> = {
   debris: 'crate_broken',
   pit: 'hole',
   spikes: SPIKE_FRAMES[3],
+  turret: 'dart_trap',
+  button: 'button_red_up',
+  chest: 'chest_full_open_anim_f0',
 };
+
+/** The challenge room's button once pressed. */
+export const BUTTON_DOWN = 'button_red_down';
+/** The challenge room's chest opening: closed, lid lifting, open. */
+export const CHEST_OPEN = [0, 1, 2].map((i) => `chest_full_open_anim_f${i}`);
 
 /** Every frame drawn at its own size: 4 times its original 0x72 size in the atlas. */
 export const GAME_FRAMES: string[] = [
@@ -78,4 +86,5 @@ export const GAME_FRAMES: string[] = [
   FRAME.playerHit, FRAME.rivalHit, FRAME.heartFull, FRAME.heartHalf, FRAME.heartEmpty, FRAME.exit,
   ...TILE_FRAMES,
   BLOCK_FRAME.crate, BLOCK_FRAME.pit, ...SPIKE_FRAMES,
+  BLOCK_FRAME.button, BUTTON_DOWN, ...CHEST_OPEN,
 ];

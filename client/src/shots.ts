@@ -2,10 +2,10 @@ import type { ItemId } from '@simplegame/shared';
 
 /** What a shot looks like: the default orb, the enemy glob, or the look of an item. */
 export type ShotLook =
-  | 'default' | 'enemy' | 'sauce' | 'pebble' | 'grape' | 'tooth' | 'brick' | 'marble' | 'gum' | 'eye' | 'skewer';
+  | 'default' | 'enemy' | 'sauce' | 'pebble' | 'grape' | 'tooth' | 'brick' | 'marble' | 'gum' | 'eye' | 'skewer' | 'dart';
 
 /** Every look, each a 28x28 frame in the atlas. */
-export const SHOT_LOOKS: ShotLook[] = ['default', 'enemy', 'sauce', 'pebble', 'grape', 'tooth', 'brick', 'marble', 'gum', 'eye', 'skewer'];
+export const SHOT_LOOKS: ShotLook[] = ['default', 'enemy', 'sauce', 'pebble', 'grape', 'tooth', 'brick', 'marble', 'gum', 'eye', 'skewer', 'dart'];
 
 /** The items that change how your shots look. */
 export const SHOT_LOOK: Partial<Record<ItemId, ShotLook>> = {
@@ -31,7 +31,7 @@ export function shotLook(items: readonly string[]): ShotLook {
 
 /** Long shots turn to face where they fly; round ones don't. */
 export function rotates(look: ShotLook): boolean {
-  return look === 'tooth' || look === 'skewer';
+  return look === 'tooth' || look === 'skewer' || look === 'dart';
 }
 
 export function shotFrame(look: ShotLook): string {

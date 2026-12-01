@@ -1,13 +1,26 @@
 import { describe, it, expect } from 'vitest';
 import {
-  generateFloor, floorItemPool, isBoss, DOOR_POINT, FLOOR_GRID, FLOOR_ROOMS, ENEMY,
-  type Dir, type FloorLayout,
+  generateFloor, floorItemPool, isBoss, mirrorGrid, parseGrid, DOOR_POINT, FLOOR_GRID, FLOOR_ROOMS,
+  ITEM_ROOM_GRID, LAYOUTS, ROLE_POOL, SWARM_OFFSETS, TILE,
+  type Dir, type FloorLayout, type Role, type RoomSpec,
 } from '../src/index';
 
 const SEEDS = Array.from({ length: 200 }, (_, i) => i + 1);
 const DELTA: Record<Dir, [number, number]> = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 const OPPOSITE: Record<Dir, Dir> = { up: 'down', down: 'up', left: 'right', right: 'left' };
 const doorCount = (f: FloorLayout, id: number) => Object.keys(f.rooms[id].doors).length;
+const MIRRORS = [[false, false], [true, false], [false, true], [true, true]] as const;
+
+/** The room's blocks are layout i's in that mirror, and every spawn stands on one of its slots. */
+function sameRoom(r: RoomSpec, i: number, fx: boolean, fy: boolean): boolean {
+  const { blocks, slots } = parseGrid(mirrorGrid(LAYOUTS[i].grid, fx, fy));
+  if (JSON.stringify(blocks) !== JSON.stringify(r.blocks)) return false;
+  const spots = slots.flatMap((s) => {
+    const cx = s.col * TILE + TILE / 2, cy = s.row * TILE + TILE / 2;
+    return s.role === 'swarm' ? SWARM_OFFSETS.map(([dx, dy]) => `${cx + dx},${cy + dy}`) : [`${cx},${cy}`];
+  });
+  return JSON.stringify(spots.sort()) === JSON.stringify(r.spawns.map((s) => `${s.x},${s.y}`).sort());
+}
 
 describe('generateFloor', () => {
   it('builds a tree of 9 rooms with symmetric, grid-adjacent doors, for 200 seeds', () => {
@@ -64,46 +77,55 @@ describe('generateFloor', () => {
     expect(generateFloor(12).items).toEqual(floorItemPool(12));
   });
 
-  it('spawns enemies by depth, away from doors and from each other', () => {
+  it("builds normal rooms from layouts of their depth's tier, without repeats while the tier has unused ones", () => {
     for (const seed of SEEDS) {
       const f = generateFloor(seed);
-      for (const r of f.rooms) {
-        if (r.kind === 'start' || r.kind === 'item') {
-          expect(r.spawns).toHaveLength(0);
-          continue;
-        }
-        if (r.kind === 'boss') {
-          expect(r.spawns.map((s) => isBoss(s.kind))).toEqual([true]);
-          const door = Object.keys(r.doors)[0] as Dir;
-          const b = r.spawns[0];
-          expect(Math.hypot(b.x - DOOR_POINT[door].x, b.y - DOOR_POINT[door].y)).toBeGreaterThanOrEqual(40);
-          continue;
-        }
-        // A group of 3 tiny zombies counts as 2; the last pick may overshoot by one.
-        const tinyCount = r.spawns.filter((s) => s.kind === 'tinyZombie').length;
-        expect(tinyCount % 3).toBe(0);
-        const weight = r.spawns.length - tinyCount + (tinyCount / 3) * 2;
-        expect(weight).toBeGreaterThanOrEqual(2 + Math.min(3, r.depth));
-        expect(weight).toBeLessThanOrEqual(3 + Math.min(3, r.depth));
-        const allowed = [
-          'chaser', 'bat', 'tinyZombie',
-          ...(r.depth >= 2 ? ['shooter', 'skeleton', 'pumpkin'] : []),
-          ...(r.depth >= 3 ? ['charger', 'orc'] : []),
-        ];
-        r.spawns.forEach((s, i) => {
-          expect(allowed).toContain(s.kind);
-          const rad = ENEMY[s.kind].radius;
-          expect(s.x).toBeGreaterThanOrEqual(16 + rad);
-          expect(s.x).toBeLessThanOrEqual(240 - 16 - rad);
-          expect(s.y).toBeGreaterThanOrEqual(16 + rad);
-          expect(s.y).toBeLessThanOrEqual(144 - 16 - rad);
-          for (const p of Object.values(DOOR_POINT)) expect(Math.hypot(s.x - p.x, s.y - p.y)).toBeGreaterThanOrEqual(40);
-          r.spawns.slice(i + 1).forEach((o) => {
-            const min = s.kind === 'tinyZombie' && o.kind === 'tinyZombie' ? 10 : 24;
-            expect(Math.hypot(s.x - o.x, s.y - o.y)).toBeGreaterThanOrEqual(min);
-          });
-        });
+      const used = new Map<number, number[]>();
+      for (const r of f.rooms.filter((x) => x.kind === 'normal')) {
+        const tier = Math.min(3, r.depth);
+        const match = LAYOUTS.findIndex((l, i) => l.tier === tier && MIRRORS.some(([fx, fy]) => sameRoom(r, i, fx, fy)));
+        expect(match, `seed ${seed} room ${r.id}`).toBeGreaterThanOrEqual(0);
+        used.set(tier, [...(used.get(tier) ?? []), match]);
       }
+      for (const [tier, ids] of used) {
+        const available = LAYOUTS.filter((l) => l.tier === tier).length;
+        if (ids.length <= available) expect(new Set(ids).size, `seed ${seed} tier ${tier}`).toBe(ids.length);
+      }
+    }
+  });
+
+  it("spawns one enemy of the slot's role per slot, three for a swarm", () => {
+    for (const seed of SEEDS) {
+      const f = generateFloor(seed);
+      for (const r of f.rooms.filter((x) => x.kind === 'normal')) {
+        const roles = new Map(r.spawns.map((s) => [s.kind, (Object.keys(ROLE_POOL) as Role[]).find((role) => ROLE_POOL[role].includes(s.kind))!]));
+        const swarm = r.spawns.filter((s) => roles.get(s.kind) === 'swarm').length;
+        expect(swarm % 3).toBe(0);
+        expect(r.spawns.length - swarm + (swarm / 3) * 2, `seed ${seed} room ${r.id}`).toBe(2 + Math.min(3, r.depth));
+        for (const s of r.spawns) expect(roles.get(s.kind), s.kind).toBeDefined();
+      }
+    }
+  });
+
+  it('start and boss rooms have no blocks; the item room uses ITEM_ROOM_GRID', () => {
+    for (const seed of SEEDS) {
+      const f = generateFloor(seed);
+      expect(f.rooms[f.startId].blocks).toEqual([]);
+      expect(f.rooms[f.bossId].blocks).toEqual([]);
+      expect(f.rooms[f.itemRoomId].blocks).toEqual(parseGrid(ITEM_ROOM_GRID).blocks);
+      expect(f.rooms[f.startId].spawns).toEqual([]);
+      expect(f.rooms[f.itemRoomId].spawns).toEqual([]);
+    }
+  });
+
+  it('puts the boss past the centre, away from its door', () => {
+    for (const seed of SEEDS) {
+      const f = generateFloor(seed);
+      const r = f.rooms[f.bossId];
+      expect(r.spawns.map((s) => isBoss(s.kind))).toEqual([true]);
+      const door = Object.keys(r.doors)[0] as Dir;
+      const b = r.spawns[0];
+      expect(Math.hypot(b.x - DOOR_POINT[door].x, b.y - DOOR_POINT[door].y)).toBeGreaterThanOrEqual(40);
     }
   });
 });

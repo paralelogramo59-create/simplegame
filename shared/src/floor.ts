@@ -1,14 +1,13 @@
-import { BOSS_KINDS, DOOR_POINT, ENEMY, FLOOR_GRID, FLOOR_ROOMS, ROOM_H, ROOM_W, TILE } from './constants';
+import { BOSS_KINDS, FLOOR_GRID, FLOOR_ROOMS, ROOM_H, ROOM_W, TILE } from './constants';
 import { floorItemPool } from './items';
+import { ITEM_ROOM_GRID, LAYOUTS, SWARM_OFFSETS, mirrorGrid, parseGrid } from './layouts';
 import { createRng } from './rng';
-import type { Dir, EnemyKind, FloorLayout, RoomSpec } from './types';
+import type { Dir, EnemyKind, FloorLayout, Role, RoomSpec } from './types';
 
 export const DIRS: Dir[] = ['up', 'right', 'down', 'left'];
 export const OPPOSITE: Record<Dir, Dir> = { up: 'down', down: 'up', left: 'right', right: 'left' };
 const DELTA: Record<Dir, [number, number]> = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 
-const DOOR_CLEARANCE = 40;
-const SPAWN_SPACING = 24;
 const BOSS_OFFSET = 32;
 const MAX_ATTEMPTS = 1000;
 
@@ -69,38 +68,47 @@ function tryLayout(seed: number, rng: () => number): FloorLayout | null {
   boss.kind = 'boss';
   item.kind = 'item';
 
+  const used = new Set<number>();
   for (const room of rooms) {
-    if (room.kind === 'normal') room.spawns = normalSpawns(room.depth, rng);
+    if (room.kind === 'normal') fillFromLayout(room, used, rng);
   }
+  item.blocks = parseGrid(ITEM_ROOM_GRID).blocks;
   // Drawn last, so the rest of the floor stays what it was for this seed.
   boss.spawns = [bossSpawn(boss, BOSS_KINDS[Math.floor(rng() * BOSS_KINDS.length)])];
   return { seed, rooms, startId: start.id, bossId: boss.id, itemRoomId: item.id, items: floorItemPool(seed) };
 }
 
-/** Tiny zombies come in threes, this far apart, and the group counts as two enemies. */
-const TINY_GROUP = [[0, 0], [12, 0], [6, 10]] as const;
+/** The kinds that can fill each enemy slot of a layout. */
+export const ROLE_POOL: Record<Role, EnemyKind[]> = {
+  walker: ['chaser', 'pumpkin'],
+  shooter: ['shooter', 'skeleton'],
+  flyer: ['bat'],
+  heavy: ['orc', 'charger'],
+  swarm: ['tinyZombie'],
+};
 
-function normalSpawns(depth: number, rng: () => number): RoomSpec['spawns'] {
-  const pool: EnemyKind[] = ['chaser', 'bat', 'tinyZombie'];
-  if (depth >= 2) pool.push('shooter', 'skeleton', 'pumpkin');
-  if (depth >= 3) pool.push('charger', 'orc');
-  const spawns: RoomSpec['spawns'] = [];
-  let budget = 2 + Math.min(3, depth);
-  while (budget > 0) {
-    const kind = pool[Math.floor(rng() * pool.length)];
-    const r = ENEMY[kind].radius;
-    const group = kind === 'tinyZombie' ? TINY_GROUP : [[0, 0]] as const;
-    const x = TILE + r + rng() * (ROOM_W - 2 * (TILE + r) - 12);
-    const y = TILE + r + rng() * (ROOM_H - 2 * (TILE + r) - 10);
-    const members = group.map(([dx, dy]) => ({ kind, x: x + dx, y: y + dy }));
-    const ok = members.every((m) =>
-      !Object.values(DOOR_POINT).some((p) => Math.hypot(m.x - p.x, m.y - p.y) < DOOR_CLEARANCE)
-      && !spawns.some((s) => Math.hypot(m.x - s.x, m.y - s.y) < SPAWN_SPACING));
-    if (!ok) continue;
-    spawns.push(...members);
-    budget -= members.length === 3 ? 2 : 1;
+/**
+ * Gives a normal room a layout of its depth's tier (one this floor has not used yet while
+ * the tier still has some), mirrored by the seed, and one enemy of each slot's role
+ * (three for a swarm).
+ */
+function fillFromLayout(room: RoomSpec, used: Set<number>, rng: () => number): void {
+  const tier = Math.min(3, room.depth);
+  const ofTier = LAYOUTS.map((l, i) => ({ l, i })).filter(({ l }) => l.tier === tier);
+  const fresh = ofTier.filter(({ i }) => !used.has(i));
+  const pool = fresh.length > 0 ? fresh : ofTier;
+  const { l, i } = pool[Math.floor(rng() * pool.length)];
+  used.add(i);
+  const flipX = rng() < 0.5, flipY = rng() < 0.5;
+  const { blocks, slots } = parseGrid(mirrorGrid(l.grid, flipX, flipY));
+  room.blocks = blocks;
+  for (const slot of slots) {
+    const kinds = ROLE_POOL[slot.role];
+    const kind = kinds[Math.floor(rng() * kinds.length)];
+    const x = slot.col * TILE + TILE / 2, y = slot.row * TILE + TILE / 2;
+    const group = slot.role === 'swarm' ? SWARM_OFFSETS : [[0, 0]] as const;
+    for (const [dx, dy] of group) room.spawns.push({ kind, x: x + dx, y: y + dy });
   }
-  return spawns;
 }
 
 /** The boss stands past the room centre, on the side away from its only door. */

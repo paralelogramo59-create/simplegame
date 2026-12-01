@@ -5,6 +5,8 @@ export interface Input {
   aimY: number;
 }
 
+import type { ShotKind } from './shots';
+
 export interface Stats {
   maxHp: number;
   speed: number;
@@ -26,12 +28,18 @@ export interface Stats {
   shield: number;
   /** 1 = every few landed hits heal half a heart (Vampiro). */
   vampire: number;
+  /** What a shot is: the newest shot item's kind, or plain bullets. */
+  shot: ShotKind;
 }
+
+/** The stats that are numbers (items add to them or multiply them; caps clamp them). */
+export type NumericStat = Exclude<keyof Stats, 'shot'>;
 
 export type ItemId =
   | 'cafe' | 'bota' | 'luneta' | 'pimenta' | 'coracao'
   | 'estilingue' | 'trevo' | 'agulha' | 'bigorna' | 'lupa'
-  | 'ricochete' | 'teleguiado' | 'escudo' | 'vampiro' | 'martelo' | 'arco' | 'pocaoAzul' | 'pocaoVerde';
+  | 'ricochete' | 'teleguiado' | 'escudo' | 'vampiro' | 'martelo' | 'arco' | 'pocaoAzul' | 'pocaoVerde'
+  | 'laser' | 'raio' | 'bomba' | 'bumerangue' | 'botijao' | 'lencol';
 
 export interface Player {
   x: number;

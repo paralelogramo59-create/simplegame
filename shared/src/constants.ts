@@ -118,6 +118,7 @@ export const DEFAULT_STATS: Stats = {
   homing: 0,
   shield: 0,
   vampire: 0,
+  shot: 'bullet',
 };
 
 /** Teleguiado: turn rate (rad/s) and how far a shot looks for a target. */

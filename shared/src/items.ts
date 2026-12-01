@@ -1,8 +1,9 @@
 import { createRng } from './rng';
-import type { ItemId, Stats } from './types';
+import type { ShotKind } from './shots';
+import type { ItemId, NumericStat, Stats } from './types';
 
 export interface ItemMod {
-  stat: keyof Stats;
+  stat: NumericStat;
   op: 'add' | 'mul';
   value: number;
 }
@@ -12,10 +13,12 @@ export interface ItemDef {
   name: string;
   text: string;
   mods: ItemMod[];
+  /** A shot item: the build shoots this kind while it is the newest shot item. */
+  shot?: ShotKind;
 }
 
-const add = (stat: keyof Stats, value: number): ItemMod => ({ stat, op: 'add', value });
-const mul = (stat: keyof Stats, value: number): ItemMod => ({ stat, op: 'mul', value });
+const add = (stat: NumericStat, value: number): ItemMod => ({ stat, op: 'add', value });
+const mul = (stat: NumericStat, value: number): ItemMod => ({ stat, op: 'mul', value });
 
 export const ITEMS: Record<ItemId, ItemDef> = {
   cafe: { id: 'cafe', name: 'Café Coado na Meia', text: 'Atira mais rápido', mods: [add('fireDelay', -2)] },
@@ -48,9 +51,33 @@ export const ITEMS: Record<ItemId, ItemDef> = {
   },
   pocaoAzul: { id: 'pocaoAzul', name: 'Energético Genérico', text: 'Anda e atira mais rápido', mods: [add('speed', 12), add('fireDelay', -2)] },
   pocaoVerde: { id: 'pocaoVerde', name: 'Marmita da Vó', text: 'Mais dois corações, anda mais devagar', mods: [add('maxHp', 4), add('speed', -12)] },
+  laser: {
+    id: 'laser', name: 'Ponteiro Laser do Camelô', text: 'Tiro vira um laser que atravessa tudo na linha',
+    mods: [add('fireDelay', 4)], shot: 'laser',
+  },
+  raio: {
+    id: 'raio', name: 'Pilha de Controle Remoto', text: 'Tiro vira um raio curto que mira sozinho e pula entre alvos',
+    mods: [add('fireDelay', 2)], shot: 'raio',
+  },
+  bomba: {
+    id: 'bomba', name: 'Bombinha de São João', text: 'Tiros explodem e quebram pedras e caixotes',
+    mods: [add('fireDelay', 3)], shot: 'bomba',
+  },
+  bumerangue: {
+    id: 'bumerangue', name: 'Chinelo da Mãe', text: 'O tiro vai e volta, acertando na ida e na volta',
+    mods: [add('fireDelay', 2)], shot: 'bumerangue',
+  },
+  botijao: {
+    id: 'botijao', name: 'Botijão de Gás', text: 'Segure a mira para carregar; solte para um jato de fogo enorme',
+    mods: [], shot: 'botijao',
+  },
+  lencol: {
+    id: 'lencol', name: 'Lençol de Fantasma', text: 'Tiros atravessam pedras, caixotes e pilares',
+    mods: [], shot: 'lencol',
+  },
 };
 
-export const STAT_CAPS: Record<keyof Stats, [number, number]> = {
+export const STAT_CAPS: Record<NumericStat, [number, number]> = {
   maxHp: [2, 12],
   speed: [40, 110],
   damage: [0.5, 5],
@@ -66,15 +93,19 @@ export const STAT_CAPS: Record<keyof Stats, [number, number]> = {
   vampire: [0, 1],
 };
 
-/** Base stats, then each item's mods in pickup order, then every stat clamped to its cap. */
+/**
+ * Base stats, then each item's mods in pickup order, then every stat clamped to its cap. The
+ * shot kind is the newest shot item's.
+ */
 export function computeStats(base: Stats, items: ItemId[]): Stats {
   const stats = { ...base };
   for (const id of items) {
     for (const mod of ITEMS[id].mods) {
       stats[mod.stat] = mod.op === 'add' ? stats[mod.stat] + mod.value : stats[mod.stat] * mod.value;
     }
+    stats.shot = ITEMS[id].shot ?? stats.shot;
   }
-  for (const key of Object.keys(STAT_CAPS) as (keyof Stats)[]) {
+  for (const key of Object.keys(STAT_CAPS) as NumericStat[]) {
     const [min, max] = STAT_CAPS[key];
     stats[key] = Math.min(max, Math.max(min, stats[key]));
   }

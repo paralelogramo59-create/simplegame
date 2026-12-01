@@ -13,3 +13,4 @@ export * from './bot';
 export * from './match';
 export * from './layouts';
 export * from './blocks';
+export * from './shots';

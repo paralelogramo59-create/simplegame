@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { computeStats, floorItemPool, ITEMS, STAT_CAPS, DEFAULT_STATS, type ItemId, type Stats } from '../src/index';
+import { computeStats, floorItemPool, ITEMS, STAT_CAPS, DEFAULT_STATS, type ItemId, type NumericStat } from '../src/index';
 
 describe('computeStats', () => {
   it('returns the base stats with no items', () => {
@@ -23,10 +23,31 @@ describe('computeStats', () => {
   });
 });
 
+describe('shot kind', () => {
+  it('the newest shot item sets the shot kind', () => {
+    expect(computeStats(DEFAULT_STATS, []).shot).toBe('bullet');
+    expect(computeStats(DEFAULT_STATS, ['cafe']).shot).toBe('bullet');
+    expect(computeStats(DEFAULT_STATS, ['laser', 'bomba']).shot).toBe('bomba');
+    expect(computeStats(DEFAULT_STATS, ['bomba', 'cafe', 'laser']).shot).toBe('laser');
+  });
+  it('stat items keep stacking under a shot item', () => {
+    const stats = computeStats(DEFAULT_STATS, ['laser', 'cafe', 'trevo']);
+    expect(stats.shot).toBe('laser');
+    expect(stats.fireDelay).toBe(10 + 4 - 2 + 3);
+    expect(stats.shotCount).toBe(3);
+  });
+  it('the six shot items and their kinds', () => {
+    const kinds = Object.fromEntries((['laser', 'raio', 'bomba', 'bumerangue', 'botijao', 'lencol'] as ItemId[]).map((id) => [id, ITEMS[id].shot]));
+    expect(kinds).toEqual({ laser: 'laser', raio: 'raio', bomba: 'bomba', bumerangue: 'bumerangue', botijao: 'botijao', lencol: 'lencol' });
+    expect(ITEMS.laser.name).toBe('Ponteiro Laser do Camelô');
+    expect(ITEMS.bumerangue.name).toBe('Chinelo da Mãe');
+  });
+});
+
 describe('ITEMS', () => {
-  it('has eighteen items, each changing at least one stat, with a name and a text', () => {
+  it('has twenty-four items, each changing at least one stat or the shot, with a name and a text', () => {
     const ids = Object.keys(ITEMS) as ItemId[];
-    expect(ids).toHaveLength(18);
+    expect(ids).toHaveLength(24);
     for (const id of ids) {
       const item = ITEMS[id];
       expect(item.id).toBe(id);
@@ -36,7 +57,7 @@ describe('ITEMS', () => {
     }
   });
   it('has a cap for every stat that contains the default value', () => {
-    for (const key of Object.keys(DEFAULT_STATS) as (keyof Stats)[]) {
+    for (const key of Object.keys(STAT_CAPS) as NumericStat[]) {
       const [min, max] = STAT_CAPS[key];
       expect(DEFAULT_STATS[key]).toBeGreaterThanOrEqual(min);
       expect(DEFAULT_STATS[key]).toBeLessThanOrEqual(max);
@@ -72,6 +93,12 @@ describe('items with personality (spec 2026-11-30)', () => {
     arco: ['Espeto de Churrasco', 'Tiros muito rápidos e um pouco mais fortes, atira mais devagar'],
     pocaoAzul: ['Energético Genérico', 'Anda e atira mais rápido'],
     pocaoVerde: ['Marmita da Vó', 'Mais dois corações, anda mais devagar'],
+    laser: ['Ponteiro Laser do Camelô', 'Tiro vira um laser que atravessa tudo na linha'],
+    raio: ['Pilha de Controle Remoto', 'Tiro vira um raio curto que mira sozinho e pula entre alvos'],
+    bomba: ['Bombinha de São João', 'Tiros explodem e quebram pedras e caixotes'],
+    bumerangue: ['Chinelo da Mãe', 'O tiro vai e volta, acertando na ida e na volta'],
+    botijao: ['Botijão de Gás', 'Segure a mira para carregar; solte para um jato de fogo enorme'],
+    lencol: ['Lençol de Fantasma', 'Tiros atravessam pedras, caixotes e pilares'],
   };
   it('every item has its new name and text', () => {
     expect(Object.keys(ITEMS).sort()).toEqual(Object.keys(TABLE).sort());

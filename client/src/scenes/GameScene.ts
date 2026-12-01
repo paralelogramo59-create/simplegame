@@ -4,6 +4,7 @@ import { buzz } from '../vibe';
 import {
   clearedRooms,
   createFloor,
+  turretWarning,
   createStepper,
   stepFloor,
   DOOR_TILE,
@@ -23,7 +24,7 @@ import {
   type Input,
   type ItemId,
 } from '@simplegame/shared';
-import { minimapCells } from '../hud';
+import { minimapAlpha, minimapCells } from '../hud';
 import { play } from '../sfx';
 import { puff } from '../fx';
 import { onTap } from '../press';
@@ -36,7 +37,7 @@ import { readKeyboard, type KeyState } from '../input/keyboard';
 import { TouchSticks } from '../input/TouchSticks';
 import { askToRotate } from '../orientation';
 import { roomTiles } from '../room';
-import { blockView } from '../blocks';
+import { blockFrame, blockView } from '../blocks';
 import { facesLeft, isMoving } from '../facing';
 import { BLEED, VIEW_H, VIEW_W, WORLD_W, ZOOM, fitCameras, uiText } from '../view';
 import { drawBackdrop } from '../backdrop';
@@ -58,7 +59,7 @@ const MAP_CELL_W = 24;
 const MAP_CELL_H = 16;
 const MAP_GAP = 4;
 const MAP_COLOUR: Record<string, number> = {
-  start: 0xcfc6b8, normal: 0xcfc6b8, item: 0xf2c14e, boss: 0xd04848,
+  start: 0xcfc6b8, normal: 0xcfc6b8, item: 0xf2c14e, boss: 0xd04848, challenge: 0xb070e0,
 };
 
 const itemsLine = (items: ItemId[]) =>
@@ -85,6 +86,8 @@ export class GameScene extends Phaser.Scene {
   private roomView: Phaser.GameObjects.GameObject[] = [];
   /** One per block of the shown room, in the same order: what is drawn and the crate health it shows. */
   private blockViews: { kind: BlockKind; hp?: number; img: Phaser.GameObjects.Image }[] = [];
+  /** Whether the shown room's traps were already off at the last frame (for the button feedback). */
+  private trapsWereOff = false;
   private closedDoors: Phaser.GameObjects.Image[] = [];
   private shownRoomId = -1;
   private bodies = new Map<number, Body>();
@@ -359,6 +362,7 @@ export class GameScene extends Phaser.Scene {
       return door;
     });
     this.blockViews = f.room.blocks.map((b) => this.drawBlock(b));
+    this.trapsWereOff = f.room.trapsOff === true;
     this.shownRoomId = f.roomId;
   }
 
@@ -373,9 +377,21 @@ export class GameScene extends Phaser.Scene {
     return { kind: b.kind, hp: b.hp, img };
   }
 
-  /** A crate hit flashes; a crate broken bursts into splinters and is redrawn as debris. */
+  /**
+   * A crate hit flashes; a crate broken bursts into splinters and is redrawn as debris.
+   * Challenge traps: spikes rise and fall with the beat, a dart trap about to shoot glows
+   * red, and pressing the button clicks, bursts and opens the chest.
+   */
   private syncBlocks() {
-    const blocks = this.floor.room.blocks;
+    const room = this.floor.room;
+    const blocks = room.blocks;
+    const off = room.trapsOff === true;
+    if (off && !this.trapsWereOff) {
+      const button = blocks.find((b) => b.kind === 'button');
+      if (button) puff(this, this.world, ROOM_OFFSET_X + button.col * TILE + TILE / 2, button.row * TILE + TILE / 2, 0xffe08a, 12, 16);
+      play('door');
+    }
+    this.trapsWereOff = off;
     this.blockViews.forEach((view, i) => {
       const b = blocks[i];
       if (!b) return;
@@ -386,6 +402,11 @@ export class GameScene extends Phaser.Scene {
         puff(this, this.world, ROOM_OFFSET_X + b.col * TILE + TILE / 2, b.row * TILE + TILE / 2, 0xb07a40, 9, 12);
         play('crack');
         return;
+      }
+      if (b.kind === 'spikes' || b.kind === 'button' || b.kind === 'chest') view.img.setFrame(blockFrame(b, room.tick, off));
+      if (b.kind === 'turret') {
+        if (!off && turretWarning(b, room.tick)) view.img.setTint(0xff5040).setTintMode(Phaser.TintModes.MULTIPLY);
+        else view.img.clearTint();
       }
       if (b.hp !== undefined && view.hp !== undefined && b.hp < view.hp) {
         view.img.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
@@ -413,6 +434,8 @@ export class GameScene extends Phaser.Scene {
     const s = f.room;
     const p = s.player;
     if (f.roomId === this.shownRoomId) this.syncBlocks();
+    const centre = (b: Block) => ({ x: b.col * TILE + TILE / 2, y: b.row * TILE + TILE / 2 });
+    this.minimap.setAlpha(minimapAlpha([p, ...s.enemies, ...s.pickups, ...s.blocks.filter((b) => b.kind !== 'pit').map(centre)]));
     for (const door of this.closedDoors) door.setVisible(!f.cleared[f.roomId]);
     if (f.cleared[f.roomId] && !this.roomWasCleared && f.roomId === this.shownRoomId) play('door');
     this.roomWasCleared = f.cleared[f.roomId];
@@ -519,10 +542,11 @@ export class GameScene extends Phaser.Scene {
     for (const b of s.enemyBullets) {
       live.add(b.id);
       const body = this.bodyFor(b.id, () => {
-        const shot = makeShot(this, 'enemy', true, (o) => this.toWorld(o));
+        const shot = makeShot(this, b.look === 'dart' ? 'dart' : 'enemy', true, (o) => this.toWorld(o));
         return { sprite: shot.img, shot };
       });
-      placeShot(body.shot!, ROOM_OFFSET_X + b.x, b.y, b.radius / ORB_RADIUS, this.time.now);
+      // A dart is drawn as long as a shot (its hit circle is small, the dart is not).
+      placeShot(body.shot!, ROOM_OFFSET_X + b.x, b.y, b.look === 'dart' ? 1 : b.radius / ORB_RADIUS, this.time.now);
     }
     const bob = Math.sin(s.tick / 6) * 1.5;
     for (const pick of s.pickups) {

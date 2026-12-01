@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { createFloor, enterRoom } from '@simplegame/shared';
-import { minimapCells } from '../src/hud';
+import { minimapAlpha, minimapCells } from '../src/hud';
 
 describe('minimapCells', () => {
   it('shows the start room and its neighbours on a new floor', () => {
@@ -22,5 +22,13 @@ describe('minimapCells', () => {
     const cells = minimapCells(f);
     expect(cells.find((c) => c.current)).toMatchObject({ gx: next.gx, gy: next.gy, visited: true });
     expect(cells.find((c) => c.gx === start.gx && c.gy === start.gy)).toMatchObject({ visited: true, current: false });
+  });
+});
+
+describe('minimapAlpha', () => {
+  it('fades the minimap when something stands in the room corner under it', () => {
+    expect(minimapAlpha([{ x: 120, y: 72 }])).toBe(0.85);
+    expect(minimapAlpha([{ x: 120, y: 72 }, { x: 200, y: 40 }])).toBe(0.25);
+    expect(minimapAlpha([{ x: 200, y: 90 }])).toBe(0.85);
   });
 });

@@ -21,3 +21,11 @@ export function minimapCells(f: FloorState): MinimapCell[] {
     return { gx: room.gx, gy: room.gy, kind: room.kind, current: id === f.roomId, visited: f.visited[id] };
   });
 }
+
+/** The room corner (world px: right of x, above y) that the minimap is drawn over. */
+const MINIMAP_CORNER = { x: 188, y: 50 };
+
+/** The minimap fades while something that matters stands in the room corner under it. */
+export function minimapAlpha(points: readonly { x: number; y: number }[]): number {
+  return points.some((p) => p.x >= MINIMAP_CORNER.x && p.y <= MINIMAP_CORNER.y) ? 0.25 : 0.85;
+}

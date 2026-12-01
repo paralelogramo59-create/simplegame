@@ -1,4 +1,5 @@
-import type { Bullet, Obstacle } from './types';
+import { ROOM_H, ROOM_W, TILE } from './constants';
+import type { Bullet, Obstacle, Stats } from './types';
 
 /**
  * What a shot is. A build shoots the kind of its newest shot item: plain bullets by default,
@@ -81,7 +82,146 @@ export function steerBoomerangs(bullets: Bullet[], homeOf: (b: Bullet) => { x: n
   });
 }
 
-/** Beams count down and go when spent. */
-export function stepBeams(beams: Beam[]): Beam[] {
-  return beams.filter((b) => --b.ttl > 0);
+/** Laser: shown for LASER_TICKS, LASER_WIDTH px wide. */
+export const LASER_TICKS = 6;
+export const LASER_WIDTH = 2;
+/** Bolt: reaches RAIO_RANGE of the shot range, locks on within RAIO_CONE either side of the aim, jumps RAIO_JUMPS times up to RAIO_JUMP px. */
+export const RAIO_RANGE = 0.6;
+export const RAIO_CONE = (20 * Math.PI) / 180;
+export const RAIO_JUMP = 40;
+export const RAIO_JUMPS = 2;
+export const RAIO_TICKS = 6;
+export const RAIO_WIDTH = 2;
+/** Gas beam: CHARGE_TICKS of aiming to charge; lasts GAS_TICKS, GAS_WIDTH px wide, GAS_DAMAGE times the damage, GAS_RANGE times the range. */
+export const CHARGE_TICKS = 30;
+export const GAS_TICKS = 15;
+export const GAS_WIDTH = 6;
+export const GAS_DAMAGE = 3;
+export const GAS_RANGE = 1.5;
+
+/**
+ * Where a ray from (x, y) at `angle` stops: after `length`, at the first blocker, or at the
+ * room's inner walls, whichever comes first.
+ */
+export function rayEnd(x: number, y: number, angle: number, length: number, blockers: Obstacle[]): { x: number; y: number } {
+  const dx = Math.cos(angle), dy = Math.sin(angle);
+  let t = length;
+  // The walls: the ray leaves the inside box.
+  if (dx > 0) t = Math.min(t, (ROOM_W - TILE - x) / dx);
+  if (dx < 0) t = Math.min(t, (TILE - x) / dx);
+  if (dy > 0) t = Math.min(t, (ROOM_H - TILE - y) / dy);
+  if (dy < 0) t = Math.min(t, (TILE - y) / dy);
+  for (const o of blockers) {
+    const hit = entry(x, y, dx, dy, o);
+    if (hit !== null && hit < t) t = hit;
+  }
+  t = Math.max(0, t);
+  return { x: x + dx * t, y: y + dy * t };
+}
+
+/** Distance along the ray at which it enters the rectangle, or null if it never does (ahead of it). */
+function entry(x: number, y: number, dx: number, dy: number, o: Obstacle): number | null {
+  let t0 = 0, t1 = Infinity;
+  for (const [p, d, lo, hi] of [[x, dx, o.x, o.x + o.w], [y, dy, o.y, o.y + o.h]]) {
+    if (Math.abs(d) < 1e-12) {
+      if (p <= lo || p >= hi) return null;
+      continue;
+    }
+    const a = (lo - p) / d, b = (hi - p) / d;
+    t0 = Math.max(t0, Math.min(a, b));
+    t1 = Math.min(t1, Math.max(a, b));
+    if (t0 >= t1) return null;
+  }
+  return t0;
+}
+
+/** The target's circle comes within half the beam's width of its segment. */
+export function segmentHits(t: ShotTarget, b: Beam): boolean {
+  const vx = b.x2 - b.x1, vy = b.y2 - b.y1;
+  const len2 = vx * vx + vy * vy;
+  const k = len2 > 0 ? Math.max(0, Math.min(1, ((t.x - b.x1) * vx + (t.y - b.y1) * vy) / len2)) : 0;
+  return Math.hypot(t.x - (b.x1 + vx * k), t.y - (b.y1 + vy * k)) <= t.r + b.width / 2;
+}
+
+const angleGap = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+
+/**
+ * One instant or lasting beam from `from` at `angle`. Laser: to the shot range, hits every
+ * target on it now. Bolt: locks onto the nearest target in its cone with a clear line, then
+ * jumps on to nearby ones (one beam per jump), or flies straight when nothing is in reach.
+ * Gas: a thick beam that hits what is on it now and, while it lasts, whatever walks in.
+ */
+export function fireBeam(
+  kind: 'laser' | 'raio' | 'botijao',
+  from: { x: number; y: number },
+  angle: number,
+  stats: Stats,
+  world: ShotWorld,
+  beams: Beam[],
+  nextId: () => number,
+  owner?: string,
+): void {
+  const add = (b: Omit<Beam, 'id' | 'hits' | 'owner'>): Beam => {
+    const beam: Beam = { ...b, id: nextId(), hits: [], ...(owner !== undefined ? { owner } : {}) };
+    beams.push(beam);
+    return beam;
+  };
+  const strike = (beam: Beam) => {
+    for (const t of world.targets) {
+      if (beam.hits.includes(t.key) || !segmentHits(t, beam)) continue;
+      beam.hits.push(t.key);
+      world.hit(t.key, beam.damage);
+    }
+  };
+  if (kind === 'laser' || kind === 'botijao') {
+    const gas = kind === 'botijao';
+    const end = rayEnd(from.x, from.y, angle, gas ? stats.range * GAS_RANGE : stats.range, world.blockers);
+    strike(add({
+      kind, x1: from.x, y1: from.y, x2: end.x, y2: end.y,
+      width: gas ? GAS_WIDTH : LASER_WIDTH, ttl: gas ? GAS_TICKS : LASER_TICKS, damage: gas ? stats.damage * GAS_DAMAGE : stats.damage,
+    }));
+    return;
+  }
+  const reach = stats.range * RAIO_RANGE;
+  const clear = (a: { x: number; y: number }, t: ShotTarget) => {
+    const d = Math.hypot(t.x - a.x, t.y - a.y);
+    const end = rayEnd(a.x, a.y, Math.atan2(t.y - a.y, t.x - a.x), d, world.blockers);
+    return Math.hypot(end.x - a.x, end.y - a.y) >= d - t.r;
+  };
+  const near = world.targets
+    .filter((t) => Math.hypot(t.x - from.x, t.y - from.y) <= reach + t.r
+      && angleGap(Math.atan2(t.y - from.y, t.x - from.x), angle) <= RAIO_CONE && clear(from, t))
+    .sort((a, b) => Math.hypot(a.x - from.x, a.y - from.y) - Math.hypot(b.x - from.x, b.y - from.y));
+  if (near.length === 0) {
+    const end = rayEnd(from.x, from.y, angle, reach, world.blockers);
+    add({ kind, x1: from.x, y1: from.y, x2: end.x, y2: end.y, width: RAIO_WIDTH, ttl: RAIO_TICKS, damage: stats.damage });
+    return;
+  }
+  const struck: (number | string)[] = [];
+  let at: { x: number; y: number } = from;
+  let target: ShotTarget | undefined = near[0];
+  for (let jump = 0; target && jump <= RAIO_JUMPS; jump++) {
+    add({ kind, x1: at.x, y1: at.y, x2: target.x, y2: target.y, width: RAIO_WIDTH, ttl: RAIO_TICKS, damage: stats.damage });
+    struck.push(target.key);
+    world.hit(target.key, stats.damage);
+    at = target;
+    const here: ShotTarget = target;
+    target = world.targets
+      .filter((t) => !struck.includes(t.key) && Math.hypot(t.x - here.x, t.y - here.y) <= RAIO_JUMP)
+      .sort((a, b) => Math.hypot(a.x - here.x, a.y - here.y) - Math.hypot(b.x - here.x, b.y - here.y))[0];
+  }
+}
+
+/** Gas beams hit whatever walks into them (once each); every beam counts down and goes when spent. */
+export function stepBeams(beams: Beam[], world?: ShotWorld): Beam[] {
+  return beams.filter((b) => {
+    if (b.kind === 'botijao' && world) {
+      for (const t of world.targets) {
+        if (b.hits.includes(t.key) || !segmentHits(t, b)) continue;
+        b.hits.push(t.key);
+        world.hit(t.key, b.damage);
+      }
+    }
+    return --b.ttl > 0;
+  });
 }

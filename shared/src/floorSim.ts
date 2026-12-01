@@ -74,6 +74,8 @@ export function clearedRooms(f: FloorState): number {
 export function enterRoom(f: FloorState, roomId: number, from: Dir | null): void {
   f.saved[f.roomId] = f.room.pickups.map(({ id: _id, ...rest }) => rest);
   const player = f.room.player;
+  // A charge does not carry from one room into the next.
+  player.charge = 0;
   if (from) {
     player.x = DOOR_POINT[from].x;
     player.y = DOOR_POINT[from].y;

@@ -55,6 +55,10 @@ export interface Player {
   hits?: number;
   /** Ticks until Vampiro can heal again. */
   healCooldown?: number;
+  /** Botijão: ticks the aim has been held (up to CHARGE_TICKS), and the aim to fire along. */
+  charge?: number;
+  chargeX?: number;
+  chargeY?: number;
 }
 
 export type EnemyKind =

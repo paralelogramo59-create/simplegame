@@ -70,7 +70,7 @@ import {
   isBoss,
 } from './constants';
 import { blastBlocks, blocksShots, flowField, hitBlock, onSpikes, pushOut, tileRect, turretFires, walkObstacles, waypoint } from './blocks';
-import { BOOMERANG_RETURN, explode, steerBoomerangs, stepBeams, type ShotWorld } from './shots';
+import { BOOMERANG_RETURN, CHARGE_TICKS, explode, fireBeam, steerBoomerangs, stepBeams, type Beam, type ShotWorld } from './shots';
 import { createRng, rand } from './rng';
 import type { Bullet, Dir, Enemy, EnemyKind, Hazard, Input, Obstacle, Player, RoomState, Stats } from './types';
 
@@ -161,14 +161,14 @@ export function step(state: RoomState, input: Input, stats: Stats): void {
   const shotRects = solid.map(tileRect);
   const world = floorWorld(state, stats, shotRects);
   const nextId = () => state.nextId++;
-  fireShots(state, p, input, stats, state.bullets);
+  fireShots(state, p, input, stats, state.bullets, state.beams, world);
   // A pierced enemy is no longer a target: the shot goes on to the next one.
   steerBullets(state.bullets, (b) => state.enemies.filter((e) => !e.air && !b.hits.includes(e.id)));
   state.bullets = steerBoomerangs(state.bullets, () => p);
   state.bullets = moveBullets(state.bullets, shotRects, (i, b) => { if (b.kind !== 'bomba') hitBlock(solid[i], b.damage); },
     (b) => { if (b.kind === 'bomba') explode(b, world, state.beams, nextId); });
   hitEnemies(state, stats, world);
-  state.beams = stepBeams(state.beams);
+  state.beams = stepBeams(state.beams, world);
   enrage(state);
   // Only bosses make area attacks; when the boss dies, its fire, blobs and puddles go with it.
   if (state.hazards.length > 0 && !state.enemies.some((e) => isBoss(e.kind))) state.hazards = [];
@@ -237,13 +237,51 @@ function floorWorld(state: RoomState, stats: Stats, blockers: Obstacle[]): ShotW
   };
 }
 
-/** Counts the fire cooldown down and, when aiming and ready, appends the player's shots to `out`. */
-export function fireShots(state: { nextId: number }, p: Player, input: Input, stats: Stats, out: Bullet[]): void {
+/**
+ * Counts the fire cooldown down and, when aiming and ready, shoots: bullets go to `out`;
+ * lasers and bolts strike at once through `world` and show in `beams`. The gas beam charges
+ * while the aim is held and fires, on a full charge, when it is let go. `shotCount` fans
+ * every kind.
+ */
+export function fireShots(
+  state: { nextId: number },
+  p: Player,
+  input: Input,
+  stats: Stats,
+  out: Bullet[],
+  beams?: Beam[],
+  world?: ShotWorld,
+  owner?: string,
+): void {
   if (p.fireCooldown > 0) p.fireCooldown--;
   const aim = sanitise(input.aimX, input.aimY);
   const len = Math.hypot(aim.x, aim.y);
+  const nextId = () => state.nextId++;
+  const fan = (base: number, fire: (angle: number) => void) => {
+    for (let i = 0; i < stats.shotCount; i++) fire(base + (i - (stats.shotCount - 1) / 2) * SPREAD);
+  };
+  if (stats.shot === 'botijao' && beams && world) {
+    if (len > 0) {
+      p.charge = Math.min(CHARGE_TICKS, (p.charge ?? 0) + 1);
+      p.chargeX = aim.x;
+      p.chargeY = aim.y;
+      return;
+    }
+    const full = (p.charge ?? 0) >= CHARGE_TICKS;
+    p.charge = 0;
+    if (!full || p.fireCooldown > 0) return;
+    fan(Math.atan2(p.chargeY ?? 0, p.chargeX ?? 1), (angle) => fireBeam('botijao', p, angle, stats, world, beams, nextId, owner));
+    p.fireCooldown = stats.fireDelay;
+    return;
+  }
   if (len === 0 || p.fireCooldown > 0) return;
   const base = Math.atan2(aim.y, aim.x);
+  if ((stats.shot === 'laser' || stats.shot === 'raio') && beams && world) {
+    const kind = stats.shot;
+    fan(base, (angle) => fireBeam(kind, p, angle, stats, world, beams, nextId, owner));
+    p.fireCooldown = stats.fireDelay;
+    return;
+  }
   const ttl = Math.round((stats.range / stats.shotSpeed) * TICK_RATE);
   const kind = stats.shot === 'bomba' || stats.shot === 'bumerangue' || stats.shot === 'lencol' ? stats.shot : undefined;
   // A slipper comes back on its own: no bounce, no homing; it goes through what it hits.

@@ -1,4 +1,4 @@
-import { ITEMS, type EnemyKind, type ItemId } from '@simplegame/shared';
+import { ITEMS, type BlockKind, type EnemyKind, type ItemId } from '@simplegame/shared';
 
 /**
  * Atlas frame names (no Phaser here, so tests and the art tools can read them). The names
@@ -59,10 +59,23 @@ export const SHOT_FRAME = {
 
 const anim = (prefix: string) => [0, 1, 2, 3].map((i) => prefix + i);
 
+/** The floor spike trap, from flat holes (f0) to fully up (f3). */
+export const SPIKE_FRAMES = anim('floor_spikes_anim_f');
+
+/** What each floor obstacle looks like. Spikes stand fully up. */
+export const BLOCK_FRAME: Record<BlockKind, string> = {
+  rock: 'rock',
+  crate: 'crate',
+  debris: 'crate_broken',
+  pit: 'hole',
+  spikes: SPIKE_FRAMES[3],
+};
+
 /** Every frame drawn at its own size: 4 times its original 0x72 size in the atlas. */
 export const GAME_FRAMES: string[] = [
   ...Object.values(HERO_ANIMS).flatMap(anim),
   ...Object.values(ENEMY_ANIMS).flatMap(([prefix]) => anim(prefix)),
   FRAME.playerHit, FRAME.rivalHit, FRAME.heartFull, FRAME.heartHalf, FRAME.heartEmpty, FRAME.exit,
   ...TILE_FRAMES,
+  BLOCK_FRAME.crate, BLOCK_FRAME.pit, ...SPIKE_FRAMES,
 ];

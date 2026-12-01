@@ -53,6 +53,11 @@ export const ASSETS: Asset[] = [
     subject: 'a brick wall with a small hole, a brick wall with a bigger hole, a brick wall with a green banner, a brick wall with a red banner, and a ladder going down through a hole in the stone floor',
   },
   { id: 'door', kind: 'tiles', scale: 2, frames: ['doors_leaf_closed'], subject: 'a closed wooden dungeon door with iron bands and studs, seen from the front' },
+  { id: 'crate', frames: ['crate'], subject: 'a wooden dungeon crate with dark iron corner bands, standing on the floor' },
+  {
+    id: 'floor-traps', kind: 'tiles', frames: ['hole', ...anim('floor_spikes_anim_f')],
+    subject: 'a dark round hole in the stone floor; then four frames of a floor spike trap on stone: small holes, spikes starting to rise, spikes half up, sharp metal spikes fully up',
+  },
   {
     id: 'hearts', kind: 'tiles', frames: ['ui_heart_full', 'ui_heart_half', 'ui_heart_empty'],
     subject: 'health hearts for the screen: a full heart filled with bright saturated red, a half heart (left half bright red, right half empty), and an empty heart (only the outline, dark inside); keep the light outline and the bright red of the originals so full, half and empty are easy to tell apart at a glance; a little grime is fine but no dark muddy red',
@@ -120,6 +125,18 @@ export const ICON_ASSETS: Asset[] = [
   },
 ];
 
+/** New floor obstacles with no 0x72 original, one tile each (64x64). */
+export const BLOCK_ASSETS: Asset[] = [
+  {
+    id: 'rock', kind: 'icons', size: 64, subject: 'dungeon floor obstacles seen from the front, each filling its square', frames: ['rock'],
+    icons: ['a big grey dungeon boulder with cracks and a little moss'],
+  },
+  {
+    id: 'debris', kind: 'icons', size: 64, subject: 'debris lying on a dungeon floor', frames: ['crate_broken'],
+    icons: ['a few broken wooden planks and splinters scattered flat on the ground, low and flat like a rug of wood scraps, nothing standing upright, no box shape'],
+  },
+];
+
 /** The prompt for drawing new icons from descriptions (the style reference is the only image). */
 export function iconPrompt(a: Asset): string {
   const list = (a.icons ?? []).map((d, i) => `(${i + 1}) ${d}`).join('; ');
@@ -149,8 +166,9 @@ export function tilePrompt(a: Asset): string {
 }
 
 export function assetById(id: string): Asset {
-  const a = [...ASSETS, ...ICON_ASSETS].find((x) => x.id === id);
-  if (!a) throw new Error(`no asset ${id}; known: ${[...ASSETS, ...ICON_ASSETS].map((x) => x.id).join(', ')}`);
+  const all = [...ASSETS, ...ICON_ASSETS, ...BLOCK_ASSETS];
+  const a = all.find((x) => x.id === id);
+  if (!a) throw new Error(`no asset ${id}; known: ${all.map((x) => x.id).join(', ')}`);
   return a;
 }
 

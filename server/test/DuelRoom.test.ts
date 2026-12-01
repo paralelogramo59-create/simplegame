@@ -405,6 +405,32 @@ describe('DuelRoom', () => {
     await expect(colyseus.connectTo(room, { v: 2, name: 'Bia' })).rejects.toMatchObject({ code: VERSION_MISMATCH });
   });
 
+  it('a laser shot appears as a beam in the state and hurts the rival', async () => {
+    const { room, a, b } = await fightingRoom();
+    const shooter = room.sim.players.find((p) => p.id === a.sessionId)!;
+    const target = room.sim.players.find((p) => p.id === b.sessionId)!;
+    shooter.stats = { ...shooter.stats, shot: 'laser' };
+    room.sim.obstacles = [];
+    shooter.x = 100; shooter.y = 72;
+    target.x = 160; target.y = 72;
+    send(a, 1, { aimX: 1 });
+    await until(() => [...room.state.beams.values()].some((x) => x.kind === 'laser' && x.owner === a.sessionId));
+    await until(() => room.state.players.get(b.sessionId)!.hp < 6);
+  });
+
+  it("a charging player's charge is in the state", async () => {
+    const { room, a } = await fightingRoom();
+    const shooter = room.sim.players.find((p) => p.id === a.sessionId)!;
+    shooter.stats = { ...shooter.stats, shot: 'botijao' };
+    await sendPaced(a, 10, { aimX: 1 });
+    await until(() => room.state.players.get(a.sessionId)!.charge > 0);
+  });
+
+  it('refuses a page from protocol 5 (no beams in its duels)', async () => {
+    const room = await colyseus.createRoom<DuelRoom>('duel', { v: PROTOCOL_VERSION, name: 'Ana', mode: 'single' });
+    await expect(colyseus.connectTo(room, { v: 5, name: 'Bia' })).rejects.toMatchObject({ code: VERSION_MISMATCH });
+  });
+
   it('refuses a page from before challenge rooms (protocol 4): its floors give one item less', async () => {
     const room = await colyseus.createRoom<DuelRoom>('duel', { v: PROTOCOL_VERSION, name: 'Ana', mode: 'single' });
     await expect(colyseus.connectTo(room, { v: 4, name: 'Bia' })).rejects.toMatchObject({ code: VERSION_MISMATCH });

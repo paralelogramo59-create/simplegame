@@ -17,7 +17,7 @@ import {
   matchWinner,
   type ItemId,
 } from '@simplegame/shared';
-import { DuelBulletState, DuelInput, DuelPlayerState, DuelState } from './DuelState.js';
+import { DuelBeamState, DuelBulletState, DuelInput, DuelPlayerState, DuelState } from './DuelState.js';
 
 /** A non-zero 32-bit seed (0 means "no floor yet" in the state). */
 const randomSeed = () => ((Math.random() * (2 ** 32 - 1)) >>> 0) + 1;
@@ -192,6 +192,7 @@ export class DuelRoom extends Room<{ state: DuelState; metadata: { host: string;
     this.state.winner = '';
     this.state.reason = '';
     this.state.bullets.clear();
+    this.state.beams.clear();
     this.builds.clear();
     const now = this.clock.currentTime;
     const used = new Set<number>();
@@ -324,6 +325,7 @@ export class DuelRoom extends Room<{ state: DuelState; metadata: { host: string;
       s.hp = p.hp;
       s.invuln = p.invuln;
       s.shield = p.shield === 1;
+      s.charge = p.charge ?? 0;
     }
     const live = new Set<string>();
     for (const b of this.sim.bullets) {
@@ -341,6 +343,19 @@ export class DuelRoom extends Room<{ state: DuelState; metadata: { host: string;
     }
     for (const key of [...this.state.bullets.keys()]) {
       if (!live.has(key)) this.state.bullets.delete(key);
+    }
+    // Beams do not move: sent once when they appear, removed when they end.
+    const shown = new Set<string>();
+    for (const b of this.sim.beams) {
+      const key = String(b.id);
+      shown.add(key);
+      if (this.state.beams.has(key)) continue;
+      const s = new DuelBeamState();
+      Object.assign(s, { kind: b.kind, x1: b.x1, y1: b.y1, x2: b.x2, y2: b.y2, width: b.width, owner: b.owner });
+      this.state.beams.set(key, s);
+    }
+    for (const key of [...this.state.beams.keys()]) {
+      if (!shown.has(key)) this.state.beams.delete(key);
     }
   }
 }

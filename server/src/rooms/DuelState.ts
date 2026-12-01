@@ -18,6 +18,8 @@ export const DuelPlayerState = schema({
   invuln: t.uint8().default(0),
   /** Escudo is up (both phones draw the bubble). */
   shield: t.boolean().default(false),
+  /** Botijão: how far the gas beam is charged (0 to CHARGE_TICKS); both phones draw the glow. */
+  charge: t.uint8().default(0),
   /** px/s; the client's prediction step reads it. */
   speed: t.float32(),
   connected: t.boolean().default(true),
@@ -45,6 +47,18 @@ export const DuelBulletState = schema({
 }, 'DuelBulletState');
 export type DuelBulletState = SchemaType<typeof DuelBulletState>;
 
+/** A laser, bolt segment, gas beam or blast (a circle at x1, y1 of diameter `width`), while it shows. */
+export const DuelBeamState = schema({
+  kind: t.string(),
+  x1: t.float32(),
+  y1: t.float32(),
+  x2: t.float32(),
+  y2: t.float32(),
+  width: t.float32(),
+  owner: t.string(),
+}, 'DuelBeamState');
+export type DuelBeamState = SchemaType<typeof DuelBeamState>;
+
 export const DuelState = schema({
   /** 'waiting' | 'floor' | 'countdown' | 'fight' | 'roundOver' | 'over' */
   phase: t.string().default('waiting'),
@@ -62,5 +76,6 @@ export const DuelState = schema({
   reason: t.string(),
   players: t.map(DuelPlayerState),
   bullets: t.map(DuelBulletState),
+  beams: t.map(DuelBeamState),
 }, 'DuelState');
 export type DuelState = SchemaType<typeof DuelState>;

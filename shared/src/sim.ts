@@ -55,6 +55,7 @@ import {
   SLAM_RADIUS,
   SLAM_SHOTS,
   SPAWN_MIN_DISTANCE,
+  SPIKE_DAMAGE,
   SPIT_SPREAD,
   SPIT_WARN,
   SPREAD,
@@ -65,6 +66,7 @@ import {
   VAMPIRE_HITS,
   isBoss,
 } from './constants';
+import { blocksShots, hitBlock, onSpikes, tileRect, walkObstacles } from './blocks';
 import { createRng, rand } from './rng';
 import type { Bullet, Enemy, EnemyKind, Hazard, Input, Obstacle, Player, RoomState, Stats } from './types';
 
@@ -147,12 +149,15 @@ export function step(state: RoomState, input: Input, stats: Stats): void {
   tickShield(p, stats);
   tickVampire(p);
 
-  applyMove(p, input, stats.speed);
+  applyMove(p, input, stats.speed, walkObstacles(state.blocks));
 
   fireShots(state, p, input, stats, state.bullets);
   // A pierced enemy is no longer a target: the shot goes on to the next one.
   steerBullets(state.bullets, (b) => state.enemies.filter((e) => !e.air && !b.hits.includes(e.id)));
-  state.bullets = moveBullets(state.bullets);
+  // Rocks and crates stop shots; the player's shots wear crates down.
+  const solid = state.blocks.filter((b) => blocksShots(b.kind));
+  const shotRects = solid.map(tileRect);
+  state.bullets = moveBullets(state.bullets, shotRects, (i, b) => hitBlock(solid[i], b.damage));
   hitEnemies(state, stats);
   enrage(state);
   // Only bosses make area attacks; when the boss dies, its fire, blobs and puddles go with it.
@@ -162,11 +167,12 @@ export function step(state: RoomState, input: Input, stats: Stats): void {
     actEnemies(state);
     separate(state);
   }
-  state.enemyBullets = moveBullets(state.enemyBullets);
+  state.enemyBullets = moveBullets(state.enemyBullets, shotRects);
   if (p.invuln > 0) p.invuln--;
   // Telegraphed area hits resolve first: they are the big ones the player was warned about.
   stepHazards(state, stats);
   touchPlayer(state, frozen, stats);
+  if (onSpikes(state.blocks, p.x, p.y)) hurt(p, SPIKE_DAMAGE, stats);
   hitPlayer(state, stats);
   if (state.grace > 0) state.grace--;
   state.cleared = state.enemies.length === 0;
@@ -181,8 +187,14 @@ export function step(state: RoomState, input: Input, stats: Stats): void {
  */
 export function applyMove(p: { x: number; y: number }, input: Input, speed: number, obstacles: Obstacle[] = []): void {
   const move = sanitise(input.moveX, input.moveY);
-  const r = PLAYER_RADIUS;
-  const dx = move.x * speed * DT, dy = move.y * speed * DT;
+  moveBody(p, move.x * speed * DT, move.y * speed * DT, PLAYER_RADIUS, obstacles);
+}
+
+/**
+ * Moves a body of radius `r` by (dx, dy) px, keeping it inside the walls and out of the
+ * obstacles: each axis moves and is pushed back on its own, so it slides along them.
+ */
+export function moveBody(p: { x: number; y: number }, dx: number, dy: number, r: number, obstacles: Obstacle[] = []): void {
   p.x = clamp(p.x + dx, TILE + r, ROOM_W - TILE - r);
   for (const o of obstacles) {
     if (p.x + r > o.x && p.x - r < o.x + o.w && p.y + r > o.y && p.y - r < o.y + o.h) {
@@ -227,19 +239,22 @@ export function fireShots(state: { nextId: number }, p: Player, input: Input, st
 
 /**
  * Moves bullets; removes those out of range or touching a wall or an obstacle, unless they
- * still have a bounce (then they reflect on the side they hit).
+ * still have a bounce (then they reflect on the side they hit). `onBlock` hears every
+ * touch of an obstacle, by its index (a crate takes the shot's damage).
  */
-export function moveBullets(bullets: Bullet[], obstacles: Obstacle[] = []): Bullet[] {
+export function moveBullets(bullets: Bullet[], obstacles: Obstacle[] = [], onBlock?: (index: number, b: Bullet) => void): Bullet[] {
   return bullets.filter((b) => {
     const px = b.x, py = b.y;
     b.x += b.vx * DT;
     b.y += b.vy * DT;
     b.ttl--;
     if (b.ttl <= 0) return false;
-    for (const o of obstacles) {
+    for (let i = 0; i < obstacles.length; i++) {
+      const o = obstacles[i];
       const inX = b.x > o.x - b.radius && b.x < o.x + o.w + b.radius;
       const inY = b.y > o.y - b.radius && b.y < o.y + o.h + b.radius;
       if (!inX || !inY) continue;
+      onBlock?.(i, b);
       if ((b.bounces ?? 0) <= 0) return false;
       b.bounces = (b.bounces ?? 0) - 1;
       const wasInX = px > o.x - b.radius && px < o.x + o.w + b.radius;

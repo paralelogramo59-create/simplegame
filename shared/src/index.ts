@@ -12,3 +12,4 @@ export * from './arena';
 export * from './bot';
 export * from './match';
 export * from './layouts';
+export * from './blocks';

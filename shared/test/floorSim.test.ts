@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  createFloor, stepFloor, enterRoom, isBoss, computeStats, DEFAULT_STATS, DOOR_POINT, OPPOSITE, ENTER_GRACE,
+  createFloor, stepFloor, enterRoom, freeSpot, isBoss, computeStats, DEFAULT_STATS, DOOR_POINT, OPPOSITE, ENTER_GRACE,
   type Dir, type FloorState, type Input, type ItemId,
 } from '../src/index';
 
@@ -211,7 +211,8 @@ describe('pickups', () => {
       stepFloor(f, idle);
       const hearts = f.room.pickups.filter((p) => p.kind === 'heart');
       expect(hearts.length).toBeLessThanOrEqual(1);
-      hearts.forEach((h) => expect([h.x, h.y]).toEqual([120, 72]));
+      const spot = freeSpot(f.room.blocks, 120, 72);
+      hearts.forEach((h) => expect([h.x, h.y]).toEqual([spot.x, spot.y]));
       drops += hearts.length;
     }
     expect(drops).toBeGreaterThan(0);
@@ -239,6 +240,39 @@ describe('edge cases', () => {
     stepFloor(f, idle);
     expect(f.room.player.hp).toBe(0);
     expect(f.room.pickups).toHaveLength(1);
+  });
+
+  it('a broken crate stays broken after leaving and coming back', () => {
+    const f = createFloor(5);
+    const normal = f.layout.rooms.find((r) => r.kind === 'normal')!;
+    f.blocks[normal.id] = [{ col: 9, row: 4, kind: 'crate', hp: 3 }];
+    f.room.player.x = 120;
+    f.room.player.y = 72;
+    enterRoom(f, normal.id, null);
+    f.room.enemies = [];
+    for (let i = 0; i < 45; i++) stepFloor(f, { ...idle, aimX: 1 });
+    expect(f.room.blocks[0].kind).toBe('debris');
+    enterRoom(f, f.layout.startId, null);
+    enterRoom(f, normal.id, null);
+    expect(f.room.blocks).toEqual([{ col: 9, row: 4, kind: 'debris' }]);
+  });
+
+  it('a room cleared with its centre blocked drops the heart on a free tile', () => {
+    let drops = 0;
+    for (let seed = 1; seed <= 30; seed++) {
+      const f = createFloor(seed);
+      const normal = f.layout.rooms.find((r) => r.kind === 'normal')!;
+      f.blocks[normal.id] = [{ col: 7, row: 4, kind: 'rock' }];
+      f.room.player.x = 30;
+      enterRoom(f, normal.id, null);
+      f.room.enemies = [];
+      stepFloor(f, idle);
+      for (const h of f.room.pickups.filter((p) => p.kind === 'heart')) {
+        expect([h.x, h.y]).toEqual([120, 56]);
+        drops++;
+      }
+    }
+    expect(drops).toBeGreaterThan(0);
   });
 
   it('clears enemy bullets in flight when the room is cleared', () => {

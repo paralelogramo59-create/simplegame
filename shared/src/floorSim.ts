@@ -1,9 +1,10 @@
 import { DEFAULT_STATS, DOOR_POINT, PLAYER_RADIUS, ROOM_H, ROOM_W, TILE } from './constants';
+import { freeSpot } from './blocks';
 import { DIRS, OPPOSITE, generateFloor } from './floor';
 import { computeStats } from './items';
 import { rand } from './rng';
 import { spawnEnemy, step } from './sim';
-import type { Dir, FloorLayout, Input, ItemId, Pickup, Player, RoomState, Stats } from './types';
+import type { Block, Dir, FloorLayout, Input, ItemId, Pickup, Player, RoomState, Stats } from './types';
 
 export const ENTER_GRACE = 15;
 /** Half-width of a door opening, in px from the door's centre line. */
@@ -30,6 +31,8 @@ export interface FloorState {
   cleared: boolean[];
   /** Pickups left in each room when the player last left it. */
   saved: Omit<Pickup, 'id'>[][];
+  /** Each room's obstacles; a room's live state uses this same array, so broken crates stay broken. */
+  blocks: Block[][];
   finished: boolean;
 }
 
@@ -52,6 +55,7 @@ export function createFloor(seed: number): FloorState {
     visited: new Array(n).fill(false),
     cleared: new Array(n).fill(false),
     saved,
+    blocks: layout.rooms.map((r) => r.blocks.map((b) => ({ ...b }))),
     finished: false,
   };
   f.room = buildRoom(f, layout.startId, player, 0);
@@ -79,7 +83,7 @@ function buildRoom(f: FloorState, roomId: number, player: Player, tick: number):
     enemyBullets: [],
     hazards: [],
     pickups: [],
-    blocks: [],
+    blocks: f.blocks[roomId],
     nextId: 1,
     cleared: false,
     grace: 0,
@@ -128,7 +132,7 @@ function dropRewards(f: FloorState): void {
   const room = f.room;
   const kind = f.layout.rooms[f.roomId].kind;
   const drop = (p: Omit<Pickup, 'id'>) => room.pickups.push({ ...p, id: room.nextId++ });
-  if (kind === 'normal' && rand(room) < HEART_DROP_CHANCE) drop({ kind: 'heart', x: ROOM_W / 2, y: ROOM_H / 2 });
+  if (kind === 'normal' && rand(room) < HEART_DROP_CHANCE) drop({ kind: 'heart', ...freeSpot(room.blocks, ROOM_W / 2, ROOM_H / 2) });
   if (kind === 'boss') {
     drop({ kind: 'item', item: f.layout.items[2], x: ROOM_W / 2, y: 60 });
     drop({ kind: 'exit', x: ROOM_W / 2, y: 96 });

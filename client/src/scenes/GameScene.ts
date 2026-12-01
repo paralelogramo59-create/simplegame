@@ -15,6 +15,8 @@ import {
   ROOM_COLS,
   ROOM_ROWS,
   TILE,
+  type Block,
+  type BlockKind,
   type Dir,
   type FloorState,
   type Input,
@@ -33,6 +35,7 @@ import { readKeyboard, type KeyState } from '../input/keyboard';
 import { TouchSticks } from '../input/TouchSticks';
 import { askToRotate } from '../orientation';
 import { roomTiles } from '../room';
+import { blockView } from '../blocks';
 import { facesLeft, isMoving } from '../facing';
 import { BLEED, VIEW_H, VIEW_W, WORLD_W, ZOOM, fitCameras, uiText } from '../view';
 import { drawBackdrop } from '../backdrop';
@@ -79,6 +82,8 @@ export class GameScene extends Phaser.Scene {
   private uiCam!: Phaser.Cameras.Scene2D.Camera;
   /** Tiles and doors of the room on screen; replaced on every room change. */
   private roomView: Phaser.GameObjects.GameObject[] = [];
+  /** One per block of the shown room, in the same order: what is drawn and the crate health it shows. */
+  private blockViews: { kind: BlockKind; hp?: number; img: Phaser.GameObjects.Image }[] = [];
   private closedDoors: Phaser.GameObjects.Image[] = [];
   private shownRoomId = -1;
   private bodies = new Map<number, Body>();
@@ -131,6 +136,7 @@ export class GameScene extends Phaser.Scene {
     this.chargerWindup = new Set();
     this.stepper = createStepper();
     this.roomView = [];
+    this.blockViews = [];
     this.closedDoors = [];
     this.shownRoomId = -1;
     this.bodies = new Map();
@@ -351,7 +357,41 @@ export class GameScene extends Phaser.Scene {
       this.roomView.push(door);
       return door;
     });
+    this.blockViews = f.room.blocks.map((b) => this.drawBlock(b));
     this.shownRoomId = f.roomId;
+  }
+
+  /** A block's sprite: flat ones on the floor, standing ones sorted with bodies by their bottom edge. */
+  private drawBlock(b: Block) {
+    const { frame, flat } = blockView(b.kind);
+    const x = ROOM_OFFSET_X + b.col * TILE, top = b.row * TILE;
+    const img = flat
+      ? this.add.image(x, top, TEX.atlas, frame).setOrigin(0).setDepth(0.5)
+      : this.add.image(x, top + TILE, TEX.atlas, frame).setOrigin(0, 1).setDepth(100 + top + TILE);
+    this.roomView.push(this.toWorld(img.setScale(artScale())));
+    return { kind: b.kind, hp: b.hp, img };
+  }
+
+  /** A crate hit flashes; a crate broken bursts into splinters and is redrawn as debris. */
+  private syncBlocks() {
+    const blocks = this.floor.room.blocks;
+    this.blockViews.forEach((view, i) => {
+      const b = blocks[i];
+      if (!b) return;
+      if (b.kind !== view.kind) {
+        view.img.destroy();
+        this.roomView = this.roomView.filter((o) => o !== view.img);
+        this.blockViews[i] = this.drawBlock(b);
+        puff(this, this.world, ROOM_OFFSET_X + b.col * TILE + TILE / 2, b.row * TILE + TILE / 2, 0xb07a40, 9, 12);
+        play('crack');
+        return;
+      }
+      if (b.hp !== undefined && view.hp !== undefined && b.hp < view.hp) {
+        view.img.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
+        this.time.delayedCall(60, () => { if (view.img.active) view.img.clearTint(); });
+      }
+      view.hp = b.hp;
+    });
   }
 
   /** Make the sprites match the simulation: create new ids, move live ones, destroy gone ones. */
@@ -371,6 +411,7 @@ export class GameScene extends Phaser.Scene {
     }
     const s = f.room;
     const p = s.player;
+    if (f.roomId === this.shownRoomId) this.syncBlocks();
     for (const door of this.closedDoors) door.setVisible(!f.cleared[f.roomId]);
     if (f.cleared[f.roomId] && !this.roomWasCleared && f.roomId === this.shownRoomId) play('door');
     this.roomWasCleared = f.cleared[f.roomId];

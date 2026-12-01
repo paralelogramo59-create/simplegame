@@ -7,7 +7,7 @@
 export type SoundName =
   | 'shoot' | 'enemyShoot' | 'hit' | 'enemyDie' | 'hurt' | 'pickup' | 'heart'
   | 'door' | 'bossBurst' | 'dash' | 'beep' | 'go' | 'win' | 'lose' | 'click'
-  | 'enrage' | 'shield' | 'slam' | 'splat';
+  | 'enrage' | 'shield' | 'slam' | 'splat' | 'crack';
 
 export interface Tone {
   wave: OscillatorType | 'noise';
@@ -73,6 +73,11 @@ export const SOUNDS: Record<SoundName, Tone[]> = {
     { wave: 'sine', from: 120, to: 40, dur: 0.3, vol: 0.18 },
   ],
   splat: [{ wave: 'noise', from: 900, to: 200, dur: 0.15, vol: 0.1 }],
+  /** A crate breaking: a dry crack and a short wooden knock. */
+  crack: [
+    { wave: 'noise', from: 1600, to: 300, dur: 0.12, vol: 0.16 },
+    { wave: 'square', from: 220, to: 140, dur: 0.08, vol: 0.06, delay: 0.02 },
+  ],
 };
 
 const DEFAULT_GAP_MS = 60;

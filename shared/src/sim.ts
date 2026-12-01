@@ -45,6 +45,7 @@ import {
   PUDDLE_TTL,
   PUDDLE_TTL_ENRAGED,
   PUMPKIN_SHOTS,
+  ROOM_COLS,
   ROOM_H,
   ROOM_W,
   SHIELD_RECHARGE,
@@ -469,7 +470,7 @@ function separate(state: RoomState, nav: Nav | null): void {
       // On the very same spot there is no line between them: split them sideways.
       const nx = dist > 0 ? (b.x - a.x) / dist : 1;
       const ny = dist > 0 ? (b.y - a.y) / dist : 0;
-      const shareA = moveA && moveB ? 0.5 : moveA ? 1 : 0;
+      const shareA = moveA && moveB ? (nav ? farther(nav, a, b) : 0.5) : moveA ? 1 : 0;
       a.x -= nx * overlap * shareA;
       a.y -= ny * overlap * shareA;
       b.x += nx * overlap * (1 - shareA);
@@ -493,6 +494,18 @@ function separate(state: RoomState, nav: Nav | null): void {
   }
   // Last: nobody ends the tick inside a rock, crate or pit.
   if (nav) for (const e of ground) pushOut(e, radiusOf(e), nav.obstacles);
+}
+
+/**
+ * Around blocks, two walkers pushing each other equally can wedge side by side in a
+ * one-tile gap for good. Instead the one farther from the player (more flow-field steps;
+ * on a tie, the higher id) gives way completely. Returns a's share of the push.
+ */
+function farther(nav: Nav, a: Enemy, b: Enemy): number {
+  const steps = (e: Enemy) => nav.field[Math.floor(e.y / TILE) * ROOM_COLS + Math.floor(e.x / TILE)] ?? Infinity;
+  const sa = steps(a), sb = steps(b);
+  if (sa !== sb) return sa > sb ? 1 : 0;
+  return a.id > b.id ? 1 : 0;
 }
 
 /**

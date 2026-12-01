@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
-  CRATE_HP, DOOR_FRONT, DOOR_POINT, ITEM_ROOM_GRID, LAYOUTS, SLOT_WEIGHT, SWARM_OFFSETS, TILE,
-  mirrorGrid, parseGrid, type Dir,
+  CRATE_HP, DEFAULT_STATS, DOOR_FRONT, DOOR_POINT, ENTER_GRACE, ITEM_ROOM_GRID, LAYOUTS, SLOT_WEIGHT, STAT_CAPS, SWARM_OFFSETS, TILE,
+  createRoom, mirrorGrid, parseGrid, step, type Dir, type Input,
 } from '../src/index';
 
 const ROWS = 7, COLS = 13;
@@ -124,5 +124,28 @@ describe('room layouts', () => {
       expectConnected(grid, 'item room');
       expect(parseGrid(grid).slots).toEqual([]);
     }
+  });
+});
+
+describe('entering a layout room', () => {
+  it('walking straight in through any door at top speed for the entry grace costs no health', () => {
+    const fast = { ...DEFAULT_STATS, speed: STAT_CAPS.speed[1] };
+    const inward: Record<Dir, Input> = {
+      up: { moveX: 0, moveY: 1, aimX: 0, aimY: 0 }, down: { moveX: 0, moveY: -1, aimX: 0, aimY: 0 },
+      left: { moveX: 1, moveY: 0, aimX: 0, aimY: 0 }, right: { moveX: -1, moveY: 0, aimX: 0, aimY: 0 },
+    };
+    const hurt: string[] = [];
+    for (const v of variants) {
+      for (const dir of Object.keys(DOOR_POINT) as Dir[]) {
+        const s = createRoom(1, DEFAULT_STATS);
+        s.enemies = [];
+        s.blocks = parseGrid(v.grid).blocks;
+        s.player.x = DOOR_POINT[dir].x;
+        s.player.y = DOOR_POINT[dir].y;
+        for (let t = 0; t < ENTER_GRACE; t++) step(s, inward[dir], fast);
+        if (s.player.hp < DEFAULT_STATS.maxHp) hurt.push(`layout ${v.i} ${v.fx}/${v.fy} from ${dir}`);
+      }
+    }
+    expect(hurt).toEqual([]);
   });
 });

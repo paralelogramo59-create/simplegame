@@ -196,3 +196,18 @@ describe('enemies and blocks', () => {
     expect(bad.slice(0, 5)).toEqual([]);
   }, 20000);
 });
+
+describe('review fixes', () => {
+  it('two walkers side by side both get through a one-tile gap', () => {
+    const wall = [1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12, 13].map((col) => at(col, 4, 'rock'));
+    const s = room(wall);
+    s.player.x = 120;
+    s.player.y = 112;
+    s.player.hp = 1000;
+    const a = spawnEnemy(s, 'chaser', 114, 40);
+    const b = spawnEnemy(s, 'chaser', 126, 40);
+    run(s, idle, 300);
+    expect(a.y, 'left chaser').toBeGreaterThan(80);
+    expect(b.y, 'right chaser').toBeGreaterThan(80);
+  });
+});

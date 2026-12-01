@@ -9,6 +9,7 @@ import {
 import { ANIM, FRAME, TEX } from './BootScene';
 import { artScale } from '../art';
 import { destroyShot, makeShot, placeShot, type ShotView } from '../shotView';
+import { makeChargeGlow, placeChargeGlow, showBeam } from '../beamView';
 import { shotLook } from '../shots';
 import { TouchSticks } from '../input/TouchSticks';
 import { readKeyboard, type KeyState } from '../input/keyboard';
@@ -39,6 +40,9 @@ interface Body {
   sprite: Phaser.GameObjects.Sprite;
   shadow: Phaser.GameObjects.Ellipse;
   bubble: Phaser.GameObjects.Arc;
+  /** Botijão's charge glow, and the charge it showed last. */
+  charge: Phaser.GameObjects.Arc;
+  lastCharge: number;
   tag: Phaser.GameObjects.Text;
   lastHp: number;
   lastX: number;
@@ -66,6 +70,8 @@ export class SoloScene extends Phaser.Scene {
   private stepper = createStepper();
   private bodies = new Map<string, Body>();
   private bullets = new Map<number, ShotView>();
+  /** Beams already drawn. */
+  private beamsShown = new Set<number>();
   private hearts = new Map<string, Phaser.GameObjects.Image[]>();
   private banner!: Phaser.GameObjects.Text;
   private rotateNotice!: Phaser.GameObjects.Container;
@@ -91,6 +97,7 @@ export class SoloScene extends Phaser.Scene {
     this.netText = undefined;
     this.bodies = new Map();
     this.bullets = new Map();
+    this.beamsShown = new Set();
     this.hearts = new Map();
     this.phase = this.practice ? 'fight' : 'countdown';
     this.countdownLeft = COUNTDOWN_MS;
@@ -208,7 +215,7 @@ export class SoloScene extends Phaser.Scene {
     const name = mine ? 'Você' : this.practice ? 'Boneco' : 'Computador';
     const tag = this.toUi(this.add.text(0, 0, name, uiText(22, mine ? '#ffe08a' : '#ffffff')).setOrigin(0.5, 1));
     const p = this.sim.players.find((q) => q.id === id)!;
-    this.bodies.set(id, { sprite, shadow, bubble, tag, lastHp: p.hp, lastX: p.x });
+    this.bodies.set(id, { sprite, shadow, bubble, charge: makeChargeGlow(this, this.world), lastCharge: 0, tag, lastHp: p.hp, lastX: p.x });
   }
 
   private draw() {
@@ -236,6 +243,7 @@ export class SoloScene extends Phaser.Scene {
         .setAlpha(p.invuln > 0 && Math.floor(p.invuln / 3) % 2 === 1 ? 0.3 : 1);
       b.shadow.setPosition(ROOM_OFFSET_X + p.x, feetY);
       b.bubble.setPosition(ROOM_OFFSET_X + p.x, feetY - 7).setVisible(p.shield === 1 && p.hp > 0);
+      b.lastCharge = placeChargeGlow(b.charge, ROOM_OFFSET_X + p.x, feetY - 7, p.hp > 0 ? p.charge ?? 0 : 0, this.time.now, b.lastCharge);
       b.tag.setPosition((ROOM_OFFSET_X + p.x) * ZOOM, (feetY - 30) * ZOOM);
       if (p.hp < b.lastHp) {
         if (mine) {
@@ -250,6 +258,11 @@ export class SoloScene extends Phaser.Scene {
       }
       b.lastHp = p.hp;
       if (mine || !this.practice) this.drawHearts(p.id, p.hp, p.stats.maxHp);
+    }
+    for (const beam of this.sim.beams) {
+      if (this.beamsShown.has(beam.id)) continue;
+      this.beamsShown.add(beam.id);
+      showBeam(this, this.world, beam, ROOM_OFFSET_X, beam.id);
     }
     const live = new Set<number>();
     for (const bt of this.sim.bullets) {

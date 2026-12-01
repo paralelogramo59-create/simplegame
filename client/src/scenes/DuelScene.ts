@@ -5,6 +5,7 @@ import { drawPillars } from '../arena';
 import { ANIM, FRAME, TEX } from './BootScene';
 import { artScale } from '../art';
 import { destroyShot, makeShot, placeShot, type ShotView } from '../shotView';
+import { makeChargeGlow, placeChargeGlow, showBeam } from '../beamView';
 import { shotLook } from '../shots';
 import { readKeyboard, type KeyState } from '../input/keyboard';
 import { TouchSticks } from '../input/TouchSticks';
@@ -44,6 +45,9 @@ interface Fighter {
   tag: Phaser.GameObjects.Text;
   /** Escudo's bubble. */
   bubble: Phaser.GameObjects.Arc;
+  /** Botijão's charge glow, and the charge it showed last. */
+  charge: Phaser.GameObjects.Arc;
+  lastCharge: number;
   lastX: number;
   lastHp: number;
   lastShield: boolean;
@@ -262,6 +266,8 @@ export class DuelScene extends Phaser.Scene {
       const view = makeShot(this, mine || look !== 'default' ? look : 'enemy', !mine, (o) => { this.world.add(o); return o; });
       this.bullets.set(String(key), { view, scale: orbScale(b.radius) });
     });
+    // Beams arrive once and fade by themselves.
+    callbacks.onAdd('beams', (b: any, key: unknown) => showBeam(this, this.world, b, ROOM_OFFSET_X, Number(key)));
     callbacks.onRemove('bullets', (_b: unknown, key: unknown) => {
       const shot = this.bullets.get(String(key));
       if (shot) destroyShot(shot.view);
@@ -290,7 +296,7 @@ export class DuelScene extends Phaser.Scene {
     const bubble = this.add.circle(0, 0, 9).setFillStyle(0x8fd3ff, 0.15).setStrokeStyle(1, 0x8fd3ff, 0.9).setDepth(450).setVisible(false);
     this.world.add([shadow, sprite, bubble]);
     const tag = this.toUi(this.add.text(0, 0, p.name, uiText(22, mine ? '#ffe08a' : '#ffffff')).setOrigin(0.5, 1));
-    this.fighters.set(id, { sprite, shadow, tag, bubble, lastX: p.x, lastHp: p.hp, lastShield: false });
+    this.fighters.set(id, { sprite, shadow, tag, bubble, charge: makeChargeGlow(this, this.world), lastCharge: 0, lastX: p.x, lastHp: p.hp, lastShield: false });
   }
 
   private removeFighter(id: string) {
@@ -299,6 +305,8 @@ export class DuelScene extends Phaser.Scene {
     f.sprite.destroy();
     f.shadow.destroy();
     f.tag.destroy();
+    f.bubble.destroy();
+    f.charge.destroy();
     this.fighters.delete(id);
     for (const h of id === this.me ? this.myHearts : this.rivalHearts) h.destroy();
     if (id === this.me) this.myHearts = [];
@@ -518,6 +526,7 @@ export class DuelScene extends Phaser.Scene {
     // The shield only means something in the arena (it is left over in the state between rounds).
     const shieldUp = p.shield === true && (phase === 'countdown' || phase === 'fight' || phase === 'roundOver');
     f.bubble.setPosition(ROOM_OFFSET_X + x, feetY - 7).setVisible(shieldUp && p.hp > 0);
+    f.lastCharge = placeChargeGlow(f.charge, ROOM_OFFSET_X + x, feetY - 7, phase === 'fight' && p.hp > 0 ? p.charge ?? 0 : 0, this.time.now, f.lastCharge);
     if (f.lastShield && !shieldUp && phase === 'fight') play('shield');
     f.lastShield = shieldUp;
     f.tag.setPosition((ROOM_OFFSET_X + x) * ZOOM, (feetY - 30) * ZOOM);

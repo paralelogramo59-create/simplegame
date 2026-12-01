@@ -7,7 +7,7 @@
 export type SoundName =
   | 'shoot' | 'enemyShoot' | 'hit' | 'enemyDie' | 'hurt' | 'pickup' | 'heart'
   | 'door' | 'bossBurst' | 'dash' | 'beep' | 'go' | 'win' | 'lose' | 'click'
-  | 'enrage' | 'shield' | 'slam' | 'splat' | 'crack';
+  | 'enrage' | 'shield' | 'slam' | 'splat' | 'crack' | 'zap' | 'boom' | 'flame' | 'charged';
 
 export interface Tone {
   wave: OscillatorType | 'noise';
@@ -73,6 +73,20 @@ export const SOUNDS: Record<SoundName, Tone[]> = {
     { wave: 'sine', from: 120, to: 40, dur: 0.3, vol: 0.18 },
   ],
   splat: [{ wave: 'noise', from: 900, to: 200, dur: 0.15, vol: 0.1 }],
+  /** Laser or bolt: a quick electric zap. */
+  zap: [
+    { wave: 'sawtooth', from: 1800, to: 600, dur: 0.08, vol: 0.06 },
+    { wave: 'noise', from: 4000, to: 2000, dur: 0.05, vol: 0.05 },
+  ],
+  /** A firecracker going off. */
+  boom: [
+    { wave: 'noise', from: 1500, to: 120, dur: 0.18, vol: 0.16 },
+    { wave: 'sine', from: 160, to: 60, dur: 0.15, vol: 0.12 },
+  ],
+  /** The gas beam: a roaring whoosh. */
+  flame: [{ wave: 'noise', from: 500, to: 2500, dur: 0.4, vol: 0.12 }],
+  /** The gas charge is full. */
+  charged: [{ wave: 'triangle', from: 700, to: 1400, dur: 0.12, vol: 0.08 }],
   /** A crate breaking: a dry crack and a short wooden knock. */
   crack: [
     { wave: 'noise', from: 1600, to: 300, dur: 0.12, vol: 0.16 },

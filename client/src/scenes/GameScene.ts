@@ -38,6 +38,7 @@ import { TouchSticks } from '../input/TouchSticks';
 import { askToRotate } from '../orientation';
 import { roomTiles } from '../room';
 import { blockFrame, blockView } from '../blocks';
+import { makeChargeGlow, placeChargeGlow, showBeam } from '../beamView';
 import { facesLeft, isMoving } from '../facing';
 import { BLEED, VIEW_H, VIEW_W, WORLD_W, ZOOM, fitCameras, uiText } from '../view';
 import { drawBackdrop } from '../backdrop';
@@ -88,6 +89,10 @@ export class GameScene extends Phaser.Scene {
   private blockViews: { kind: BlockKind; hp?: number; img: Phaser.GameObjects.Image }[] = [];
   /** Whether the shown room's traps were already off at the last frame (for the button feedback). */
   private trapsWereOff = false;
+  /** Beams of the shown room already drawn (ids restart in every room). */
+  private beamsShown = new Set<number>();
+  private chargeGlow!: Phaser.GameObjects.Arc;
+  private lastCharge = 0;
   private closedDoors: Phaser.GameObjects.Image[] = [];
   private shownRoomId = -1;
   private bodies = new Map<number, Body>();
@@ -185,6 +190,8 @@ export class GameScene extends Phaser.Scene {
       onTap(menu, () => this.scene.start('MenuScene'));
     }
     this.minimap = this.toUi(this.add.graphics().setDepth(60).setAlpha(0.85));
+    this.chargeGlow = makeChargeGlow(this, this.world);
+    this.lastCharge = 0;
     this.shieldView = this.toWorld(this.add.circle(0, 0, 9).setFillStyle(0x8fd3ff, 0.15)
       .setStrokeStyle(1, 0x8fd3ff, 0.9).setDepth(450).setVisible(false));
     this.rotateNotice = this.makeRotateNotice();
@@ -363,6 +370,7 @@ export class GameScene extends Phaser.Scene {
     });
     this.blockViews = f.room.blocks.map((b) => this.drawBlock(b));
     this.trapsWereOff = f.room.trapsOff === true;
+    this.beamsShown = new Set();
     this.shownRoomId = f.roomId;
   }
 
@@ -535,6 +543,12 @@ export class GameScene extends Phaser.Scene {
       });
       placeShot(body.shot!, ROOM_OFFSET_X + b.x, b.y, (b.radius + 1.5) / ORB_RADIUS, this.time.now);
     }
+    for (const b of s.beams) {
+      if (this.beamsShown.has(b.id)) continue;
+      this.beamsShown.add(b.id);
+      showBeam(this, this.world, b, ROOM_OFFSET_X, b.id);
+    }
+    this.lastCharge = placeChargeGlow(this.chargeGlow, ROOM_OFFSET_X + p.x, p.y - 2, p.hp > 0 ? p.charge ?? 0 : 0, this.time.now, this.lastCharge);
     const newEnemyShots = s.enemyBullets.filter((b) => !this.bodies.has(b.id)).length;
     if (newEnemyShots >= 6) play('bossBurst');
     else if (newEnemyShots > 0) play('enemyShoot');

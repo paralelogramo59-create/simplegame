@@ -5,6 +5,7 @@ export interface Input {
   aimY: number;
 }
 
+import type { Phase } from './phase';
 import type { Beam, ShotKind } from './shots';
 
 export interface Stats {
@@ -187,6 +188,8 @@ export interface FloorLayout {
   itemRoomId: number;
   /** The optional challenge room: a dead end added to the 9-room tree (always the last room). */
   challengeId: number;
+  /** The phase this floor is drawn for (monsters, bosses). */
+  phase: Phase;
   /** Seeded item order: [0] and [1] are the item room's choice, [2] is dropped by the boss. */
   items: ItemId[];
 }

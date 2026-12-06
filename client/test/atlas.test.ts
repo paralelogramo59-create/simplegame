@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import { ITEMS } from '@simplegame/shared';
+import { THEMED_FRAMES } from '../src/phase';
 import { BLOCK_FRAME, BUTTON_DOWN, CHEST_OPEN, ENEMY_ANIMS, FRAME, GAME_FRAMES, ITEM_FRAME, MONSTER_SIZE, SHOT_FRAME, SPIKE_FRAMES } from '../src/frames';
 import { SHOT_LOOKS, shotFrame } from '../src/shots';
 
@@ -51,6 +52,15 @@ describe('the game atlas', () => {
       for (let i = 0; i < 4; i++) expect(size(atlas, `m_${kind}_f${i}`), `${kind} frame ${i}`).toMatchObject({ w: w * 4, h: h * 4 });
     }
     expect(Object.keys(MONSTER_SIZE)).toHaveLength(12);
+  });
+  it('has the room tiles and the pit of the Esgoto and the Fornalha at 4 times their original size', () => {
+    expect(THEMED_FRAMES).toHaveLength(15);
+    for (const phase of [2, 3]) {
+      for (const name of THEMED_FRAMES) {
+        const old = size(original, name);
+        expect(size(atlas, `p${phase}_${name}`), `p${phase}_${name}`).toMatchObject({ w: old.w * 4, h: old.h * 4 });
+      }
+    }
   });
   it('fits in 2048 x 2048, so low-end phones can load it', () => {
     expect(atlas.meta.size.w).toBeLessThanOrEqual(2048);

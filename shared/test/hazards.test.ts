@@ -69,10 +69,12 @@ describe('bosses', () => {
   it('each floor picks one, and every boss shows up across floors', () => {
     const seen = new Set<string>();
     for (let seed = 1; seed <= 60; seed++) {
-      const f = generateFloor(seed);
-      const [spawn] = f.rooms[f.bossId].spawns;
-      expect(isBoss(spawn.kind)).toBe(true);
-      seen.add(spawn.kind);
+      for (const phase of [1, 2, 3] as const) {
+        const f = generateFloor(seed, phase);
+        const [spawn] = f.rooms[f.bossId].spawns;
+        expect(isBoss(spawn.kind)).toBe(true);
+        seen.add(spawn.kind);
+      }
     }
     expect(seen.size).toBe(6);
   });

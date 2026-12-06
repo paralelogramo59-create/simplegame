@@ -426,6 +426,11 @@ describe('DuelRoom', () => {
     await until(() => room.state.players.get(a.sessionId)!.charge > 0);
   });
 
+  it('refuses a page from protocol 6 (floors without phases)', async () => {
+    const room = await colyseus.createRoom<DuelRoom>('duel', { v: PROTOCOL_VERSION, name: 'Ana', mode: 'single' });
+    await expect(colyseus.connectTo(room, { v: 6, name: 'Bia' })).rejects.toMatchObject({ code: VERSION_MISMATCH });
+  });
+
   it('refuses a page from protocol 5 (no beams in its duels)', async () => {
     const room = await colyseus.createRoom<DuelRoom>('duel', { v: PROTOCOL_VERSION, name: 'Ana', mode: 'single' });
     await expect(colyseus.connectTo(room, { v: 5, name: 'Bia' })).rejects.toMatchObject({ code: VERSION_MISMATCH });

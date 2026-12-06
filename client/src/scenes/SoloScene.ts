@@ -4,7 +4,7 @@ import { buzz } from '../vibe';
 import {
   arenaFor, botBuild, botInput, computeStats, createBot, createDuel, createStepper, duelHp, stepDuel,
   DEFAULT_STATS, PLAYER_RADIUS, ROOM_COLS, ROOM_ROWS, TILE,
-  type Bot, type BotLevel, type DuelSim, type Input, type ItemId,
+  type Bot, type BotLevel, type DuelSim, type Input, type ItemId, type Phase,
 } from '@simplegame/shared';
 import { ANIM, FRAME, TEX } from './BootScene';
 import { artScale } from '../art';
@@ -59,6 +59,8 @@ interface Body {
 export class SoloScene extends Phaser.Scene {
   private items: ItemId[] = [];
   private died = false;
+  /** The place the duel's room looks like (the floor's phase). */
+  private place: Phase = 1;
   /** How hard the computer plays this duel (the dummy in practice ignores it). */
   private level: BotLevel = 'normal';
   private sim!: DuelSim;
@@ -91,7 +93,8 @@ export class SoloScene extends Phaser.Scene {
     super('SoloScene');
   }
 
-  init(data: { items?: ItemId[]; died?: boolean; level?: BotLevel; practice?: { seed: number } }) {
+  init(data: { items?: ItemId[]; died?: boolean; level?: BotLevel; phase?: Phase; practice?: { seed: number } }) {
+    this.place = data.phase ?? 1;
     this.level = data.level ?? 'normal';
     this.items = data.items ?? [];
     this.died = data.died === true;
@@ -132,10 +135,10 @@ export class SoloScene extends Phaser.Scene {
     fitCameras(this, this.cameras.main, this.uiCam);
     drawBackdrop(this, this.world);
     const rng = new Phaser.Math.RandomDataGenerator(['arena']);
-    roomTiles(ROOM_COLS, ROOM_ROWS, () => rng.frac()).forEach((row, r) => row.forEach((frame, c) => {
+    roomTiles(ROOM_COLS, ROOM_ROWS, () => rng.frac(), {}, this.place).forEach((row, r) => row.forEach((frame, c) => {
       this.world.add(this.add.image(ROOM_OFFSET_X + c * TILE, r * TILE, TEX.atlas, frame).setOrigin(0).setScale(artScale()));
     }));
-    drawPillars(this, this.world, arena, ROOM_OFFSET_X);
+    drawPillars(this, this.world, arena, ROOM_OFFSET_X, this.place);
     this.keys = this.input.keyboard!.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT') as KeyState;
     this.touch = new TouchSticks(this, this.ui, this.uiCam);
     for (const p of this.sim.players) this.addFighter(p.id);

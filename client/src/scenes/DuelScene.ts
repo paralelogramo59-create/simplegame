@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { Callbacks, CloseCode, Predict, type Room } from '@colyseus/sdk';
-import { applyMove, arenaFor, PLAYER_RADIUS, PROTOCOL_VERSION, ROOM_COLS, ROOM_ROWS, TILE, type Input } from '@simplegame/shared';
+import { applyMove, arenaFor, phaseFor, PLAYER_RADIUS, PROTOCOL_VERSION, ROOM_COLS, ROOM_ROWS, TILE, type Input, type Phase } from '@simplegame/shared';
 import { drawPillars } from '../arena';
 import { ANIM, FRAME, TEX } from './BootScene';
 import { artScale } from '../art';
@@ -76,6 +76,9 @@ export class DuelScene extends Phaser.Scene {
   /** This round's pillars, redrawn when a new round's arena is laid out. */
   private pillars: Phaser.GameObjects.GameObject[] = [];
   private pillarSeed = -1;
+  /** The room's tiles and the phase they are drawn for. */
+  private roomTiles: Phaser.GameObjects.Image[] = [];
+  private roomPhase: Phase = 1;
   private ui!: Phaser.GameObjects.Layer;
   private uiCam!: Phaser.Cameras.Scene2D.Camera;
   private fighters = new Map<string, Fighter>();
@@ -117,6 +120,8 @@ export class DuelScene extends Phaser.Scene {
     this.target = 'roomId' in data ? { roomId: data.roomId } : { mode: data.mode, invite: data.invite === true };
     this.nick = data.nick;
     this.room = undefined;
+    this.roomTiles = [];
+    this.roomPhase = 1;
     this.predict = undefined;
     this.meCtl = undefined;
     this.wire = undefined;
@@ -144,9 +149,7 @@ export class DuelScene extends Phaser.Scene {
     fitCameras(this, this.cameras.main, this.uiCam);
     drawBackdrop(this, this.world);
     const rng = new Phaser.Math.RandomDataGenerator(['arena']);
-    roomTiles(ROOM_COLS, ROOM_ROWS, () => rng.frac()).forEach((row, r) => row.forEach((frame, c) => {
-      this.world.add(this.add.image(ROOM_OFFSET_X + c * TILE, r * TILE, TEX.atlas, frame).setOrigin(0).setScale(artScale()));
-    }));
+    this.themeRoom(1);
     this.keys = this.input.keyboard!.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT') as KeyState;
     this.touch = new TouchSticks(this, this.ui, this.uiCam);
     this.overlay = this.toUi(this.add.rectangle(-BLEED, -BLEED, VIEW_W + 2 * BLEED, VIEW_H + 2 * BLEED, 0x1b1420, 0.6).setOrigin(0).setDepth(90));
@@ -354,7 +357,9 @@ export class DuelScene extends Phaser.Scene {
     this.shownSeed = state.seed;
     if (state.seed !== this.pillarSeed) {
       for (const obj of this.pillars) obj.destroy();
-      this.pillars = drawPillars(this, this.world, arenaFor(state.seed), ROOM_OFFSET_X);
+      const phase = phaseFor(state.mode, state.round, state.seed);
+      this.themeRoom(phase);
+      this.pillars = drawPillars(this, this.world, arenaFor(state.seed), ROOM_OFFSET_X, phase);
       this.pillarSeed = state.seed;
     }
     this.results?.destroy();
@@ -370,7 +375,7 @@ export class DuelScene extends Phaser.Scene {
     // the rival is done; the duel screen comes back with the countdown.
     const rival = [...(state.players as Map<string, any>).entries()].find(([id]) => id !== this.me)?.[1];
     const practise = practising(state.phase, state.seed, this.doneSeed, rival?.floorDone === true);
-    if (practise) this.startPractice(state.seed);
+    if (practise) this.startPractice(state.seed, phaseFor(state.mode, state.round, state.seed));
     else this.stopPractice();
     // The second to finish waits on the overlay for the countdown, as before practice existed.
     const duelVisible = state.phase !== 'floor' || (floorWait && !practise);
@@ -386,7 +391,7 @@ export class DuelScene extends Phaser.Scene {
     } else if (state.phase === 'floor' && this.doneSeed !== state.seed) {
       // Each player has their own floor; state.seed only tells rounds apart.
       const mine = state.players.get(this.me);
-      this.scene.launch('GameScene', { seed: mine?.seed, online: true });
+      this.scene.launch('GameScene', { seed: mine?.seed, online: true, phase: phaseFor(state.mode, state.round, state.seed) });
       this.scene.bringToTop('GameScene');
     } else if (state.phase === 'countdown') {
       this.meCtl?.reset();
@@ -472,9 +477,23 @@ export class DuelScene extends Phaser.Scene {
     this.shownPhase = '';
   }
 
-  private startPractice(seed: number) {
+  /** (Re)draws the room's tiles in a phase's look: each round of a best of 3 is a new place. */
+  private themeRoom(phase: Phase) {
+    if (phase === this.roomPhase && this.roomTiles.length > 0) return;
+    for (const t of this.roomTiles) t.destroy();
+    this.roomPhase = phase;
+    const rng = new Phaser.Math.RandomDataGenerator(['arena']);
+    this.roomTiles = [];
+    roomTiles(ROOM_COLS, ROOM_ROWS, () => rng.frac(), {}, phase).forEach((row, r) => row.forEach((frame, c) => {
+      const img = this.add.image(ROOM_OFFSET_X + c * TILE, r * TILE, TEX.atlas, frame).setOrigin(0).setScale(artScale());
+      this.world.add(img);
+      this.roomTiles.push(img);
+    }));
+  }
+
+  private startPractice(seed: number, phase: Phase) {
     if (this.scene.isActive('SoloScene')) return;
-    this.scene.launch('SoloScene', { items: this.floorReport?.items ?? [], practice: { seed } });
+    this.scene.launch('SoloScene', { items: this.floorReport?.items ?? [], phase, practice: { seed } });
     this.scene.bringToTop('SoloScene');
   }
 

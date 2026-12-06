@@ -12,5 +12,6 @@ export * from './arena';
 export * from './bot';
 export * from './match';
 export * from './layouts';
+export * from './phase';
 export * from './blocks';
 export * from './shots';

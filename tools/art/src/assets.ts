@@ -8,6 +8,8 @@ export interface Asset {
   frames: string[];
   /** New sprites: the original 0x72 frames the redraw starts from, when the names differ. */
   source?: string[];
+  /** Tiles: what the redrawn set is themed as (a new phase), colours and materials replacing the originals'. */
+  theme?: string;
   /** New sprites: original frames whose size and feet row the result is fitted to (a big boss from a small sprite). */
   like?: string[];
   /** What the original shows, for the prompt (the model also sees it). */
@@ -36,6 +38,24 @@ export const monsterFrames = (kind: string) => [0, 1, 2, 3].map((i) => `m_${kind
 const mon = (kind: string, source: string[], subject: string, like?: string[]): Asset =>
   ({ id: `m-${kind}`, frames: monsterFrames(kind), source, subject, ...(like ? { like } : {}) });
 const BIG = anim('big_demon_run_anim_f');
+
+const ROOM_FLOORS = [1, 2, 3, 4, 5, 6, 7, 8].map((i) => `floor_${i}`);
+const ROOM_WALLS = ['wall_mid', 'wall_top_mid', 'wall_left', 'wall_right', 'wall_edge_left', 'wall_edge_right'];
+const FLOORS_SUBJECT = 'dungeon floor tiles: the first tile is the plain floor that repeats all over every room, so keep it plain and even, with no big marks that would show as a repeating pattern; each of the others is the same floor with one small detail (a crack, a stain, some rubble)';
+const WALLS_SUBJECT = 'dungeon wall pieces: the brick wall front, the top edge of the wall, the left end and the right end of the wall, and the thin left and right side edges; these pieces repeat along every wall, so keep them plain bricks with no unique marks that would repeat in a pattern';
+
+/** One themed set per new phase: floors, walls and the pit, named p<phase>_<original name>. */
+const phaseAssets = (phase: number, theme: string, pit: string): Asset[] => [
+  { id: `p${phase}-floors`, kind: 'tiles', frames: ROOM_FLOORS.map((n) => `p${phase}_${n}`), source: ROOM_FLOORS, subject: FLOORS_SUBJECT, theme },
+  { id: `p${phase}-walls`, kind: 'tiles', frames: ROOM_WALLS.map((n) => `p${phase}_${n}`), source: ROOM_WALLS, subject: WALLS_SUBJECT, theme },
+  { id: `p${phase}-pit`, kind: 'tiles', frames: [`p${phase}_hole`], source: ['hole'], subject: 'a dark round hole in the stone floor', theme: pit },
+];
+
+/** Phase 2 (Esgoto) and phase 3 (Fornalha): the room look, redrawn by Codex. */
+export const PHASE_ASSETS: Asset[] = [
+  ...phaseAssets(2, 'a wet green-grey sewer: damp stone slabs and bricks with slimy moss, green streaks and murky green water stains', 'a round hole full of murky dark-green sewage water with a slimy rim'),
+  ...phaseAssets(3, 'a furnace: scorched dark red-black stone slabs and bricks, cracked, with thin glowing orange ember cracks and soot', 'a round hole full of glowing bright orange lava with a dark scorched rim'),
+];
 
 /** The nine new enemies and three new bosses, each redrawn from a sprite the game did not use. */
 export const MONSTER_ASSETS: Asset[] = [
@@ -215,8 +235,9 @@ export function tilePrompt(a: Asset): string {
     `The first attached image shows ${n === 1 ? 'one pixel-art game piece' : `${n} separate pixel-art game pieces`} (${a.subject})${n === 1 ? '' : ', left to right'}, on a grey background.`,
     'The second attached image is only a style reference for the colors, the grime and the pixel detail.',
     `Use $imagegen with both images as references to redraw ${n === 1 ? 'it' : 'each piece'} in that grimy dark-dungeon style:`,
-    'crisp hard-edged square pixels, no anti-aliasing, no blur, more detail inside (cracks, moss, stains, a bone or a skull where it fits), the same shapes, the same layout and the same color family as each original piece.',
+    `crisp hard-edged square pixels, no anti-aliasing, no blur, more detail inside (cracks, moss, stains, a bone or a skull where it fits), the same shapes, the same layout${a.theme ? '' : ' and the same color family as each original piece'}.`,
     'Keep the transparent parts of each piece transparent.',
+    a.theme ? `Change their colours and materials to this theme (keep the same shapes and layout): ${a.theme}.` : '',
     'Floor and wall pieces must tile seamlessly: no outline or border around them, their edges continue into the next tile.',
     n === 1 ? '' : `Keep the ${n} pieces in one horizontal row, in the same order, with clear empty gaps between them.`,
     'Background fully transparent. No text, no frame lines.',
@@ -225,7 +246,7 @@ export function tilePrompt(a: Asset): string {
 }
 
 export function assetById(id: string): Asset {
-  const all = [...ASSETS, ...ICON_ASSETS, ...BLOCK_ASSETS, ...MONSTER_ASSETS];
+  const all = [...ASSETS, ...ICON_ASSETS, ...BLOCK_ASSETS, ...MONSTER_ASSETS, ...PHASE_ASSETS];
   const a = all.find((x) => x.id === id);
   if (!a) throw new Error(`no asset ${id}; known: ${all.map((x) => x.id).join(', ')}`);
   return a;

@@ -1,4 +1,5 @@
-import { DOOR_TILE, type Dir } from '@simplegame/shared';
+import { DOOR_TILE, type Dir, type Phase } from '@simplegame/shared';
+import { themed } from './phase';
 
 /** Chance that an interior tile uses a decorated floor instead of the plain one. */
 const DECOR_CHANCE = 0.15;
@@ -14,6 +15,7 @@ export function roomTiles(
   rows: number,
   rand: () => number,
   doors: Partial<Record<Dir, boolean>> = {},
+  phase: Phase = 1,
 ): string[][] {
   const tiles: string[][] = [];
   for (let r = 0; r < rows; r++) {
@@ -24,7 +26,7 @@ export function roomTiles(
   for (const dir of Object.keys(doors) as Dir[]) {
     if (doors[dir]) tiles[DOOR_TILE[dir].row][DOOR_TILE[dir].col] = 'floor_1';
   }
-  return tiles;
+  return phase > 1 ? tiles.map((row) => row.map((frame) => themed(frame, phase))) : tiles;
 }
 
 function tileAt(r: number, c: number, rows: number, cols: number, rand: () => number): string {

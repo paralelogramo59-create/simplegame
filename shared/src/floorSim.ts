@@ -2,6 +2,7 @@ import { DEFAULT_STATS, DOOR_POINT, PLAYER_RADIUS, ROOM_H, ROOM_W, TILE } from '
 import { freeSpot } from './blocks';
 import { DIRS, OPPOSITE, generateFloor } from './floor';
 import { computeStats } from './items';
+import type { Phase } from './phase';
 import { rand } from './rng';
 import { spawnEnemy, step } from './sim';
 import type { Block, Dir, FloorLayout, Input, ItemId, Pickup, Player, RoomState, Stats } from './types';
@@ -38,8 +39,8 @@ export interface FloorState {
   finished: boolean;
 }
 
-export function createFloor(seed: number): FloorState {
-  const layout = generateFloor(seed);
+export function createFloor(seed: number, phase: Phase = 1): FloorState {
+  const layout = generateFloor(seed, phase);
   const stats = computeStats(DEFAULT_STATS, []);
   const n = layout.rooms.length;
   const saved: FloorState['saved'] = layout.rooms.map(() => []);

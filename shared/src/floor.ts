@@ -1,6 +1,7 @@
-import { BOSS_KINDS, FLOOR_GRID, FLOOR_ROOMS, ROOM_H, ROOM_W, TILE } from './constants';
+import { FLOOR_GRID, FLOOR_ROOMS, ROOM_H, ROOM_W, TILE } from './constants';
 import { floorItemPool } from './items';
 import { CHALLENGE_LAYOUTS, ITEM_ROOM_GRID, LAYOUTS, SWARM_OFFSETS, challengeGrid, mirrorGrid, parseGrid } from './layouts';
+import { PHASE_BOSSES, PHASE_ROLE_POOL, BASE_ROLE_POOL, type Phase } from './phase';
 import { createRng } from './rng';
 import type { Dir, EnemyKind, FloorLayout, Role, RoomSpec } from './types';
 
@@ -17,16 +18,16 @@ const MAX_ATTEMPTS = 1000;
  * never letting a new room touch two others (so no loops), then put the boss on the
  * deepest dead end and the item room on another dead end. Retries until it fits.
  */
-export function generateFloor(seed: number): FloorLayout {
+export function generateFloor(seed: number, phase: Phase = 1): FloorLayout {
   const rng = createRng(seed);
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-    const layout = tryLayout(seed, rng);
+    const layout = tryLayout(seed, rng, phase);
     if (layout) return layout;
   }
   throw new Error(`generateFloor: no layout after ${MAX_ATTEMPTS} attempts (seed ${seed})`);
 }
 
-function tryLayout(seed: number, rng: () => number): FloorLayout | null {
+function tryLayout(seed: number, rng: () => number, phase: Phase): FloorLayout | null {
   const centre = Math.floor(FLOOR_GRID / 2);
   const rooms: RoomSpec[] = [];
   const at = new Map<number, RoomSpec>();
@@ -70,13 +71,13 @@ function tryLayout(seed: number, rng: () => number): FloorLayout | null {
 
   const used = new Set<number>();
   for (const room of rooms) {
-    if (room.kind === 'normal') fillFromLayout(room, used, rng);
+    if (room.kind === 'normal') fillFromLayout(room, used, rng, phase);
   }
   item.blocks = parseGrid(ITEM_ROOM_GRID).blocks;
-  boss.spawns = [bossSpawn(boss, BOSS_KINDS[Math.floor(rng() * BOSS_KINDS.length)])];
+  boss.spawns = [bossSpawn(boss, PHASE_BOSSES[phase][Math.floor(rng() * PHASE_BOSSES[phase].length)])];
   const challenge = attachChallenge(rooms, at, key, rng);
   if (!challenge) return null;
-  return { seed, rooms, startId: start.id, bossId: boss.id, itemRoomId: item.id, challengeId: challenge.id, items: floorItemPool(seed) };
+  return { seed, rooms, startId: start.id, bossId: boss.id, itemRoomId: item.id, challengeId: challenge.id, phase, items: floorItemPool(seed) };
 }
 
 /**
@@ -112,6 +113,7 @@ function attachChallenge(rooms: RoomSpec[], at: Map<number, RoomSpec>, key: (gx:
 }
 
 /** The kinds that can fill each enemy slot of a layout. */
+/** Every kind that can fill a role in any phase (to tell a spawn's role); see phase.ts for what a phase draws. */
 export const ROLE_POOL: Record<Role, EnemyKind[]> = {
   walker: ['chaser', 'pumpkin', 'slug', 'drowned'],
   shooter: ['shooter', 'skeleton', 'mud', 'shaman', 'doc'],
@@ -125,7 +127,7 @@ export const ROLE_POOL: Record<Role, EnemyKind[]> = {
  * the tier still has some), mirrored by the seed, and one enemy of each slot's role
  * (three for a swarm).
  */
-function fillFromLayout(room: RoomSpec, used: Set<number>, rng: () => number): void {
+function fillFromLayout(room: RoomSpec, used: Set<number>, rng: () => number, phase: Phase): void {
   const tier = Math.min(3, room.depth);
   const ofTier = LAYOUTS.map((l, i) => ({ l, i })).filter(({ l }) => l.tier === tier);
   const fresh = ofTier.filter(({ i }) => !used.has(i));
@@ -136,8 +138,10 @@ function fillFromLayout(room: RoomSpec, used: Set<number>, rng: () => number): v
   const { blocks, slots } = parseGrid(mirrorGrid(l.grid, flipX, flipY));
   room.blocks = blocks;
   for (const slot of slots) {
-    const kinds = ROLE_POOL[slot.role];
-    const kind = kinds[Math.floor(rng() * kinds.length)];
+    // Two slots in three go to the phase's own monsters when the role has some.
+    const base = BASE_ROLE_POOL[slot.role], own = PHASE_ROLE_POOL[phase][slot.role] ?? [];
+    const u = rng();
+    const kind = own.length > 0 && u < 2 / 3 ? own[Math.floor(u * 1.5 * own.length)] : base[Math.floor((own.length > 0 ? (u - 2 / 3) * 3 : u) * base.length)];
     const x = slot.col * TILE + TILE / 2, y = slot.row * TILE + TILE / 2;
     const group = slot.role === 'swarm' ? SWARM_OFFSETS : [[0, 0]] as const;
     for (const [dx, dy] of group) room.spawns.push({ kind, x: x + dx, y: y + dy });

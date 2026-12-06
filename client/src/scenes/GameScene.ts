@@ -5,6 +5,9 @@ import {
   clearedRooms,
   BOT_LEVELS,
   CHORT_HOP,
+  PHASE_NAME,
+  phaseFor,
+  type Phase,
   createFloor,
   turretWarning,
   createStepper,
@@ -95,6 +98,8 @@ export class GameScene extends Phaser.Scene {
   private blockViews: { kind: BlockKind; hp?: number; img: Phaser.GameObjects.Image }[] = [];
   /** Whether the shown room's traps were already off at the last frame (for the button feedback). */
   private trapsWereOff = false;
+  /** Which place this floor is: Porão, Esgoto or Fornalha (monsters, bosses and the room's look). */
+  private phase: Phase = 1;
   /** Beams of the shown room already drawn (ids restart in every room). */
   private beamsShown = new Set<number>();
   private chargeGlow!: Phaser.GameObjects.Arc;
@@ -143,9 +148,12 @@ export class GameScene extends Phaser.Scene {
    * Online ({ seed, online: true }): the match's floor; progress and the final build
    * go out as game events for DuelScene, which owns the screen afterwards.
    */
-  init(data: { seed?: number; online?: boolean } = {}) {
+  init(data: { seed?: number; online?: boolean; phase?: Phase } = {}) {
     this.online = data.online === true;
-    this.floor = createFloor(data.seed ?? (Date.now() >>> 0));
+    const seed = data.seed ?? (Date.now() >>> 0);
+    // Online, the match says which phase; training draws it from the seed.
+    this.phase = data.phase ?? phaseFor('single', 0, seed);
+    this.floor = createFloor(seed, this.phase);
     this.sawInput = false;
     this.roomWasCleared = true;
     this.chargerWindup = new Set();
@@ -196,6 +204,9 @@ export class GameScene extends Phaser.Scene {
       onTap(menu, () => this.scene.start('MenuScene'));
     }
     this.minimap = this.toUi(this.add.graphics().setDepth(60).setAlpha(0.85));
+    // Which place this floor is, for a moment.
+    const title = this.toUi(this.add.text(VIEW_W / 2, VIEW_H / 2 - 40, `Fase ${this.phase} · ${PHASE_NAME[this.phase]}`, uiText(72)).setOrigin(0.5).setDepth(88));
+    this.tweens.add({ targets: title, alpha: 0, delay: 1400, duration: 500, onComplete: () => title.destroy() });
     this.chargeGlow = makeChargeGlow(this, this.world);
     this.lastCharge = 0;
     this.shieldView = this.toWorld(this.add.circle(0, 0, 9).setFillStyle(0x8fd3ff, 0.15)
@@ -334,7 +345,7 @@ export class GameScene extends Phaser.Scene {
       BOT_LEVELS.forEach((level, i) => {
         const b = this.endButton(VIEW_W / 2 + (i - 1) * 230, VIEW_H / 2 + 130, LEVEL_LABEL[level], () => {
           saveBotLevel(localStore(), level);
-          this.scene.start('SoloScene', { items, died: dead, level });
+          this.scene.start('SoloScene', { items, died: dead, level, phase: this.phase });
         });
         if (level === remembered) b.setBackgroundColor('#7a5a2a');
       });
@@ -375,7 +386,7 @@ export class GameScene extends Phaser.Scene {
     const doors = Object.fromEntries(Object.keys(spec.doors).map((d) => [d, true])) as Partial<Record<Dir, boolean>>;
     const rng = new Phaser.Math.RandomDataGenerator([`${f.layout.seed}:${f.roomId}`]);
     this.roomView = [];
-    roomTiles(ROOM_COLS, ROOM_ROWS, () => rng.frac(), doors).forEach((row, r) => row.forEach((frame, c) => {
+    roomTiles(ROOM_COLS, ROOM_ROWS, () => rng.frac(), doors, this.phase).forEach((row, r) => row.forEach((frame, c) => {
       this.roomView.push(this.toWorld(
         this.add.image(ROOM_OFFSET_X + c * TILE, r * TILE, TEX.atlas, frame).setOrigin(0).setScale(artScale()).setDepth(0),
       ));
@@ -405,7 +416,7 @@ export class GameScene extends Phaser.Scene {
 
   /** A block's sprite: flat ones on the floor, standing ones sorted with bodies by their bottom edge. */
   private drawBlock(b: Block) {
-    const { frame, flat } = blockView(b.kind);
+    const { frame, flat } = blockView(b.kind, this.phase);
     const x = ROOM_OFFSET_X + b.col * TILE, top = b.row * TILE;
     const img = flat
       ? this.add.image(x, top, TEX.atlas, frame).setOrigin(0).setDepth(0.5)
@@ -440,7 +451,7 @@ export class GameScene extends Phaser.Scene {
         play('crack');
         return;
       }
-      if (b.kind === 'spikes' || b.kind === 'button' || b.kind === 'chest') view.img.setFrame(blockFrame(b, room.tick, off));
+      if (b.kind === 'spikes' || b.kind === 'button' || b.kind === 'chest') view.img.setFrame(blockFrame(b, room.tick, off, this.phase));
       if (b.kind === 'turret') {
         if (!off && turretWarning(b, room.tick)) view.img.setTint(0xff5040).setTintMode(Phaser.TintModes.MULTIPLY);
         else view.img.clearTint();

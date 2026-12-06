@@ -53,8 +53,8 @@ const phaseAssets = (phase: number, theme: string, pit: string): Asset[] => [
 
 /** Phase 2 (Esgoto) and phase 3 (Fornalha): the room look, redrawn by Codex. */
 export const PHASE_ASSETS: Asset[] = [
-  ...phaseAssets(2, 'a wet green-grey sewer: damp stone slabs and bricks with slimy moss, green streaks and murky green water stains', 'a round hole full of murky dark-green sewage water with a slimy rim'),
-  ...phaseAssets(3, 'a furnace: scorched dark red-black stone slabs and bricks, cracked, with thin glowing orange ember cracks and soot', 'a round hole full of glowing bright orange lava with a dark scorched rim'),
+  ...phaseAssets(2, 'a wet green-grey sewer: damp stone slabs and bricks with slimy moss, green streaks and murky green water stains', 'a round pond of murky dark-green sewage water with little ripples, set in a floor of the same green-grey slimy mossy sewer stone as the rest of the room (the whole square is green-grey stone, no brown anywhere), with a rim of wet green-grey stone'),
+  ...phaseAssets(3, 'a furnace: scorched dark red-black stone slabs and bricks, cracked, with thin glowing orange ember cracks and soot', 'a round pool of glowing bright orange lava, set in a floor of the same scorched dark red-black stone as the rest of the room (the whole square is dark red-black stone, no grey anywhere), with a rim of scorched dark red-black stone'),
 ];
 
 /** The nine new enemies and three new bosses, each redrawn from a sprite the game did not use. */

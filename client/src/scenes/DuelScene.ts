@@ -79,6 +79,7 @@ export class DuelScene extends Phaser.Scene {
   /** The room's tiles and the phase they are drawn for. */
   private roomTiles: Phaser.GameObjects.Image[] = [];
   private roomPhase: Phase = 1;
+  private backdrop: Phaser.GameObjects.Image[] = [];
   private ui!: Phaser.GameObjects.Layer;
   private uiCam!: Phaser.Cameras.Scene2D.Camera;
   private fighters = new Map<string, Fighter>();
@@ -121,6 +122,7 @@ export class DuelScene extends Phaser.Scene {
     this.nick = data.nick;
     this.room = undefined;
     this.roomTiles = [];
+    this.backdrop = [];
     this.roomPhase = 1;
     this.predict = undefined;
     this.meCtl = undefined;
@@ -147,8 +149,6 @@ export class DuelScene extends Phaser.Scene {
     this.cameras.main.setZoom(ZOOM).ignore(this.ui);
     this.uiCam = this.cameras.add(0, 0, VIEW_W, VIEW_H).ignore(this.world);
     fitCameras(this, this.cameras.main, this.uiCam);
-    drawBackdrop(this, this.world);
-    const rng = new Phaser.Math.RandomDataGenerator(['arena']);
     this.themeRoom(1);
     this.keys = this.input.keyboard!.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT') as KeyState;
     this.touch = new TouchSticks(this, this.ui, this.uiCam);
@@ -481,6 +481,8 @@ export class DuelScene extends Phaser.Scene {
   private themeRoom(phase: Phase) {
     if (phase === this.roomPhase && this.roomTiles.length > 0) return;
     for (const t of this.roomTiles) t.destroy();
+    for (const t of this.backdrop) t.destroy();
+    this.backdrop = drawBackdrop(this, this.world, phase);
     this.roomPhase = phase;
     const rng = new Phaser.Math.RandomDataGenerator(['arena']);
     this.roomTiles = [];

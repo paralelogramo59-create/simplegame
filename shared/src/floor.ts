@@ -112,15 +112,13 @@ function attachChallenge(rooms: RoomSpec[], at: Map<number, RoomSpec>, key: (gx:
   return room;
 }
 
-/** The kinds that can fill each enemy slot of a layout. */
 /** Every kind that can fill a role in any phase (to tell a spawn's role); see phase.ts for what a phase draws. */
-export const ROLE_POOL: Record<Role, EnemyKind[]> = {
-  walker: ['chaser', 'pumpkin', 'slug', 'drowned'],
-  shooter: ['shooter', 'skeleton', 'mud', 'shaman', 'doc'],
-  flyer: ['bat', 'chort'],
-  heavy: ['orc', 'charger', 'brute', 'wogol'],
-  swarm: ['tinyZombie', 'tinySlug'],
-};
+export const ROLE_POOL: Record<Role, EnemyKind[]> = Object.fromEntries(
+  (Object.keys(BASE_ROLE_POOL) as Role[]).map((role) => [
+    role,
+    [...BASE_ROLE_POOL[role], ...([1, 2, 3] as const).flatMap((p) => PHASE_ROLE_POOL[p][role] ?? [])],
+  ]),
+) as Record<Role, EnemyKind[]>;
 
 /**
  * Gives a normal room a layout of its depth's tier (one this floor has not used yet while

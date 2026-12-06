@@ -242,7 +242,7 @@ export class GameScene extends Phaser.Scene {
     main.setZoom(ZOOM).ignore(this.ui);
     this.uiCam = this.cameras.add(0, 0, VIEW_W, VIEW_H).ignore(this.world);
     fitCameras(this, main, this.uiCam);
-    drawBackdrop(this, this.world);
+    drawBackdrop(this, this.world, this.phase);
   }
 
   private toWorld<T extends Phaser.GameObjects.GameObject>(obj: T): T {

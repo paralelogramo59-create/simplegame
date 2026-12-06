@@ -123,9 +123,9 @@ describe('generateFloor', () => {
     }
   });
 
-  it("spawns one enemy of the slot's role per slot, three for a swarm", () => {
+  it("spawns one enemy of the slot's role per slot, three for a swarm, in every phase", () => {
     for (const seed of SEEDS) {
-      const f = generateFloor(seed);
+      const f = generateFloor(seed, ((seed % 3) + 1) as 1 | 2 | 3);
       for (const r of f.rooms.filter((x) => x.kind === 'normal')) {
         const roles = new Map(r.spawns.map((s) => [s.kind, (Object.keys(ROLE_POOL) as Role[]).find((role) => ROLE_POOL[role].includes(s.kind))!]));
         const swarm = r.spawns.filter((s) => roles.get(s.kind) === 'swarm').length;

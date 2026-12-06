@@ -133,7 +133,7 @@ export class SoloScene extends Phaser.Scene {
     this.cameras.main.setZoom(ZOOM).ignore(this.ui);
     this.uiCam = this.cameras.add(0, 0, VIEW_W, VIEW_H).ignore(this.world);
     fitCameras(this, this.cameras.main, this.uiCam);
-    drawBackdrop(this, this.world);
+    drawBackdrop(this, this.world, this.place);
     const rng = new Phaser.Math.RandomDataGenerator(['arena']);
     roomTiles(ROOM_COLS, ROOM_ROWS, () => rng.frac(), {}, this.place).forEach((row, r) => row.forEach((frame, c) => {
       this.world.add(this.add.image(ROOM_OFFSET_X + c * TILE, r * TILE, TEX.atlas, frame).setOrigin(0).setScale(artScale()));

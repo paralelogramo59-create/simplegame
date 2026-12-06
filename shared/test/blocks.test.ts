@@ -175,10 +175,10 @@ describe('enemies and blocks', () => {
     expect(e.y).toBeCloseTo(40 + (60 / d) * ENEMY.chaser.speed * DT * 10, 6);
   });
 
-  it('no walker ends inside a block across 50 floors', () => {
+  it('no walker ends inside a block across 30 floors of each phase', () => {
     const bad: string[] = [];
-    for (let seed = 1; seed <= 50; seed++) {
-      const f = createFloor(seed);
+    for (let seed = 1; seed <= 90; seed++) {
+      const f = createFloor(seed, ((seed % 3) + 1) as 1 | 2 | 3);
       for (const r of f.layout.rooms.filter((x) => x.kind === 'normal')) {
         const spot = freeSpot(f.blocks[r.id], 120, 72);
         f.room.player.x = spot.x;
@@ -188,13 +188,13 @@ describe('enemies and blocks', () => {
         for (let t = 0; t < 300; t++) {
           step(f.room, idle, f.stats);
           for (const e of f.room.enemies) {
-            if (e.kind !== 'bat' && !e.air && insideBlock(f.room, e, ENEMY[e.kind].radius)) bad.push(`seed ${seed} room ${r.id} tick ${t} ${e.kind}`);
+            if (e.kind !== 'bat' && !e.air && insideBlock(f.room, e, ENEMY[e.kind].radius)) bad.push(`seed ${seed} phase ${f.layout.phase} room ${r.id} tick ${t} ${e.kind}`);
           }
         }
       }
     }
     expect(bad.slice(0, 5)).toEqual([]);
-  }, 20000);
+  }, 40000);
 });
 
 describe('review fixes', () => {

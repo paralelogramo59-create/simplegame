@@ -537,7 +537,7 @@ export class DuelScene extends Phaser.Scene {
     const phase = (this.room?.state as any)?.phase;
     const hit = p.hp < f.lastHp && (phase === 'fight' || phase === 'roundOver');
     if (hit && mine) {
-      this.cameras.main.shake(80, 0.004);
+      this.cameras.main.shake(80, 0.004).flash(110, 255, 40, 40);
       play('hurt');
       if (p.hp > 0) buzz('hurt');
     }

@@ -557,7 +557,7 @@ export class GameScene extends Phaser.Scene {
     this.roomWasCleared = f.cleared[f.roomId];
 
     if (p.hp < this.lastPlayerHp) {
-      this.cameras.main.shake(80, 0.004);
+      this.cameras.main.shake(80, 0.004).flash(110, 255, 40, 40);
       play('hurt');
       if (p.hp > 0) buzz('hurt');
     } else if (p.hp > this.lastPlayerHp && !gotItem) {
@@ -717,7 +717,9 @@ export class GameScene extends Phaser.Scene {
       if (live.has(id)) continue;
       if (this.enemyHp.has(id)) {
         play('enemyDie');
-        puff(this, this.world, body.sprite.x, body.sprite.y - 6, 0xc8f5b0);
+        // Bigger monsters burst bigger.
+        const h = body.sprite.displayHeight;
+        puff(this, this.world, body.sprite.x, body.sprite.y - h / 2, 0xc8f5b0, 6 + Math.round(h / 4), 8 + h / 3);
         if (this.bossIds.has(id)) {
           // A boss falls with a flash, a long shake and a burst of its own colour.
           this.cameras.main.flash(140, 255, 245, 220).shake(380, 0.012);
@@ -725,8 +727,11 @@ export class GameScene extends Phaser.Scene {
           play('boom');
         }
       }
-      // A shot goes with its outline (a leftover purple outline would read as a live threat).
-      if (body.shot) destroyShot(body.shot);
+      // A shot goes with its outline (a leftover purple outline would read as a live threat), and a spark where it ended.
+      if (body.shot) {
+        puff(this, this.world, body.sprite.x, body.sprite.y, 0xffffff, 4, 5);
+        destroyShot(body.shot);
+      }
       else body.sprite.destroy();
       body.shadow?.destroy();
       body.label?.destroy();

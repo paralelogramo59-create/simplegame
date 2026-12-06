@@ -118,3 +118,12 @@ describe('music mix', () => {
     }
   });
 });
+
+describe('music on a phone speaker', () => {
+  it('every track has a bright voice (square or saw) in the range a phone speaker plays, loud enough to be heard next to the effects', () => {
+    for (const [name, track] of Object.entries(TRACKS)) {
+      const bright = track.voices.filter((v) => (v.wave === 'square' || v.wave === 'sawtooth') && v.vol >= 0.018 && v.notes.every((n) => n === null || n >= 55));
+      expect(bright.length, name).toBeGreaterThan(0);
+    }
+  });
+});

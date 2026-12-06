@@ -32,7 +32,7 @@ game.scale.on('enterfullscreen', () => {
 });
 
 // Browsers allow audio only after a gesture; every tap or key press makes sure it is on.
-for (const event of ['pointerdown', 'touchend', 'keydown']) window.addEventListener(event, unlockAudio, { passive: true });
+for (const event of ['pointerdown', 'touchstart', 'touchend', 'click', 'keydown']) window.addEventListener(event, unlockAudio, { passive: true });
 startMusic();
 
 // Dev-only handle so browser automation can read the simulation. Stripped from production builds.

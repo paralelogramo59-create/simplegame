@@ -256,7 +256,7 @@ export class SoloScene extends Phaser.Scene {
       b.tag.setPosition((ROOM_OFFSET_X + p.x) * ZOOM, (feetY - 30) * ZOOM);
       if (p.hp < b.lastHp) {
         if (mine) {
-          this.cameras.main.shake(80, 0.004);
+          this.cameras.main.shake(80, 0.004).flash(110, 255, 40, 40);
           play('hurt');
           if (p.hp > 0) buzz('hurt');
         } else {

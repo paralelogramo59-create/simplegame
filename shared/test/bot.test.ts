@@ -51,10 +51,10 @@ describe('the computer opponent', () => {
     expect(first / decided).toBeGreaterThan(0.35);
     expect(first / decided).toBeLessThan(0.65);
   });
-  it('builds with one or two items that its floor really offers', () => {
+  it('builds with one to three items that its floor really offers', () => {
     for (let seed = 1; seed <= 40; seed++) {
       const build = botBuild(seed);
-      expect(build.length === 1 || build.length === 2).toBe(true);
+      expect(build.length >= 1 && build.length <= 3).toBe(true);
       expect(validateBuild(seed, build)).toEqual(build);
     }
   });

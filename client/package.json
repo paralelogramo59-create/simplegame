@@ -7,14 +7,18 @@
     "dev": "vite --host",
     "build": "vite build",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit -p ."
+    "typecheck": "tsc --noEmit -p .",
+    "apk": "vite build && cap sync android"
   },
   "dependencies": {
+    "@capacitor/android": "^9.1.0",
+    "@capacitor/core": "^9.1.0",
     "@colyseus/sdk": "^0.18.10",
     "@simplegame/shared": "*",
     "phaser": "^4.2.1"
   },
   "devDependencies": {
+    "@capacitor/cli": "^9.1.0",
     "typescript": "^7.0.2",
     "vite": "^8.3.8",
     "vitest": "^5.1.0"

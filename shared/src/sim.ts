@@ -524,6 +524,7 @@ export function hurt(p: Player, damage: number, stats: Stats): boolean {
     return false;
   }
   p.hp = Math.max(0, p.hp - damage);
+  p.taken = (p.taken ?? 0) + 1;
   if (stats.rage > 0) p.rage = RAGE_TICKS;
   return true;
 }

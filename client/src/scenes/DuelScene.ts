@@ -9,6 +9,7 @@ import { makeChargeGlow, placeChargeGlow, showBeam } from '../beamView';
 import { shotLook } from '../shots';
 import { readKeyboard, type KeyState } from '../input/keyboard';
 import { TouchSticks } from '../input/TouchSticks';
+import { settings, withAutoAim } from '../settings';
 import { askToRotate } from '../orientation';
 import { roomTiles } from '../room';
 import { facesLeft, isMoving } from '../facing';
@@ -333,7 +334,15 @@ export class DuelScene extends Phaser.Scene {
     if (!state?.players || !state?.bullets) return;
     if (state.phase !== this.shownPhase || state.seed !== this.shownSeed) this.enterPhase(state);
 
-    const command = this.currentInput();
+    let command = this.currentInput();
+    if (state.phase === 'fight') {
+      const players = [...(state.players as Map<string, any>).entries()];
+      const mine = players.find(([id]) => id === this.me)?.[1], rival = players.find(([id]) => id !== this.me)?.[1];
+      // The gas beam fires on release, so it never gets auto-aim.
+      if (mine && rival && rival.hp > 0 && !([...(mine.items ?? [])] as string[]).includes('botijao')) {
+        command = withAutoAim(command, mine, [rival], settings().autoAim, this.touch.active);
+      }
+    }
     // Send before reading: predict.tick() says how many fixed steps are due this frame.
     const steps = this.predict.tick(time);
     if (state.phase === 'fight') {

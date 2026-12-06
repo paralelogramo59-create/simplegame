@@ -22,18 +22,17 @@ function enterFirstBoss(f: FloorState) {
 }
 
 describe('the boss rush layout', () => {
-  it('is the item room, six bosses (two of each of the first three phases) in the order of the seed, then the final boss, each room in the phase of its boss', () => {
+  it('is the item room, six bosses (drawn from all four phases) in the order of the seed, then the final boss, each room in the phase of its boss', () => {
     const l = rushLayout(5);
-    expect(RUSH_BOSSES).toEqual([...PHASE_BOSSES[1], ...PHASE_BOSSES[2], ...PHASE_BOSSES[3]]);
+    expect(RUSH_BOSSES).toEqual([1, 2, 3, 4].flatMap((p) => PHASE_BOSSES[p as 1 | 2 | 3 | 4]));
     expect(l.rooms).toHaveLength(8);
     expect(l.rooms[0].kind).toBe('item');
     const order = rushOrder(5);
     expect(new Set(order.slice(0, 6)).size).toBe(6);
-    for (const p of [1, 2, 3] as const) expect(order.slice(0, 6).filter((k) => (PHASE_BOSSES[p] as string[]).includes(k))).toHaveLength(2);
     for (const k of order.slice(0, 6)) expect(RUSH_BOSSES).toContain(k);
     expect(order[6]).toBe(RUSH_FINAL);
     expect(l.rooms.slice(1).map((r) => r.spawns.map((s) => s.kind))).toEqual(order.map((k) => [k]));
-    expect(l.rooms.slice(1).map((r) => r.phase)).toEqual(order.map((k) => ([1, 2, 3] as const).find((p) => (PHASE_BOSSES[p] as string[]).includes(k)) ?? 3));
+    expect(l.rooms.slice(1).map((r) => r.phase)).toEqual(order.map((k) => ([1, 2, 3, 4] as const).find((p) => (PHASE_BOSSES[p] as string[]).includes(k)) ?? 3));
     expect(l.rooms.slice(1).every((r) => r.kind === 'rush' && r.blocks.length === 0)).toBe(true);
     expect(new Set(l.items.slice(0, 14)).size).toBe(14);
   });
@@ -188,5 +187,17 @@ describe('the rush difficulty', () => {
     f.room.pickups.find((x) => x.kind === 'item')!.item = 'coracao';
     take(f, 'item');
     expect(f.stats.maxHp).toBe(2 + 2);
+  });
+});
+
+describe('the rush draw reaches every phase', () => {
+  it('over many seeds each boss of the Biblioteca shows up, and never the king before the end', () => {
+    const seen = new Set<string>();
+    for (let seed = 1; seed <= 200; seed++) {
+      const o = rushOrder(seed);
+      o.slice(0, 6).forEach((k) => seen.add(k));
+      expect(o.slice(0, 6)).not.toContain(RUSH_FINAL);
+    }
+    for (const k of PHASE_BOSSES[4]) expect(seen.has(k), k).toBe(true);
   });
 });

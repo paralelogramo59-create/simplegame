@@ -21,11 +21,16 @@ export function reachableItems(seed: number): ItemId[] {
  * the item room's two choices (the first reported). Anything else is dropped
  * rather than rejected, so an honest client is never penalised.
  */
+/** Most items a build may carry from the secret, shop and sacrifice rooms. */
+export const MAX_EXTRA_ITEMS = 2;
+
 export function validateBuild(seed: number, items: unknown): ItemId[] {
   if (!Array.isArray(items)) return [];
   const [choiceA, choiceB, ...others] = reachableItems(seed);
   const kept: ItemId[] = [];
   let choiceTaken = false;
+  // The extra rooms cost coins or health the server cannot replay, so only so many items can honestly come from them.
+  let extrasKept = 0;
   for (const item of items) {
     if (typeof item !== 'string') continue;
     const id = item as ItemId;
@@ -35,6 +40,9 @@ export function validateBuild(seed: number, items: unknown): ItemId[] {
       choiceTaken = true;
       kept.push(id);
     } else if (others.includes(id)) {
+      const extra = others.indexOf(id) >= 2;
+      if (extra && extrasKept >= MAX_EXTRA_ITEMS) continue;
+      if (extra) extrasKept++;
       kept.push(id);
     }
   }

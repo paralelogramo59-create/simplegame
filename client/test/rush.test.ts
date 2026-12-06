@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { formatTime, readBest, saveIfBest } from '../src/rush';
 
 const fake = (initial?: string) => {
-  const data: Record<string, string> = initial === undefined ? {} : { 'simplegame.rushBest7': initial };
+  const data: Record<string, string> = initial === undefined ? {} : { 'simplegame.rushBest8': initial };
   return { data, getItem: (k: string) => data[k] ?? null, setItem: (k: string, v: string) => { data[k] = v; } };
 };
 

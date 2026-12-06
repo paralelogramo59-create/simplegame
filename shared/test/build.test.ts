@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { reachableItems, validateBuild, duelHp, generateFloor, ITEMS, type ItemId } from '../src/index';
+import { MAX_EXTRA_ITEMS, reachableItems, validateBuild, duelHp, generateFloor, ITEMS, type ItemId } from '../src/index';
 
 const SEED = 77;
 const [choiceA, choiceB, bossItem, challengeItem, ...extras] = reachableItems(SEED);
@@ -17,7 +17,7 @@ describe('reachableItems', () => {
   it('keeps the items of the extra rooms when the build took them', () => {
     for (let seed = 1; seed <= 100; seed++) {
       const [a, , boss, , ...ex] = reachableItems(seed);
-      expect(validateBuild(seed, [a, boss, ...ex])).toEqual([a, boss, ...ex]);
+      expect(validateBuild(seed, [a, boss, ...ex])).toEqual([a, boss, ...ex.slice(0, MAX_EXTRA_ITEMS)]);
     }
   });
 });
@@ -54,5 +54,15 @@ describe('duelHp', () => {
     expect(duelHp(8, true)).toBe(4);
     expect(duelHp(7, true)).toBe(4);
     expect(duelHp(2, true)).toBe(2);
+  });
+});
+
+describe('extra-room items in a build', () => {
+  it('keeps at most MAX_EXTRA_ITEMS of them', () => {
+    for (let seed = 1; seed <= 100; seed++) {
+      const [a, , boss, chest, ...ex] = reachableItems(seed);
+      const kept = validateBuild(seed, [a, boss, chest, ...ex]);
+      expect(kept.filter((i) => ex.includes(i)).length, `seed ${seed}`).toBe(Math.min(ex.length, MAX_EXTRA_ITEMS));
+    }
   });
 });

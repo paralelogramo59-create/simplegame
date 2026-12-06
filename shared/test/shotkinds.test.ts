@@ -223,3 +223,18 @@ describe('Chá de Boldo and duel shards and rage', () => {
     expect(shards.every((x) => x.owner === 'a')).toBe(true);
   });
 });
+
+describe('shards against a second enemy', () => {
+  it('hit it for half damage and never split again', () => {
+    const s = createRoom(1, DEFAULT_STATS);
+    s.enemies = [];
+    const first = spawnEnemy(s, 'shooter', 140, 72), second = spawnEnemy(s, 'shooter', 153, 57);
+    first.hp = 100; second.hp = 100;
+    const st: Stats = { ...DEFAULT_STATS, split: 1 };
+    step(s, aimRight, st);
+    let most = 0;
+    for (let i = 0; i < 20; i++) { step(s, idle, st); most = Math.max(most, s.bullets.filter((b) => b.shard).length); }
+    expect(most).toBe(2);
+    expect(second.hp).toBe(99.5);
+  });
+});

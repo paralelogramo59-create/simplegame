@@ -1,6 +1,6 @@
 import { TICK_RATE } from '@simplegame/shared';
 
-const KEY = 'simplegame.rushBest7';
+const KEY = 'simplegame.rushBest8';
 /** Normal keeps the old key (records stay); each harder level has its own. */
 const keyOf = (level: number) => (level === 0 ? KEY : `${KEY}.${level}`);
 

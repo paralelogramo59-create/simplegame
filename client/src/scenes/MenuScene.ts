@@ -323,7 +323,7 @@ export class MenuScene extends Phaser.Scene {
     panel.add(this.add.text(VIEW_W / 2, 252, 'Um andar, depois um duelo contra o computador', uiText(22, '#cfc6b8')).setOrigin(0.5));
     panel.add(this.add.text(VIEW_W / 2, 310, 'Boss rush', uiText(32)).setOrigin(0.5));
     RUSH_LEVELS.forEach((l, level) => panel.add(this.button(VIEW_W / 2 + (level - 1) * 190, 360, l.name, 26, () => this.scene.start('GameScene', { online: false, rush: true, level }))));
-    panel.add(this.add.text(VIEW_W / 2, 412, 'Os 6 chefes em sequência, com um item entre eles. Mais difícil: chefes mais fortes e menos corações', uiText(18, '#cfc6b8')).setOrigin(0.5));
+    panel.add(this.add.text(VIEW_W / 2, 412, 'Seis chefes sorteados em sequência, com um item entre eles. Mais difícil: chefes mais fortes e menos corações', uiText(18, '#cfc6b8')).setOrigin(0.5));
     panel.add(this.button(VIEW_W / 2, VIEW_H - 60, 'Voltar', 28, () => panel.setVisible(false)));
     return panel;
   }

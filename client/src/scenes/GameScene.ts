@@ -169,11 +169,8 @@ export class GameScene extends Phaser.Scene {
   private online = false;
   /** Any real input since the last progress report (idle forfeits are judged from these). */
   private sawInput = false;
-  /** Health when the king's room was entered (an achievement for winning it with none lost). */
+  /** Hits taken when the king's room was entered (the achievement needs no more by the end). */
   private kingHp?: number;
-  /** Health last frame, and whether any was lost in the king's room. */
-  private lastHp = 0;
-  private kingHurt = false;
   /** Achievements this run earned, listed on the end screen. */
   private newAchievements: string[] = [];
   private rivalText?: Phaser.GameObjects.Text;
@@ -217,8 +214,6 @@ export class GameScene extends Phaser.Scene {
     this.facingLeft = false;
     this.ended = false;
     this.kingHp = undefined;
-    this.kingHurt = false;
-    this.lastHp = this.floor.room.player.hp;
     this.banner = undefined;
     this.shownItems = 0;
   }
@@ -284,9 +279,6 @@ export class GameScene extends Phaser.Scene {
     this.netText?.setText(String(this.registry.get('netNotice') ?? ''));
     if (portrait || this.ended) return;
     const input = this.getInput();
-    const hpNow = this.floor.room.player.hp;
-    if (this.kingHp !== undefined && hpNow < this.lastHp) this.kingHurt = true;
-    this.lastHp = hpNow;
     if (isMoving(input) || input.aimX !== 0 || input.aimY !== 0) this.sawInput = true;
     const ticks = this.stepper(delta);
     for (let i = 0; i < ticks; i++) stepFloor(this.floor, input);
@@ -439,7 +431,7 @@ export class GameScene extends Phaser.Scene {
       shopBought: l.shopId !== undefined ? f.items.filter((i) => i === shopA || i === shopB).length : 0,
       shopOffers,
       sacrificed: l.sacrificeId !== undefined && f.items.includes(sacrifice),
-      kingNoHit: this.kingHp !== undefined && !dead && !this.kingHurt,
+      kingNoHit: this.kingHp !== undefined && !dead && (p.taken ?? 0) === this.kingHp,
     };
   }
 
@@ -518,7 +510,7 @@ export class GameScene extends Phaser.Scene {
     this.beamsShown = new Set();
     this.shownRoomId = f.roomId;
     if ((spec.kind === 'boss' || spec.kind === 'rush') && !f.cleared[f.roomId]) this.showBossName(spec.spawns[0]?.kind);
-    if (spec.spawns[0]?.kind === 'kingBoss' && !f.cleared[f.roomId]) { this.kingHp = f.room.player.hp; this.kingHurt = false; }
+    if (spec.spawns[0]?.kind === 'kingBoss' && !f.cleared[f.roomId]) this.kingHp = f.room.player.taken ?? 0;
   }
 
   /** The boss's name over the room for a couple of seconds as you walk in. */

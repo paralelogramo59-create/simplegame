@@ -61,6 +61,8 @@ export interface Player {
   shieldTimer?: number;
   /** Landed hits since the last heal (Vampiro). */
   hits?: number;
+  /** Hits that landed on this player (never reset; for achievements). */
+  taken?: number;
   /** Ticks until Vampiro can heal again. */
   healCooldown?: number;
   /** Botijão: ticks the aim has been held (up to CHARGE_TICKS), and the aim to fire along. */

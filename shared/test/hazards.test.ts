@@ -123,3 +123,13 @@ describe('the third stage', () => {
     expect(boss.stand).toBe(LAST_STAND_EVERY);
   });
 });
+
+describe('hits taken', () => {
+  it('counts only hits that land, not ones blocked by invulnerability', () => {
+    const s = room();
+    s.player.invuln = 0;
+    hurt(s.player, 1, DEFAULT_STATS);
+    hurt(s.player, 1, DEFAULT_STATS);
+    expect(s.player.taken).toBe(1);
+  });
+});

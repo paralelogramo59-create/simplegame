@@ -39,12 +39,13 @@ export const ENEMY_ANIMS: Record<EnemyKind, [prefix: string, frameRate: number]>
   necroBoss: ['m_necroBoss_f', 6],
   queenSlug: ['m_queenSlug_f', 6],
   chortBoss: ['m_chortBoss_f', 8],
+  kingBoss: ['m_kingBoss_f', 6],
 };
 
 /** The new monsters' frames (m_<kind>_f0 to f3) and their size in world px (4 texels each in the atlas). */
 export const MONSTER_SIZE: Record<string, [number, number]> = {
   slug: [16, 23], tinySlug: [16, 16], drowned: [16, 16], brute: [16, 23], mud: [16, 16], shaman: [16, 23],
-  chort: [16, 23], wogol: [16, 23], doc: [16, 23], necroBoss: [32, 36], queenSlug: [32, 36], chortBoss: [32, 36],
+  chort: [16, 23], wogol: [16, 23], doc: [16, 23], necroBoss: [32, 36], queenSlug: [32, 36], chortBoss: [32, 36], kingBoss: [32, 36],
 };
 
 export const FRAME = {

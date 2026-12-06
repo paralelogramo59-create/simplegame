@@ -89,15 +89,17 @@ export function steerBoomerangs(bullets: Bullet[], homeOf: (b: Bullet) => { x: n
 export const LASER_TICKS = 6;
 export const LASER_WIDTH = 2;
 /** Bolt: reaches RAIO_RANGE of the shot range, locks on within RAIO_CONE either side of the aim, jumps RAIO_JUMPS times up to RAIO_JUMP px. */
-export const RAIO_RANGE = 0.6;
-export const RAIO_CONE = (20 * Math.PI) / 180;
-export const RAIO_JUMP = 40;
-export const RAIO_JUMPS = 2;
+export const RAIO_RANGE = 1;
+export const RAIO_CONE = (50 * Math.PI) / 180;
+export const RAIO_JUMP = 60;
+export const RAIO_JUMPS = 3;
 export const RAIO_TICKS = 6;
 export const RAIO_WIDTH = 2;
 /** Gas beam: CHARGE_TICKS of aiming to charge; lasts GAS_TICKS, GAS_WIDTH px wide, GAS_DAMAGE times the damage, GAS_RANGE times the range. */
 export const CHARGE_TICKS = 30;
-export const GAS_TICKS = 15;
+export const GAS_TICKS = 36;
+/** The gas beam hurts everything on it every GAS_PULSE ticks while it lasts: GAS_TICKS / GAS_PULSE times. */
+export const GAS_PULSE = 12;
 export const GAS_WIDTH = 6;
 export const GAS_DAMAGE = 1.25;
 export const GAS_RANGE = 1.5;
@@ -144,6 +146,22 @@ export function segmentHits(t: ShotTarget, b: Beam): boolean {
   const len2 = vx * vx + vy * vy;
   const k = len2 > 0 ? Math.max(0, Math.min(1, ((t.x - b.x1) * vx + (t.y - b.y1) * vy) / len2)) : 0;
   return Math.hypot(t.x - (b.x1 + vx * k), t.y - (b.y1 + vy * k)) <= t.r + b.width / 2;
+}
+
+/** How far this shot kind reaches, in units of the shot range. */
+export function shotReach(shot: string): number {
+  return shot === 'raio' ? RAIO_RANGE : shot === 'botijao' ? GAS_RANGE : 1;
+}
+
+/**
+ * Where a shot aimed along (aimX, aimY) from `from` ends: at the end of its reach or at the
+ * first wall or blocker before that. Null when nothing is aimed (the sights show it).
+ */
+export function aimEnd(
+  from: { x: number; y: number }, aimX: number, aimY: number, stats: Pick<Stats, 'range' | 'shot'>, blockers: Obstacle[],
+): { x: number; y: number } | null {
+  if (!Number.isFinite(aimX) || !Number.isFinite(aimY) || (aimX === 0 && aimY === 0)) return null;
+  return rayEnd(from.x, from.y, Math.atan2(aimY, aimX), stats.range * shotReach(stats.shot), blockers);
 }
 
 const angleGap = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
@@ -215,10 +233,12 @@ export function fireBeam(
   }
 }
 
-/** Gas beams hit whatever walks into them (once each); every beam counts down and goes when spent. */
+/** A gas beam hurts everything on it again every GAS_PULSE ticks; every beam counts down and goes when spent. */
 export function stepBeams(beams: Beam[], world?: ShotWorld): Beam[] {
   return beams.filter((b) => {
     if (b.kind === 'botijao' && world) {
+      // A new pulse: whoever is still (or newly) on the beam is hit again.
+      if (b.ttl < GAS_TICKS && b.ttl % GAS_PULSE === 0) b.hits = [];
       for (const t of world.targets) {
         if (b.hits.includes(t.key) || !segmentHits(t, b)) continue;
         b.hits.push(t.key);

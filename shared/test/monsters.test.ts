@@ -370,3 +370,28 @@ describe('every new boss can be killed', () => {
     }
   }, 60000);
 });
+
+describe('necromancer skeletons and the king', () => {
+  it('the skeletons the necromancer raises have one hit point', () => {
+    const s = room(30);
+    s.player.hp = 1000;
+    add(s, 'necroBoss', 190);
+    run(s, idle, 400);
+    const skeletons = s.enemies.filter((e) => e.kind === 'skeleton');
+    expect(skeletons.length).toBeGreaterThan(0);
+    for (const k of skeletons) expect(k.hp).toBe(1);
+  });
+
+  it('the king fires an aimed fan on top of the rings, and a lot of them when enraged', () => {
+    const s = room(30);
+    s.player.hp = 1000;
+    const king = add(s, 'kingBoss', 190);
+    let most = 0;
+    for (let t = 0; t < 200; t++) {
+      step(s, idle, DEFAULT_STATS);
+      most = Math.max(most, s.enemyBullets.length);
+    }
+    expect(most).toBeGreaterThan(8);
+    expect(king.hp).toBe(ENEMY.kingBoss.hp);
+  });
+});

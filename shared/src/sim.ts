@@ -9,6 +9,7 @@ import {
   DART_RANGE,
   DART_SPEED,
   DEMON_RAIN_EVERY,
+  KING_FAN_EVERY,
   DOC_THROW,
   CHORTB_REST,
   NECRO_RING_EVERY,
@@ -114,7 +115,8 @@ export function spawnEnemy(state: RoomState, kind: EnemyKind, x: number, y: numb
   if (kind === 'shooter') e.timer = SHOOTER_DELAY / 2;
   if (kind === 'charger') e.timer = CHARGER_REST;
   if (isBoss(kind)) e.timer = BOSS_BURST;
-  if (kind === 'demon') {
+  if (kind === 'kingBoss') e.timer3 = KING_FAN_EVERY;
+  if (kind === 'demon' || kind === 'kingBoss') {
     e.timer = DEMON_RING_EVERY;
     e.timer2 = DEMON_RAIN_EVERY;
   }

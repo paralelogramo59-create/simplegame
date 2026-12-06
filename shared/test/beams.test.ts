@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  CHARGE_TICKS, GAS_DAMAGE, DEFAULT_STATS, ENEMY,
+  CHARGE_TICKS, GAS_DAMAGE, GAS_PULSE, GAS_TICKS, RAIO_RANGE, aimEnd, DEFAULT_STATS, ENEMY,
   createFloor, createRoom, enterRoom, spawnEnemy, step,
   type Block, type Input, type RoomState, type ShotKind, type Stats,
 } from '../src/index';
@@ -67,7 +67,7 @@ describe('bolt', () => {
     step(s, aimRight, statsFor('raio'));
     expect(below.hp).toBe(HP);
     expect(s.beams).toHaveLength(1);
-    expect(s.beams[0].x2).toBeCloseTo(120 + 0.6 * DEFAULT_STATS.range, 0);
+    expect(s.beams[0].x2).toBeCloseTo(Math.min(120 + RAIO_RANGE * DEFAULT_STATS.range, 224), 0);
   });
 
   it('a bolt does not jump to an enemy behind a rock', () => {
@@ -129,5 +129,53 @@ describe('gas beam', () => {
     const next = Object.values(f.layout.rooms[f.layout.startId].doors)[0]!;
     enterRoom(f, next, null);
     expect(f.room.player.charge).toBe(0);
+  });
+});
+
+describe('leftovers asked by the owner', () => {
+  it('the gas beam stays on screen and hurts whoever stays in it once per pulse', () => {
+    const s = room();
+    const e = dummy(s, 170, 72);
+    e.hp = 100;
+    const stats = statsFor('botijao');
+    run(s, aimRight, CHARGE_TICKS, stats);
+    step(s, idle, stats);
+    expect(e.hp).toBe(100 - GAS_DAMAGE);
+    run(s, idle, GAS_TICKS - 2, stats);
+    expect(s.beams.some((b) => b.kind === 'botijao')).toBe(true);
+    expect(e.hp).toBe(100 - 3 * GAS_DAMAGE);
+    run(s, idle, 5, stats);
+    expect(s.beams.some((b) => b.kind === 'botijao')).toBe(false);
+    expect(e.hp).toBe(100 - 3 * GAS_DAMAGE);
+  });
+
+  it('an enemy that leaves the gas stops taking damage', () => {
+    const s = room();
+    const e = dummy(s, 170, 72);
+    e.hp = 100;
+    const stats = statsFor('botijao');
+    run(s, aimRight, CHARGE_TICKS, stats);
+    step(s, idle, stats);
+    e.y = 120;
+    run(s, idle, GAS_TICKS, stats);
+    expect(e.hp).toBe(100 - GAS_DAMAGE);
+  });
+
+  it('the bolt bends to an enemy well off the aim and far away', () => {
+    const s = room();
+    const e = dummy(s, 120 + 80 * Math.cos(0.6), 72 + 80 * Math.sin(0.6));
+    step(s, aimRight, statsFor('raio'));
+    expect(e.hp).toBeLessThan(HP);
+  });
+});
+
+describe('aimEnd (the sights)', () => {
+  it('ends at the reach of the shot, or at the first rock or wall, and is null without aim', () => {
+    const stats = { range: 100, shot: 'bullet' as const };
+    expect(aimEnd({ x: 40, y: 72 }, 1, 0, stats, [])!.x).toBeCloseTo(140, 3);
+    expect(aimEnd({ x: 40, y: 72 }, 1, 0, stats, [{ x: 100, y: 64, w: 16, h: 16 }])!.x).toBeCloseTo(100, 3);
+    expect(aimEnd({ x: 200, y: 72 }, 1, 0, stats, [])!.x).toBeCloseTo(224, 3);
+    expect(aimEnd({ x: 40, y: 72 }, 0, 0, stats, [])).toBeNull();
+    expect(aimEnd({ x: 40, y: 72 }, 1, 0, { range: 100, shot: 'botijao' }, [])!.x).toBeCloseTo(190, 3);
   });
 });

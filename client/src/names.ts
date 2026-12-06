@@ -8,6 +8,7 @@ export const BOSS_NAME: Partial<Record<EnemyKind, string>> = {
   necroBoss: 'Necromante Supremo',
   queenSlug: 'Rainha Lesma',
   chortBoss: 'Capetão',
+  kingBoss: 'Rei da Masmorra',
 };
 
 /** The enemy kind whose frame number of the wind-up/blink phase tells the player an attack is coming. */

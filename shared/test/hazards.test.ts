@@ -61,8 +61,8 @@ describe('hazards', () => {
 });
 
 describe('bosses', () => {
-  it('are the demon, the ogre, the big zombie and the three newer bosses', () => {
-    expect([...BOSS_KINDS].sort()).toEqual(['bigZombie', 'chortBoss', 'demon', 'necroBoss', 'ogre', 'queenSlug']);
+  it('are the demon, the ogre, the big zombie the three newer bosses and the king', () => {
+    expect([...BOSS_KINDS].sort()).toEqual(['bigZombie', 'chortBoss', 'demon', 'kingBoss', 'necroBoss', 'ogre', 'queenSlug']);
     for (const kind of BOSS_KINDS) expect(isBoss(kind)).toBe(true);
     expect(isBoss('chaser')).toBe(false);
   });

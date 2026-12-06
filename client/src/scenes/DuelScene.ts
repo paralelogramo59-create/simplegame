@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import { Callbacks, CloseCode, Predict, type Room } from '@colyseus/sdk';
-import { applyMove, arenaFor, phaseFor, PLAYER_RADIUS, PROTOCOL_VERSION, ROOM_COLS, ROOM_ROWS, TILE, type Input, type Phase } from '@simplegame/shared';
+import { applyMove, arenaFor, computeStats, DEFAULT_STATS, phaseFor, PLAYER_RADIUS, PROTOCOL_VERSION, ROOM_COLS, ROOM_ROWS, TILE, type Input, type Phase } from '@simplegame/shared';
 import { drawPillars } from '../arena';
 import { ANIM, FRAME, TEX } from './BootScene';
 import { artScale } from '../art';
@@ -17,6 +17,7 @@ import { play } from '../sfx';
 import { puff } from '../fx';
 import { inviteUrl, shareInvite, shareMessage } from '../invite';
 import { setMood } from '../music';
+import { makeReticle, placeReticle, type Reticle } from '../reticle';
 import { buzz } from '../vibe';
 import { addResult, countsOnLeave, leaveOutcome, localStore, outcomeOf, readRecord, saveRecord, shouldCount, type Outcome } from '../record';
 import { buildLine, createTapConfirm, floorDoneResendDue, joinErrorNotice, practising, reasonLine, rivalProgressLine, roundTitle, scoreLine } from '../match';
@@ -73,6 +74,7 @@ export class DuelScene extends Phaser.Scene {
   private keys!: KeyState;
   private touch!: TouchSticks;
   private world!: Phaser.GameObjects.Layer;
+  private reticle!: Reticle;
   /** This round's pillars, redrawn when a new round's arena is laid out. */
   private pillars: Phaser.GameObjects.GameObject[] = [];
   private pillarSeed = -1;
@@ -150,6 +152,7 @@ export class DuelScene extends Phaser.Scene {
     this.uiCam = this.cameras.add(0, 0, VIEW_W, VIEW_H).ignore(this.world);
     fitCameras(this, this.cameras.main, this.uiCam);
     this.themeRoom(1);
+    this.reticle = makeReticle(this, this.world);
     this.keys = this.input.keyboard!.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT') as KeyState;
     this.touch = new TouchSticks(this, this.ui, this.uiCam);
     this.overlay = this.toUi(this.add.rectangle(-BLEED, -BLEED, VIEW_W + 2 * BLEED, VIEW_H + 2 * BLEED, 0x1b1420, 0.6).setOrigin(0).setDepth(90));
@@ -518,6 +521,11 @@ export class DuelScene extends Phaser.Scene {
     if (mine) this.facingLeft = facesLeft(command, this.facingLeft);
     const facingLeft = mine ? this.facingLeft : x > f.lastX + MOVE_EPSILON ? false : x < f.lastX - MOVE_EPSILON ? true : f.sprite.flipX;
     f.lastX = x;
+    if (mine) {
+      const room = this.room?.state as any;
+      const stats = computeStats(DEFAULT_STATS, [...(p.items ?? [])]);
+      placeReticle(this.reticle, room?.phase === 'fight' && p.hp > 0 ? { x, y } : null, command.aimX, command.aimY, stats, arenaFor(room?.seed ?? 0), ROOM_OFFSET_X);
+    }
     if (p.hp > 0) {
       const anim = moving ? (mine ? ANIM.playerRun : ANIM.rivalRun) : (mine ? ANIM.playerIdle : ANIM.rivalIdle);
       if (f.sprite.anims.currentAnim?.key !== anim || !f.sprite.anims.isPlaying) f.sprite.play(anim);

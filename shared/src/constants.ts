@@ -44,13 +44,14 @@ export const ENEMY: Record<EnemyKind, { hp: number; radius: number; speed: numbe
   necroBoss: { hp: 60, radius: 12, speed: 14 },
   queenSlug: { hp: 65, radius: 12, speed: 14 },
   chortBoss: { hp: 60, radius: 12, speed: 0 },
+  kingBoss: { hp: 100, radius: 13, speed: 22 },
   demon: { hp: 50, radius: 12, speed: 24 },
   ogre: { hp: 55, radius: 12, speed: 20 },
   bigZombie: { hp: 60, radius: 12, speed: 14 },
 };
 
 /** One of these guards each floor's last room. */
-export const BOSS_KINDS: readonly EnemyKind[] = ['demon', 'ogre', 'bigZombie', 'necroBoss', 'queenSlug', 'chortBoss'];
+export const BOSS_KINDS: readonly EnemyKind[] = ['demon', 'ogre', 'bigZombie', 'necroBoss', 'queenSlug', 'chortBoss', 'kingBoss'];
 export const isBoss = (kind: EnemyKind): boolean => BOSS_KINDS.includes(kind);
 
 export const BAT_TURN_TICKS = 30;
@@ -137,6 +138,15 @@ export const NECRO_RING_ENRAGED = 50;
 export const NECRO_SUMMON = 180;
 export const NECRO_SUMMON_ENRAGED = 120;
 export const NECRO_CAP = 3;
+/** Rei da Masmorra (the last boss of a rush): an aimed fan of KING_FAN_SHOTS every KING_FAN_EVERY ticks, on top of the Demônio's rings and fire rain. */
+export const KING_FAN_EVERY = 70;
+export const KING_FAN_EVERY_ENRAGED = 45;
+export const KING_FAN_SHOTS = 5;
+export const KING_FAN_SHOTS_ENRAGED = 7;
+/** The skeletons a necromancer raises have one hit point: the boss raises them often. */
+export const NECRO_SKELETON_HP = 1;
+/** Boss rush: each boss has this much more health than the one before (a fraction of its base). */
+export const RUSH_HP_STEP = 0.1;
 export const NECRO_CAP_ENRAGED = 4;
 export const NECRO_TELE_DAMAGE = 12;
 export const NECRO_TELE_ENRAGED = 8;
@@ -196,7 +206,7 @@ export const DEFAULT_STATS: Stats = {
   damage: 1,
   fireDelay: 10,
   shotSpeed: 140,
-  range: 90,
+  range: 130,
   shotCount: 1,
   pierce: 0,
   shotSize: 2,
@@ -235,7 +245,7 @@ export const FLOOR_GRID = 7;
 export const FLOOR_ROOMS = 9;
 
 /** Bumped whenever client and server must change together; a mismatched client is refused. */
-export const PROTOCOL_VERSION = 8;
+export const PROTOCOL_VERSION = 9;
 /** Error code a room answers a client of another version with. */
 export const VERSION_MISMATCH = 4100;
 

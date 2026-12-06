@@ -32,8 +32,9 @@ describe('shooting', () => {
   });
   it('removes a bullet after its range', () => {
     const s = createRoom(1, DEFAULT_STATS);
+    s.player.x = 30;
     step(s, aimRight, DEFAULT_STATS);
-    for (let i = 0; i < 15; i++) step(s, idle, DEFAULT_STATS);
+    for (let i = 0; i < 24; i++) step(s, idle, DEFAULT_STATS);
     expect(s.bullets).toHaveLength(1);
     for (let i = 0; i < 4; i++) step(s, idle, DEFAULT_STATS);
     expect(s.bullets).toHaveLength(0);

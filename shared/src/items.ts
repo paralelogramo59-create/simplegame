@@ -56,7 +56,7 @@ export const ITEMS: Record<ItemId, ItemDef> = {
     mods: [add('fireDelay', 4)], shot: 'laser',
   },
   raio: {
-    id: 'raio', name: 'Pilha de Controle Remoto', text: 'Tiro vira um raio curto que mira sozinho e pula entre alvos',
+    id: 'raio', name: 'Pilha de Controle Remoto', text: 'Tiro vira um raio que se curva até o inimigo e pula entre alvos',
     mods: [add('fireDelay', 2), mul('damage', 0.5)], shot: 'raio',
   },
   bomba: {
@@ -68,7 +68,7 @@ export const ITEMS: Record<ItemId, ItemDef> = {
     mods: [add('fireDelay', 2)], shot: 'bumerangue',
   },
   botijao: {
-    id: 'botijao', name: 'Botijão de Gás', text: 'Segure a mira para carregar; solte para um jato de fogo enorme',
+    id: 'botijao', name: 'Botijão de Gás', text: 'Segure a mira para carregar; solte para um jato que fica na tela e queima quem ficar nele',
     mods: [], shot: 'botijao',
   },
   lencol: {
@@ -83,7 +83,7 @@ export const STAT_CAPS: Record<NumericStat, [number, number]> = {
   damage: [0.5, 5],
   fireDelay: [4, 30],
   shotSpeed: [80, 240],
-  range: [50, 200],
+  range: [50, 280],
   shotCount: [1, 5],
   pierce: [0, 1],
   shotSize: [1, 5],

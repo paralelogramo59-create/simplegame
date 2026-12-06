@@ -67,7 +67,7 @@ export type EnemyKind =
   | 'demon' | 'ogre' | 'bigZombie'
   | 'slug' | 'tinySlug' | 'drowned' | 'brute'
   | 'mud' | 'shaman' | 'chort' | 'wogol' | 'doc'
-  | 'necroBoss' | 'queenSlug' | 'chortBoss';
+  | 'necroBoss' | 'queenSlug' | 'chortBoss' | 'kingBoss';
 
 export interface Enemy {
   id: number;

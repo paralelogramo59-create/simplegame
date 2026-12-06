@@ -98,6 +98,7 @@ export const MONSTER_ASSETS: Asset[] = [
   mon('necroBoss', anim('necromancer_anim_f'), 'a boss: a huge hooded necromancer in a dark purple robe with a white one-eyed mask, floating skulls around it, twice the size of a normal enemy', BIG),
   mon('queenSlug', anim('slug_anim_f'), 'a boss: an enormous slug queen with a crown of bones on her slimy body, oozing goo, twice the size of a normal enemy', BIG),
   mon('chortBoss', anim('chort_run_anim_f'), 'a boss: a gigantic red horned devil with burning hooves and flames on its back, twice the size of a normal enemy', BIG),
+  mon('kingBoss', anim('skelet_run_anim_f'), 'the final boss: a gigantic armored skeleton king, a bone-white skull face with glowing red eyes under a tall golden crown, dark iron shoulder plates, a ragged dark purple cape and a jagged black scepter, much bigger and more menacing than a normal skeleton, twice the size of a normal enemy', BIG),
 ];
 
 export const ASSETS: Asset[] = [

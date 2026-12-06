@@ -25,8 +25,13 @@ import {
   CHORTB_REST,
   CHORTB_RING,
   CHORTB_WINDUP,
+  KING_FAN_EVERY,
+  KING_FAN_EVERY_ENRAGED,
+  KING_FAN_SHOTS,
+  KING_FAN_SHOTS_ENRAGED,
   NECRO_CAP,
   NECRO_CAP_ENRAGED,
+  NECRO_SKELETON_HP,
   NECRO_RING_ENRAGED,
   NECRO_RING_EVERY,
   NECRO_SUMMON,
@@ -153,6 +158,7 @@ export function actEnemies(state: RoomState, nav: Nav | null): void {
     else if (e.kind === 'necroBoss') necroBoss(state, e, nav);
     else if (e.kind === 'queenSlug') queenSlug(state, e, nav);
     else if (e.kind === 'chortBoss') chortBoss(state, e);
+    else if (e.kind === 'kingBoss') kingBoss(state, e);
     else if (e.kind === 'orc') chase(state, e, e.enraged ? ENEMY.orc.speed * 2 : ENEMY.orc.speed, nav);
     else if (isBoss(e.kind)) boss(state, e);
   }
@@ -161,7 +167,7 @@ export function actEnemies(state: RoomState, nav: Nav | null): void {
 /** Ground enemies that get pushed apart. Shooters stand their ground; bats fly over everything. */
 export const PUSHABLE: ReadonlySet<EnemyKind> = new Set<EnemyKind>([
   'chaser', 'charger', 'skeleton', 'tinyZombie', 'orc', 'pumpkin', 'demon', 'ogre', 'bigZombie',
-  'slug', 'tinySlug', 'drowned', 'brute', 'mud', 'shaman', 'chort', 'wogol', 'necroBoss', 'queenSlug', 'chortBoss',
+  'slug', 'tinySlug', 'drowned', 'brute', 'mud', 'shaman', 'chort', 'wogol', 'necroBoss', 'queenSlug', 'chortBoss', 'kingBoss',
 ]);
 /** How far a pushed enemy may sink into the player: enough to touch (and hurt), never enough to cover them. */
 export const CONTACT_DEPTH = 1;
@@ -292,6 +298,21 @@ export function demon(state: RoomState, e: Enemy): void {
     const y = clamp(p.y + Math.sin(angle) * dist, TILE + FIRE_RADIUS, ROOM_H - TILE - FIRE_RADIUS);
     state.hazards.push({ id: state.nextId++, kind: 'fire', x: onPlayer ? p.x : x, y: onPlayer ? p.y : y, radius: FIRE_RADIUS, warn: FIRE_WARN, ttl: 1, damage: FIRE_DAMAGE });
   }
+}
+
+/**
+ * Rei da Masmorra, the last boss of a rush: everything the Demônio does (rings, fire rain,
+ * and enraged the aimed volley and the circle on the player) plus its own aimed fan on a short beat.
+ */
+export function kingBoss(state: RoomState, e: Enemy): void {
+  demon(state, e);
+  const enraged = e.enraged === true;
+  e.timer3 = (e.timer3 ?? KING_FAN_EVERY) - 1;
+  if (e.timer3 > 0) return;
+  e.timer3 = enraged ? KING_FAN_EVERY_ENRAGED : KING_FAN_EVERY;
+  const shots = enraged ? KING_FAN_SHOTS_ENRAGED : KING_FAN_SHOTS;
+  const aim = Math.atan2(state.player.y - e.y, state.player.x - e.x);
+  for (let i = 0; i < shots; i++) enemyShot(state, e, aim + (i - (shots - 1) / 2) * SPREAD, ENEMY_SHOT_SPEED * 1.2);
 }
 
 /** Points the enemy's unit direction (vx, vy) at the player. */
@@ -587,10 +608,10 @@ export function randomSpot(state: RoomState, r: number, far: number, nav: Nav | 
 }
 
 /** Puts one of `kind` next to the boss (on the side of a coin flip), inside the walls. */
-export function spawnBeside(state: RoomState, boss: Enemy, kind: EnemyKind): void {
+export function spawnBeside(state: RoomState, boss: Enemy, kind: EnemyKind): Enemy {
   const r = ENEMY[kind].radius;
   const side = rand(state) < 0.5 ? -1 : 1;
-  spawnEnemy(state, kind, clamp(boss.x + side * (radiusOf(boss) + r + 2), TILE + r, ROOM_W - TILE - r), clamp(boss.y, TILE + r, ROOM_H - TILE - r));
+  return spawnEnemy(state, kind, clamp(boss.x + side * (radiusOf(boss) + r + 2), TILE + r, ROOM_W - TILE - r), clamp(boss.y, TILE + r, ROOM_H - TILE - r));
 }
 
 /**
@@ -626,7 +647,7 @@ export function necroBoss(state: RoomState, e: Enemy, nav: Nav | null): void {
   e.timer2 = (e.timer2 ?? NECRO_SUMMON) - 1;
   if (e.timer2 > 0) return;
   e.timer2 = enraged ? NECRO_SUMMON_ENRAGED : NECRO_SUMMON;
-  if (state.enemies.filter((o) => o.kind === 'skeleton').length < (enraged ? NECRO_CAP_ENRAGED : NECRO_CAP)) spawnBeside(state, e, 'skeleton');
+  if (state.enemies.filter((o) => o.kind === 'skeleton').length < (enraged ? NECRO_CAP_ENRAGED : NECRO_CAP)) spawnBeside(state, e, 'skeleton').hp = NECRO_SKELETON_HP;
 }
 
 /**

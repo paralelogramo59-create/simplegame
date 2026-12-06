@@ -1,6 +1,6 @@
 import { DT, PLAYER_RADIUS, ROOM_H, ROOM_W, TILE } from './constants';
 import { createRng, rand } from './rng';
-import { CHARGE_TICKS, GAS_RANGE, RAIO_RANGE } from './shots';
+import { CHARGE_TICKS, shotReach } from './shots';
 import { generateFloor } from './floor';
 import type { DuelSim } from './duel';
 import type { Input, ItemId } from './types';
@@ -75,11 +75,6 @@ export function interceptAim(from: Point, target: Point, velocity: Point, speed:
   return clamp({ x: target.x + velocity.x * t, y: target.y + velocity.y * t });
 }
 
-/** How far this shot kind reaches, in units of the shot range. */
-function reachOf(shot: string): number {
-  return shot === 'raio' ? RAIO_RANGE : shot === 'botijao' ? GAS_RANGE : 1;
-}
-
 /**
  * The computer opponent's controls for one tick: strafes around the rival (switching side
  * every 30–60 ticks, or at once when a pillar stops it), closes in when farther than 75% of
@@ -105,7 +100,7 @@ export function botInput(bot: Bot, sim: DuelSim, selfId: string): Input {
   const dx = rival.x - me.x, dy = rival.y - me.y;
   const dist = Math.hypot(dx, dy) || 1;
   const ux = dx / dist, uy = dy / dist;
-  const range = me.stats.range * (hard ? reachOf(me.stats.shot) : 1);
+  const range = me.stats.range * (hard ? shotReach(me.stats.shot) : 1);
   const radial = dist > range * 0.75 ? 1 : dist < range * 0.4 ? -1 : 0;
   let mx = -uy * bot.side + ux * radial, my = ux * bot.side + uy * radial;
   if (hard) {

@@ -94,10 +94,10 @@ describe('items with personality (spec 2026-11-30)', () => {
     pocaoAzul: ['Energético Genérico', 'Anda e atira mais rápido'],
     pocaoVerde: ['Marmita da Vó', 'Mais dois corações, anda mais devagar'],
     laser: ['Ponteiro Laser do Camelô', 'Tiro vira um laser que atravessa tudo na linha'],
-    raio: ['Pilha de Controle Remoto', 'Tiro vira um raio curto que mira sozinho e pula entre alvos'],
+    raio: ['Pilha de Controle Remoto', 'Tiro vira um raio que se curva até o inimigo e pula entre alvos'],
     bomba: ['Bombinha de São João', 'Tiros explodem e quebram pedras e caixotes'],
     bumerangue: ['Chinelo da Mãe', 'O tiro vai e volta, acertando na ida e na volta'],
-    botijao: ['Botijão de Gás', 'Segure a mira para carregar; solte para um jato de fogo enorme'],
+    botijao: ['Botijão de Gás', 'Segure a mira para carregar; solte para um jato que fica na tela e queima quem ficar nele'],
     lencol: ['Lençol de Fantasma', 'Tiros atravessam pedras, caixotes e pilares'],
   };
   it('every item has its new name and text', () => {

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  PHASE_BOSSES, RUSH_BOSSES, TICK_RATE, createRushFloor, rushLayout, stepFloor,
+  ENEMY, PHASE_BOSSES, RUSH_BOSSES, RUSH_FINAL, TICK_RATE, createRushFloor, rushLayout, rushOrder, stepFloor,
   type FloorState, type Input,
 } from '../src/index';
 
@@ -22,15 +22,18 @@ function enterFirstBoss(f: FloorState) {
 }
 
 describe('the boss rush layout', () => {
-  it('is the item room then the six bosses in phase order, each room in its phase', () => {
+  it('is the item room, the six bosses in the order of the seed, then the final boss, each room in the phase of its boss', () => {
     const l = rushLayout(5);
     expect(RUSH_BOSSES).toEqual([...PHASE_BOSSES[1], ...PHASE_BOSSES[2], ...PHASE_BOSSES[3]]);
-    expect(l.rooms).toHaveLength(7);
+    expect(l.rooms).toHaveLength(8);
     expect(l.rooms[0].kind).toBe('item');
-    expect(l.rooms.slice(1).map((r) => r.spawns.map((s) => s.kind))).toEqual(RUSH_BOSSES.map((k) => [k]));
-    expect(l.rooms.slice(1).map((r) => r.phase)).toEqual([1, 1, 2, 2, 3, 3]);
+    const order = rushOrder(5);
+    expect(order.slice(0, 6).sort()).toEqual([...RUSH_BOSSES].sort());
+    expect(order[6]).toBe(RUSH_FINAL);
+    expect(l.rooms.slice(1).map((r) => r.spawns.map((s) => s.kind))).toEqual(order.map((k) => [k]));
+    expect(l.rooms.slice(1).map((r) => r.phase)).toEqual(order.map((k) => ([1, 2, 3] as const).find((p) => (PHASE_BOSSES[p] as string[]).includes(k)) ?? 3));
     expect(l.rooms.slice(1).every((r) => r.kind === 'rush' && r.blocks.length === 0)).toBe(true);
-    expect(new Set(l.items.slice(0, 12)).size).toBe(12);
+    expect(new Set(l.items.slice(0, 14)).size).toBe(14);
   });
 });
 
@@ -40,7 +43,7 @@ describe('a boss rush run', () => {
     expect(f.room.pickups.filter((p) => p.kind === 'item')).toHaveLength(2);
     enterFirstBoss(f);
     expect(f.roomId).toBe(1);
-    expect(f.room.enemies.map((e) => e.kind)).toEqual([RUSH_BOSSES[0]]);
+    expect(f.room.enemies.map((e) => e.kind)).toEqual([rushOrder(5)[0]]);
   });
 
   it('a boss win drops a heart, two item choices and a ladder that stays shut until an item is taken', () => {
@@ -60,14 +63,14 @@ describe('a boss rush run', () => {
     take(f, 'exit');
     expect(f.roomId).toBe(2);
     expect(f.finished).toBe(false);
-    expect(f.room.enemies.map((e) => e.kind)).toEqual([RUSH_BOSSES[1]]);
+    expect(f.room.enemies.map((e) => e.kind)).toEqual([rushOrder(5)[1]]);
     expect(f.room.player.hp).toBeGreaterThan(2);
   });
 
   it('the last boss ends the run through the ladder with no more rewards', () => {
     const f = createRushFloor(5);
     enterFirstBoss(f);
-    for (let id = 1; id <= 5; id++) {
+    for (let id = 1; id <= 6; id++) {
       f.room.enemies = [];
       stepFloor(f, idle);
       take(f, 'item');
@@ -93,10 +96,10 @@ describe('a boss rush run', () => {
     expect(f.roomId).toBe(2);
     expect(f.room.tick).toBeGreaterThan(before);
     for (let i = 0; i < TICK_RATE; i++) stepFloor(f, idle);
-    for (let id = 2; id <= 6; id++) {
+    for (let id = 2; id <= 7; id++) {
       f.room.enemies = [];
       stepFloor(f, idle);
-      if (id < 6) take(f, 'item');
+      if (id < 7) take(f, 'item');
       take(f, 'exit');
     }
     expect(f.finished).toBe(true);
@@ -134,5 +137,34 @@ describe('a boss rush run', () => {
       for (let i = 0; i < 6; i++) stepFloor(f, { ...idle, moveX: dir === 'left' ? -1 : dir === 'right' ? 1 : 0, moveY: dir === 'up' ? -1 : dir === 'down' ? 1 : 0 });
     }
     expect(f.roomId).toBe(1);
+  });
+});
+
+describe('the rush order and its growing bosses', () => {
+  it('the order is shuffled by the seed, the same every time, and some seeds differ', () => {
+    expect(rushOrder(5)).toEqual(rushOrder(5));
+    const firsts = new Set<string>();
+    for (let seed = 1; seed <= 40; seed++) firsts.add(rushOrder(seed)[0]);
+    expect(firsts.size).toBeGreaterThan(2);
+  });
+
+  it('each boss has more health than the one before, scaled from its own base, and the king is last', () => {
+    const f = createRushFloor(5);
+    enterFirstBoss(f);
+    const hps: number[] = [];
+    for (let id = 1; id <= 7; id++) {
+      const boss = f.room.enemies[0];
+      hps.push(boss.hp / ENEMY[boss.kind].hp);
+      expect(boss.maxHp).toBe(boss.hp);
+      if (id === 7) expect(boss.kind).toBe('kingBoss');
+      f.room.enemies = [];
+      stepFloor(f, idle);
+      if (id < 7) {
+        take(f, 'item');
+        take(f, 'exit');
+      }
+    }
+    for (let i = 1; i < hps.length; i++) expect(hps[i]).toBeGreaterThan(hps[i - 1] - 1e-9);
+    expect(hps[6]).toBeGreaterThan(hps[0] * 1.4);
   });
 });

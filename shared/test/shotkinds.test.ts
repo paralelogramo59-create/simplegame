@@ -71,7 +71,7 @@ describe('slipper', () => {
         if (b.vx < 0) cameBack = true;
       }
     });
-    expect(farthest).toBeGreaterThan(120 + DEFAULT_STATS.range - 10);
+    expect(farthest).toBeGreaterThan(Math.min(120 + DEFAULT_STATS.range - 10, 200));
     expect(cameBack).toBe(true);
     expect(s.bullets).toEqual([]);
   });

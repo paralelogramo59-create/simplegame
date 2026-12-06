@@ -51,6 +51,7 @@ import { askToRotate } from '../orientation';
 import { roomTiles } from '../room';
 import { blockFrame, blockView } from '../blocks';
 import { makeChargeGlow, placeChargeGlow, showBeam } from '../beamView';
+import { makeReticle, placeReticle, shotBlockers, type Reticle } from '../reticle';
 import { facesLeft, isMoving } from '../facing';
 import { BLEED, VIEW_H, VIEW_W, WORLD_W, ZOOM, fitCameras, uiText } from '../view';
 import { drawBackdrop } from '../backdrop';
@@ -103,7 +104,7 @@ export class GameScene extends Phaser.Scene {
   private blockViews: { kind: BlockKind; hp?: number; img: Phaser.GameObjects.Image }[] = [];
   /** Whether the shown room's traps were already off at the last frame (for the button feedback). */
   private trapsWereOff = false;
-  /** Boss rush: the six bosses one after the other. */
+  /** Boss rush: seven bosses one after the other (six shuffled, then the king). */
   private rush = false;
   /** The phase the shown room looks like (a rush room has its own), and the one the backdrop was drawn for. */
   private currentPhase: Phase = 1;
@@ -114,6 +115,7 @@ export class GameScene extends Phaser.Scene {
   /** Beams of the shown room already drawn (ids restart in every room). */
   private beamsShown = new Set<number>();
   private chargeGlow!: Phaser.GameObjects.Arc;
+  private reticle!: Reticle;
   private lastCharge = 0;
   private closedDoors: Phaser.GameObjects.Image[] = [];
   private shownRoomId = -1;
@@ -229,6 +231,7 @@ export class GameScene extends Phaser.Scene {
     const title = this.toUi(this.add.text(VIEW_W / 2, VIEW_H / 2 - 40, this.rush ? 'Boss rush' : `Fase ${this.phase} · ${PHASE_NAME[this.phase]}`, uiText(72)).setOrigin(0.5).setDepth(88));
     this.tweens.add({ targets: title, alpha: 0, delay: 1400, duration: 500, onComplete: () => title.destroy() });
     this.chargeGlow = makeChargeGlow(this, this.world);
+    this.reticle = makeReticle(this, this.world);
     this.lastCharge = 0;
     this.shieldView = this.toWorld(this.add.circle(0, 0, 9).setFillStyle(0x8fd3ff, 0.15)
       .setStrokeStyle(1, 0x8fd3ff, 0.9).setDepth(450).setVisible(false));
@@ -666,6 +669,7 @@ export class GameScene extends Phaser.Scene {
       this.beamsShown.add(b.id);
       showBeam(this, this.world, b, ROOM_OFFSET_X, b.id);
     }
+    placeReticle(this.reticle, p.hp > 0 && !this.ended ? p : null, input.aimX, input.aimY, f.stats, shotBlockers(s.blocks), ROOM_OFFSET_X);
     this.lastCharge = placeChargeGlow(this.chargeGlow, ROOM_OFFSET_X + p.x, p.y - 2, p.hp > 0 ? p.charge ?? 0 : 0, this.time.now, this.lastCharge);
     const newEnemyShots = s.enemyBullets.filter((b) => !this.bodies.has(b.id)).length;
     if (newEnemyShots >= 6) play('bossBurst');

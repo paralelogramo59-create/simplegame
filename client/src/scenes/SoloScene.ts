@@ -12,6 +12,7 @@ import { destroyShot, makeShot, placeShot, type ShotView } from '../shotView';
 import { makeChargeGlow, placeChargeGlow, showBeam } from '../beamView';
 import { shotLook } from '../shots';
 import { TouchSticks } from '../input/TouchSticks';
+import { makeReticle, placeReticle, type Reticle } from '../reticle';
 import { readKeyboard, type KeyState } from '../input/keyboard';
 import { roomTiles } from '../room';
 import { drawBackdrop } from '../backdrop';
@@ -67,6 +68,7 @@ export class SoloScene extends Phaser.Scene {
   private bot!: Bot;
   private botItems: ItemId[] = [];
   private world!: Phaser.GameObjects.Layer;
+  private reticle!: Reticle;
   private ui!: Phaser.GameObjects.Layer;
   private uiCam!: Phaser.Cameras.Scene2D.Camera;
   private keys!: KeyState;
@@ -141,6 +143,7 @@ export class SoloScene extends Phaser.Scene {
     drawPillars(this, this.world, arena, ROOM_OFFSET_X, this.place);
     this.keys = this.input.keyboard!.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT') as KeyState;
     this.touch = new TouchSticks(this, this.ui, this.uiCam);
+    this.reticle = makeReticle(this, this.world);
     for (const p of this.sim.players) this.addFighter(p.id);
     this.banner = this.toUi(this.add.text(VIEW_W / 2, VIEW_H / 2 - 40, '', uiText(96)).setOrigin(0.5).setDepth(91));
 
@@ -265,6 +268,8 @@ export class SoloScene extends Phaser.Scene {
       b.lastHp = p.hp;
       if (mine || !this.practice) this.drawHearts(p.id, p.hp, p.stats.maxHp);
     }
+    const mine = this.sim.players[0];
+    placeReticle(this.reticle, this.phase === 'fight' && mine.hp > 0 ? mine : null, this.command.aimX, this.command.aimY, mine.stats, this.sim.obstacles, ROOM_OFFSET_X);
     for (const beam of this.sim.beams) {
       if (this.beamsShown.has(beam.id)) continue;
       this.beamsShown.add(beam.id);

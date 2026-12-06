@@ -1,4 +1,4 @@
-import { DEFAULT_STATS, DOOR_POINT, PLAYER_RADIUS, ROOM_H, ROOM_W, TILE, isBoss } from './constants';
+import { DEFAULT_STATS, DOOR_POINT, PLAYER_RADIUS, ROOM_H, ROOM_W, TILE, RUSH_HP_STEP, isBoss } from './constants';
 import { freeSpot } from './blocks';
 import { DIRS, OPPOSITE, generateFloor } from './floor';
 import { computeStats } from './items';
@@ -119,8 +119,14 @@ function buildRoom(f: FloorState, roomId: number, player: Player, tick: number):
   room.pickups = f.saved[roomId].map((p) => ({ ...p, id: room.nextId++ }));
   if (!f.cleared[roomId]) {
     const hpScale = PHASE_HP[f.layout.phase];
+    // A rush's bosses grow tougher one after the other (room 1 is the first boss).
+    const rushScale = f.layout.rush ? 1 + RUSH_HP_STEP * (roomId - 1) : 1;
     for (const s of f.layout.rooms[roomId].spawns) {
       const e = spawnEnemy(room, s.kind, s.x, s.y);
+      if (f.layout.rush && isBoss(s.kind)) {
+        e.hp = Math.round(e.hp * rushScale);
+        e.maxHp = e.hp;
+      }
       if (!isBoss(s.kind) && hpScale !== 1) {
         e.hp = Math.round(e.hp * hpScale);
         e.maxHp = e.hp;

@@ -1,6 +1,6 @@
 import { TICK_RATE } from '@simplegame/shared';
 
-const KEY = 'simplegame.rushBest';
+const KEY = 'simplegame.rushBest7';
 
 /** A run's length (ticks) as m:ss.d. */
 export function formatTime(ticks: number): string {

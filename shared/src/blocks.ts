@@ -3,12 +3,12 @@ import type { Block, BlockKind, Obstacle } from './types';
 
 /** Rocks, crates, pits, dart traps and chests stop anyone walking. */
 export function blocksWalk(kind: BlockKind): boolean {
-  return kind === 'rock' || kind === 'crate' || kind === 'pit' || kind === 'turret' || kind === 'chest';
+  return kind === 'rock' || kind === 'crate' || kind === 'crack' || kind === 'pit' || kind === 'turret' || kind === 'chest';
 }
 
 /** Rocks, crates, dart traps and chests stop shots; shots fly over pits. */
 export function blocksShots(kind: BlockKind): boolean {
-  return kind === 'rock' || kind === 'crate' || kind === 'turret' || kind === 'chest';
+  return kind === 'rock' || kind === 'crate' || kind === 'crack' || kind === 'turret' || kind === 'chest';
 }
 
 /**
@@ -78,7 +78,7 @@ export function freeSpot(blocks: Block[], x: number, y: number): { x: number; y:
 /** A blast breaks the rocks and crates whose tile it reaches into debris; nothing else breaks. */
 export function blastBlocks(blocks: Block[], x: number, y: number, r: number): void {
   for (const b of blocks) {
-    if (b.kind !== 'rock' && b.kind !== 'crate') continue;
+    if (b.kind !== 'rock' && b.kind !== 'crate' && b.kind !== 'crack') continue;
     const nx = Math.max(b.col * TILE, Math.min(x, b.col * TILE + TILE));
     const ny = Math.max(b.row * TILE, Math.min(y, b.row * TILE + TILE));
     if (Math.hypot(nx - x, ny - y) > r) continue;
@@ -89,7 +89,7 @@ export function blastBlocks(blocks: Block[], x: number, y: number, r: number): v
 
 /** A shot's damage on a block: a crate loses it and breaks into debris at 0; nothing else changes. */
 export function hitBlock(b: Block, damage: number): void {
-  if (b.kind !== 'crate') return;
+  if (b.kind !== 'crate' && b.kind !== 'crack') return;
   b.hp = (b.hp ?? 0) - damage;
   if (b.hp > 0) return;
   b.kind = 'debris';

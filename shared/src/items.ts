@@ -149,12 +149,16 @@ export function floorItemPool(seed: number): ItemId[] {
     const j = Math.floor(rng() * (i + 1));
     [pool[i], pool[j]] = [pool[j], pool[i]];
   }
-  // The boss's reward (third) is a rare one; the two before it and the chest after are not.
-  const rare = pool.findIndex((id) => ITEMS[id].rare);
-  [pool[2], pool[rare]] = [pool[rare], pool[2]];
-  for (const slot of [0, 1, 3]) {
+  // The boss's reward (slot 2) and the sacrifice room's (slot 7) are rare ones; the item room's two, the chest's and the secret/shop slots are not.
+  const take = (slot: number) => {
+    const rare = pool.findIndex((id, i) => ITEMS[id].rare && i !== 2 && i !== 7);
+    [pool[slot], pool[rare]] = [pool[rare], pool[slot]];
+  };
+  if (!ITEMS[pool[2]].rare) take(2);
+  if (!ITEMS[pool[7]].rare) take(7);
+  for (const slot of [0, 1, 3, 4, 5, 6]) {
     if (!ITEMS[pool[slot]].rare) continue;
-    const common = pool.findIndex((id, i) => i > 3 && !ITEMS[id].rare);
+    const common = pool.findIndex((id, i) => i > 7 && !ITEMS[id].rare);
     [pool[slot], pool[common]] = [pool[common], pool[slot]];
   }
   return pool;

@@ -347,3 +347,95 @@ describe('edge cases', () => {
     expect(f.room.enemyBullets).toHaveLength(0);
   });
 });
+
+/** The first seed whose floor has the extra room asked for. */
+function floorWith(field: 'shopId' | 'secretId' | 'sacrificeId'): { f: FloorState; id: number } {
+  for (let seed = 1; seed < 300; seed++) {
+    const f = createFloor(seed);
+    const id = f.layout[field];
+    if (id !== undefined) return { f, id };
+  }
+  throw new Error('no seed with ' + field);
+}
+const touch = (f: FloorState, x: number, y: number) => {
+  f.room.player.x = x;
+  f.room.player.y = y;
+  stepFloor(f, idle);
+};
+
+describe('coins and the shop', () => {
+  it('a cleared normal room sometimes drops a coin, and a coin is picked up by touch', () => {
+    let dropped = 0;
+    for (let seed = 1; seed <= 40; seed++) {
+      const f = createFloor(seed);
+      const [dir] = doorToFight(f);
+      walkThrough(f, dir);
+      f.room.enemies = [];
+      stepFloor(f, idle);
+      const coin = f.room.pickups.find((p) => p.kind === 'coin');
+      if (!coin) continue;
+      dropped++;
+      touch(f, coin.x, coin.y);
+      expect(f.coins).toBeGreaterThanOrEqual(1);
+      expect(f.room.pickups.some((p) => p.kind === 'coin' && p.x === coin.x && p.y === coin.y)).toBe(false);
+    }
+    expect(dropped).toBeGreaterThan(10);
+  });
+
+  it('sells two items and a heart; with too few coins nothing is taken, with enough the price is paid', () => {
+    const { f, id } = floorWith('shopId');
+    enterRoom(f, id, null);
+    const [a, b, heart] = f.room.pickups;
+    expect([a.price, b.price, heart.price, a.pay]).toEqual([3, 3, 2, 'coin']);
+    touch(f, a.x, a.y);
+    expect(f.items).toEqual([]);
+    expect(f.coins).toBe(0);
+    f.coins = 4;
+    touch(f, a.x, a.y);
+    expect(f.items).toEqual([a.item]);
+    expect(f.coins).toBe(1);
+    // The other item is still for sale, and a heart is not bought at full health.
+    expect(f.room.pickups.map((p) => p.id)).toContain(b.id);
+    f.coins = 5;
+    touch(f, heart.x, heart.y);
+    expect(f.coins).toBe(5);
+    f.room.player.hp = 2;
+    touch(f, heart.x, heart.y);
+    expect(f.coins).toBe(3);
+    expect(f.room.player.hp).toBeGreaterThan(2);
+  });
+});
+
+describe('the sacrifice room', () => {
+  it('trades a heart of health for a rare item, and never kills the player', () => {
+    const { f, id } = floorWith('sacrificeId');
+    enterRoom(f, id, null);
+    const [offer] = f.room.pickups;
+    expect(offer.pay).toBe('hp');
+    f.room.player.hp = 2;
+    touch(f, offer.x, offer.y);
+    expect(f.items).toEqual([]);
+    expect(f.room.player.hp).toBe(2);
+    f.room.player.hp = 6;
+    touch(f, offer.x, offer.y);
+    expect(f.items).toEqual([offer.item]);
+    expect(f.room.player.hp).toBe(4 + (computeStats(DEFAULT_STATS, f.items).maxHp - DEFAULT_STATS.maxHp));
+  });
+});
+
+describe('the secret room', () => {
+  it('has a free item and heart, and its door is closed by a cracked block that shots break', () => {
+    const { f, id } = floorWith('secretId');
+    enterRoom(f, id, null);
+    expect(f.room.pickups.map((p) => [p.kind, p.price])).toEqual([['item', undefined], ['heart', undefined]]);
+    const parentId = Object.values(f.layout.rooms[id].doors)[0]!;
+    enterRoom(f, parentId, null);
+    const crack = f.room.blocks.find((b) => b.kind === 'crack')!;
+    expect(crack).toBeDefined();
+    for (let i = 0; i < 20 && crack.kind === 'crack'; i++) {
+      f.room.bullets.push({ id: 5000 + i, x: crack.col * 16 + 8, y: crack.row * 16 + 8, vx: 0, vy: 0, ttl: 5, radius: 2, damage: 1, pierce: 0, hits: [] });
+      stepFloor(f, idle);
+    }
+    expect(crack.kind).toBe('debris');
+  });
+});

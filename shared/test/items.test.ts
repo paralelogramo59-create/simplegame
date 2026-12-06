@@ -117,11 +117,12 @@ describe('items with personality (spec 2026-11-30)', () => {
 });
 
 describe('rare items', () => {
-  it('every floor pool puts a rare item third (the boss reward) and none in the other floor slots', () => {
+  it('every floor pool puts a rare item third (the boss reward) and eighth (the sacrifice room) and none in the other floor slots', () => {
     for (let seed = 1; seed <= 100; seed++) {
       const pool = floorItemPool(seed);
       expect(ITEMS[pool[2]].rare, `seed ${seed}`).toBe(true);
-      for (const slot of [0, 1, 3]) expect(ITEMS[pool[slot]].rare ?? false, `seed ${seed} slot ${slot}`).toBe(false);
+      expect(ITEMS[pool[7]].rare, `seed ${seed} slot 7`).toBe(true);
+      for (const slot of [0, 1, 3, 4, 5, 6]) expect(ITEMS[pool[slot]].rare ?? false, `seed ${seed} slot ${slot}`).toBe(false);
       expect(new Set(pool).size).toBe(pool.length);
     }
   });

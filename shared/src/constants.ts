@@ -170,6 +170,14 @@ export const GOLEM_SHED = 170;
 /** The skeletons a necromancer raises have one hit point: the boss raises them often. */
 export const NECRO_SKELETON_HP = 1;
 /** Boss rush: the health of the boss in room 1, 2, ... 7, whatever the kind (the shuffle must never make a boss weaker than the one before). */
+/** The secret room's cracked block: shots to break it. Coins: the chance a cleared room drops one (and a second); shop prices; the sacrifice room's price in health. */
+export const CRACK_HP = 8;
+export const COIN_CHANCE = 0.7;
+export const COIN_EXTRA_CHANCE = 0.25;
+export const SHOP_ITEM_PRICE = 3;
+export const SHOP_HEART_PRICE = 2;
+export const SACRIFICE_HP = 2;
+
 /** Boss rush difficulty: 0 Normal, 1 Difícil, 2 Pesadelo: boss health multiplier and starting health (hp, 2 per heart). */
 export type RushLevel = 0 | 1 | 2;
 export const RUSH_LEVELS: readonly { name: string; bossHp: number; hp: number }[] = [

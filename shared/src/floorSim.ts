@@ -1,4 +1,4 @@
-import { DEFAULT_STATS, DOOR_POINT, PLAYER_RADIUS, ROOM_H, ROOM_W, TILE, RUSH_BOSS_HP, RUSH_LEVELS, isBoss } from './constants';
+import { DEFAULT_STATS, DOOR_POINT, PLAYER_RADIUS, ROOM_H, ROOM_W, TILE, RUSH_BOSS_HP, RUSH_LEVELS, COIN_CHANCE, COIN_EXTRA_CHANCE, SACRIFICE_HP, SHOP_HEART_PRICE, SHOP_ITEM_PRICE, isBoss } from './constants';
 import { freeSpot } from './blocks';
 import { DIRS, OPPOSITE, generateFloor } from './floor';
 import { computeStats } from './items';
@@ -6,7 +6,7 @@ import { PHASE_HP, type Phase } from './phase';
 import { rand } from './rng';
 import { rushLayout } from './rush';
 import { spawnEnemy, step } from './sim';
-import type { Block, Dir, FloorLayout, Input, ItemId, Pickup, Player, RoomState, Stats } from './types';
+import type { Block, Dir, FloorLayout, Input, ItemId, Pickup, Player, RoomKind, RoomState, Stats } from './types';
 
 export const ENTER_GRACE = 15;
 /** A challenge reward lies on show this long (ticks) before it can be taken. */
@@ -40,6 +40,8 @@ export interface FloorState {
   blocks: Block[][];
   /** Challenge rooms whose button was pressed: traps off, reward given. */
   solved: boolean[];
+  /** Coins picked up (spent in the shop). */
+  coins: number;
   finished: boolean;
   /** The room tick on which the floor was finished (a run's exact length). */
   finishedAt?: number;
@@ -67,6 +69,25 @@ function floorFromLayout(layout: FloorLayout): FloorState {
     { kind: 'item', item: layout.items[0], x: ROOM_W / 2 - ITEM_CHOICE_DX, y: ITEM_CHOICE_Y, choice: 1 },
     { kind: 'item', item: layout.items[1], x: ROOM_W / 2 + ITEM_CHOICE_DX, y: ITEM_CHOICE_Y, choice: 1 },
   ];
+  // The optional extra rooms start with their pickups laid out: a shop (two items and a heart for coins),
+  // a secret room (an item and a heart, free) and a sacrifice room (a rare item for a heart of health).
+  const [, , , , secretItem, shopA, shopB, sacrificeItem] = layout.items;
+  if (layout.shopId !== undefined) {
+    saved[layout.shopId] = [
+      { kind: 'item', item: shopA, x: ROOM_W / 2 - 50, y: 56, price: SHOP_ITEM_PRICE, pay: 'coin' },
+      { kind: 'item', item: shopB, x: ROOM_W / 2 + 50, y: 56, price: SHOP_ITEM_PRICE, pay: 'coin' },
+      { kind: 'heart', x: ROOM_W / 2, y: 96, price: SHOP_HEART_PRICE, pay: 'coin' },
+    ];
+  }
+  if (layout.secretId !== undefined) {
+    saved[layout.secretId] = [
+      { kind: 'item', item: secretItem, x: ROOM_W / 2 - 24, y: ROOM_H / 2 },
+      { kind: 'heart', x: ROOM_W / 2 + 24, y: ROOM_H / 2 },
+    ];
+  }
+  if (layout.sacrificeId !== undefined) {
+    saved[layout.sacrificeId] = [{ kind: 'item', item: sacrificeItem, x: ROOM_W / 2, y: ROOM_H / 2 - 8, price: SACRIFICE_HP, pay: 'hp' }];
+  }
   const player: Player = { x: ROOM_W / 2, y: ROOM_H / 2, hp: stats.maxHp, fireCooldown: 0, invuln: 0 };
   const f: FloorState = {
     layout,
@@ -79,15 +100,19 @@ function floorFromLayout(layout: FloorLayout): FloorState {
     saved,
     blocks: layout.rooms.map((r) => r.blocks.map((b) => ({ ...b }))),
     solved: new Array(n).fill(false),
+    coins: 0,
     finished: false,
   };
   f.room = buildRoom(f, layout.startId, player, 0);
   return f;
 }
 
-/** Rooms cleared so far, not counting the optional challenge room (the rival sees this out of FLOOR_ROOMS). */
+/** The optional dead-end rooms (they never count toward the floor's progress). */
+const EXTRA_KINDS: readonly RoomKind[] = ['challenge', 'shop', 'secret', 'sacrifice'];
+
+/** Rooms cleared so far, not counting the optional rooms (the rival sees this out of FLOOR_ROOMS). */
 export function clearedRooms(f: FloorState): number {
-  return f.cleared.filter((c, i) => c && f.layout.rooms[i].kind !== 'challenge').length;
+  return f.cleared.filter((c, i) => c && !EXTRA_KINDS.includes(f.layout.rooms[i].kind)).length;
 }
 
 /** Leaves the current room (keeping its pickups) and enters another, arriving through `from`. */
@@ -183,6 +208,10 @@ function dropRewards(f: FloorState): void {
   const kind = f.layout.rooms[f.roomId].kind;
   const drop = (p: Omit<Pickup, 'id'>) => room.pickups.push({ ...p, id: room.nextId++ });
   if (kind === 'normal' && rand(room) < HEART_DROP_CHANCE) drop({ kind: 'heart', ...freeSpot(room.blocks, ROOM_W / 2, ROOM_H / 2) });
+  if (kind === 'normal' && rand(room) < COIN_CHANCE) {
+    drop({ kind: 'coin', ...freeSpot(room.blocks, ROOM_W / 2 - 20, ROOM_H / 2 + 12) });
+    if (rand(room) < COIN_EXTRA_CHANCE) drop({ kind: 'coin', ...freeSpot(room.blocks, ROOM_W / 2 + 20, ROOM_H / 2 + 12) });
+  }
   if (kind === 'boss') {
     drop({ kind: 'item', item: f.layout.items[2], x: ROOM_W / 2, y: 60 });
     drop({ kind: 'exit', x: ROOM_W / 2, y: 96 });
@@ -231,6 +260,17 @@ function collectPickups(f: FloorState): void {
   let advance = false;
   f.room.pickups = f.room.pickups.filter((pick) => {
     if (Math.hypot(pick.x - p.x, pick.y - p.y) > PICKUP_REACH || (pick.until ?? 0) > f.room.tick) return true;
+    if (pick.kind === 'coin') {
+      f.coins++;
+      return false;
+    }
+    // A priced pickup: coins must cover it, and health must stay above 0 after paying.
+    if (pick.price !== undefined) {
+      if (pick.pay === 'hp' ? p.hp <= pick.price : f.coins < pick.price) return true;
+      if (pick.kind === 'heart' && p.hp >= f.stats.maxHp) return true;
+      if (pick.pay === 'hp') p.hp -= pick.price;
+      else f.coins -= pick.price;
+    }
     if (pick.kind === 'item' && pick.item) {
       const oldMax = f.stats.maxHp;
       f.items.push(pick.item);

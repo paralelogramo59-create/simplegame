@@ -164,6 +164,8 @@ export const CHORTB_RING = 30;
 export const MUD_SUBMERGED = 60;
 export const MUD_UP = 40;
 export const MUD_SHOTS = 4;
+/** A creeping mud heap stops this far (px) from the player, so it never surfaces in contact. */
+export const MUD_KEEP = 30;
 /** Xamã Orc: every SHAMAN_EVERY ticks it blinks for SHAMAN_WARN, teleports at least SHAMAN_FAR px from the player and fires a slow shot that homes. */
 export const SHAMAN_EVERY = 90;
 export const SHAMAN_WARN = 20;

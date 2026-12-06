@@ -4,6 +4,7 @@ import { buzz } from '../vibe';
 import {
   clearedRooms,
   BOT_LEVELS,
+  CHORT_HOP,
   createFloor,
   turretWarning,
   createStepper,
@@ -391,7 +392,7 @@ export class GameScene extends Phaser.Scene {
     this.trapsWereOff = f.room.trapsOff === true;
     this.beamsShown = new Set();
     this.shownRoomId = f.roomId;
-    if (spec.kind === 'boss') this.showBossName(spec.spawns[0]?.kind);
+    if (spec.kind === 'boss' && !f.cleared[f.roomId]) this.showBossName(spec.spawns[0]?.kind);
   }
 
   /** The boss's name over the room for a couple of seconds as you walk in. */
@@ -507,7 +508,8 @@ export class GameScene extends Phaser.Scene {
         sprite: this.toWorld(this.add.sprite(0, 0, TEX.atlas).setOrigin(0.5, 1).setScale(artScale()).play(e.kind)),
       }));
       this.place(body, e.x, e.y, radius);
-      body.sprite.setFlipX(p.x < e.x);
+      // A brute shows which way its shield faces; everything else looks at the player.
+      body.sprite.setFlipX(e.kind === 'brute' ? e.vx < 0 : p.x < e.x);
       const before = this.enemyHp.get(e.id);
       if (before !== undefined && e.hp < before) {
         this.flashes.set(e.id, FLASH_FRAMES);
@@ -556,7 +558,7 @@ export class GameScene extends Phaser.Scene {
         body.shadow?.setAlpha(0.2);
       } else if (e.air) {
         // A chort's hop: a short arc off the ground.
-        const progress = 1 - Math.max(0, e.timer) / 18;
+        const progress = 1 - Math.max(0, e.timer) / CHORT_HOP;
         body.sprite.setY(body.sprite.y - 14 * Math.sin(Math.PI * progress));
         body.shadow?.setScale(1).setAlpha(1);
       } else {

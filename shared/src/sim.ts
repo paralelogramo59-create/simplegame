@@ -51,6 +51,7 @@ import {
   CHORT_SHOT_GAP,
   FLASK_RADIUS,
   FLASK_WARN,
+  MUD_KEEP,
   MUD_SHOTS,
   MUD_SUBMERGED,
   MUD_UP,
@@ -634,7 +635,7 @@ function actEnemies(state: RoomState, nav: Nav | null): void {
 /** Ground enemies that get pushed apart. Shooters stand their ground; bats fly over everything. */
 const PUSHABLE: ReadonlySet<EnemyKind> = new Set<EnemyKind>([
   'chaser', 'charger', 'skeleton', 'tinyZombie', 'orc', 'pumpkin', 'demon', 'ogre', 'bigZombie',
-  'slug', 'tinySlug', 'drowned', 'brute', 'mud', 'shaman', 'chort', 'wogol',
+  'slug', 'tinySlug', 'drowned', 'brute', 'mud', 'shaman', 'chort', 'wogol', 'necroBoss', 'queenSlug', 'chortBoss',
 ]);
 /** How far a pushed enemy may sink into the player: enough to touch (and hurt), never enough to cover them. */
 const CONTACT_DEPTH = 1;
@@ -912,13 +913,15 @@ function brute(state: RoomState, e: Enemy, nav: Nav | null): void {
  */
 function mud(state: RoomState, e: Enemy, nav: Nav | null): void {
   if (e.phase === 0) {
-    chase(state, e, ENEMY.mud.speed, nav);
+    // Under the floor it creeps toward the player but stops short, so it never surfaces in contact.
+    if (Math.hypot(state.player.x - e.x, state.player.y - e.y) > MUD_KEEP) chase(state, e, ENEMY.mud.speed, nav);
     if (--e.timer > 0) return;
     e.phase = 1;
     e.air = false;
     e.timer = MUD_UP;
     if (nav) pushOut(e, radiusOf(e), nav.obstacles);
-    const base = Math.atan2(state.player.y - e.y, state.player.x - e.x);
+    // The ring is turned a corner away from the player, so standing still is safe.
+    const base = Math.atan2(state.player.y - e.y, state.player.x - e.x) + Math.PI / MUD_SHOTS;
     for (let i = 0; i < MUD_SHOTS; i++) enemyShot(state, e, base + (i * 2 * Math.PI) / MUD_SHOTS, ENEMY_SHOT_SPEED);
     return;
   }
@@ -1108,8 +1111,8 @@ function necroBoss(state: RoomState, e: Enemy, nav: Nav | null): void {
  */
 function queenSlug(state: RoomState, e: Enemy, nav: Nav | null): void {
   const enraged = e.enraged === true;
-  if (enraged && e.vx !== 1) {
-    e.vx = 1;
+  if (enraged && !e.flooded) {
+    e.flooded = true;
     for (let i = 0; i < QUEEN_FLOOD; i++) {
       const x = TILE + 14 + rand(state) * (ROOM_W - 2 * (TILE + 14));
       const y = TILE + 14 + rand(state) * (ROOM_H - 2 * (TILE + 14));

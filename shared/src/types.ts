@@ -89,6 +89,8 @@ export interface Enemy {
   count?: number;
   /** A third behaviour timer (the big zombie's Gosma Tóxica). */
   timer3?: number;
+  /** Rainha Lesma: she has already flooded the room (once, at half health). */
+  flooded?: boolean;
 }
 
 /**

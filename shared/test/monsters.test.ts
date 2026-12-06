@@ -127,6 +127,14 @@ describe('mud heap', () => {
     expect(s.enemyBullets).toHaveLength(4);
   });
 
+  it('never surfaces on top of an idle player: no damage over many cycles', () => {
+    const s = room(120);
+    s.player.hp = 6;
+    add(s, 'mud', 200);
+    run(s, idle, 600);
+    expect(s.player.hp).toBe(6);
+  });
+
   it('a submerged mud heap cannot be hit and does not hurt', () => {
     const s = room(120);
     const e = add(s, 'mud', 140);
@@ -287,6 +295,27 @@ describe('Rainha Lesma', () => {
     expect(s.hazards.filter((h) => h.kind === 'trail').length).toBeGreaterThanOrEqual(5);
     expect(tiny).toBeGreaterThanOrEqual(1);
     expect(tiny).toBeLessThanOrEqual(6);
+  });
+
+  it('floods only once and every charge goes at the player', () => {
+    const s = room(60);
+    const boss = add(s, 'queenSlug', 190);
+    boss.hp = ENEMY.queenSlug.hp / 2;
+    let flasks = 0, charges = 0;
+    for (let i = 0; i < 700; i++) {
+      s.player.hp = 1000;
+      const before = s.hazards.filter((h) => h.kind === 'flask').length;
+      const x = boss.x;
+      step(s, idle, DEFAULT_STATS);
+      flasks += Math.max(0, s.hazards.filter((h) => h.kind === 'flask').length - before) ? 1 : 0;
+      if (boss.phase === 2 && x !== boss.x) {
+        charges++;
+        expect(boss.x - x, 'dash goes toward the player on the left').toBeLessThan(0.5);
+        expect(Math.hypot(boss.vx, boss.vy)).toBeCloseTo(1, 3);
+      }
+    }
+    expect(flasks).toBe(1);
+    expect(charges).toBeGreaterThan(0);
   });
 
   it('floods the room with warned flasks at half health', () => {

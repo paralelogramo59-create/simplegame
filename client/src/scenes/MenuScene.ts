@@ -60,8 +60,8 @@ export class MenuScene extends Phaser.Scene {
     fitCameras(this, null, this.cameras.main);
     this.drawHall();
     // The two big choices: a door each, with a sign (and an icon) above it.
-    this.door(270, 'Jogar online', 'menu_swords', () => this.openPanel(this.onlinePanel));
-    this.door(754, 'Jogar sozinho', 'menu_skull', () => this.openPanel(this.soloPanel));
+    this.door(270, 'Jogar online', 'menu_swords', () => this.onlinePanel.setVisible(true));
+    this.door(754, 'Jogar sozinho', 'menu_skull', () => this.soloPanel.setVisible(true));
     this.add.sprite(VIEW_W / 2, 470, TEX.atlas).setScale(artScale(4)).play(ANIM.playerIdle).setDepth(5);
     this.drawBanner();
     this.drawCard();
@@ -71,7 +71,7 @@ export class MenuScene extends Phaser.Scene {
     this.onlinePanel = this.buildOnlinePanel();
     this.soloPanel = this.buildSoloPanel();
     if (this.notice) {
-      this.add.text(VIEW_W / 2, 150, this.notice, uiText(26, '#ff9f8a')).setOrigin(0.5).setDepth(6);
+      this.add.text(VIEW_W / 2, 150, this.notice, uiText(26, '#ff9f8a')).setOrigin(0.5).setPadding(14, 6).setBackgroundColor('#1b1420').setDepth(10);
     }
 
     this.connectLobby();
@@ -81,12 +81,11 @@ export class MenuScene extends Phaser.Scene {
 
   /**
    * Opened from an invite link: one tap to go in. The tap lets a phone go fullscreen (and
-   * lock landscape) before the floor starts, which the menu's "Tela cheia" would otherwise
+   * lock landscape) before the floor starts, which the fullscreen icon would otherwise
    * be the only way to do.
    */
   private showInvited(roomId: string) {
-    const shade = this.add.rectangle(-BLEED, -BLEED, VIEW_W + 2 * BLEED, VIEW_H + 2 * BLEED, 0x1b1420, 0.94)
-      .setOrigin(0).setInteractive();
+    const shade = this.shade();
     const title = this.add.text(VIEW_W / 2, 150, 'Você foi convidado para um duelo!', uiText(48)).setOrigin(0.5);
     const panel = this.add.container(0, 0, [shade, title]).setDepth(200);
     const os = this.sys.game.device.os;
@@ -130,8 +129,7 @@ export class MenuScene extends Phaser.Scene {
       'Melhor de 3: um andar novo a cada rodada, cada uma numa fase mais funda.',
       'Boss rush: sozinho, os 6 chefes em sequência, com um item entre eles.',
     ];
-    const shade = this.add.rectangle(-BLEED, -BLEED, VIEW_W + 2 * BLEED, VIEW_H + 2 * BLEED, 0x1b1420, 0.94)
-      .setOrigin(0).setInteractive();
+    const shade = this.shade();
     const title = this.add.text(VIEW_W / 2, 70, 'Como jogar', uiText(48)).setOrigin(0.5);
     const body = this.add.text(VIEW_W / 2, 280, lines.join('\n'), uiText(24, '#ffffff'))
       .setOrigin(0.5).setAlign('center').setLineSpacing(8);
@@ -145,8 +143,7 @@ export class MenuScene extends Phaser.Scene {
 
   /** Invite a friend: pick the match type; the room stays out of the list and is shared by link. */
   private showInvite() {
-    const shade = this.add.rectangle(-BLEED, -BLEED, VIEW_W + 2 * BLEED, VIEW_H + 2 * BLEED, 0x1b1420, 0.94)
-      .setOrigin(0).setInteractive();
+    const shade = this.shade();
     const title = this.add.text(VIEW_W / 2, 110, 'Convidar amigo', uiText(48)).setOrigin(0.5);
     const body = this.add.text(VIEW_W / 2, 180, 'A sala não aparece na lista: só entra quem tiver o link.', uiText(24, '#ffffff'))
       .setOrigin(0.5);
@@ -169,8 +166,9 @@ export class MenuScene extends Phaser.Scene {
   /** The dim brick hall: walls, a stone floor, flickering torches and two monsters in the dark corners. */
   private drawHall() {
     const cols = VIEW_W / 64, rows = VIEW_H / 64;
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
+    // Past the canvas edge too, so a wider or taller screen shows more hall, not bars.
+    for (let r = -3; r < rows + 3; r++) {
+      for (let c = -4; c < cols + 4; c++) {
         const floor = r >= rows - 2;
         this.add.image(c * 64, r * 64, TEX.atlas, floor ? 'floor_1' : 'wall_mid').setOrigin(0).setTint(floor ? 0x8a7a88 : 0x6a5a68).setDepth(-2);
       }
@@ -195,12 +193,14 @@ export class MenuScene extends Phaser.Scene {
 
   /** A door with its sign: tap it to go through. */
   private door(x: number, label: string, icon: string, onTap: () => void) {
-    const door = this.add.image(x, 352, TEX.atlas, 'menu_door').setDepth(2).setInteractive({ useHandCursor: true });
+    const door = this.add.image(x, 352, TEX.atlas, 'menu_door').setDepth(2);
     door.setScale(260 / door.width);
-    door.on('pointerdown', () => door.setTint(0xcccccc));
-    door.on('pointerout', () => door.clearTint());
-    door.on('pointerup', () => door.clearTint());
-    onPress(door, () => {
+    // The whole door, its sign and its icon are one big button.
+    const hit = this.add.rectangle(x, 306, 300, 352, 0xffffff, 0).setDepth(5).setInteractive({ useHandCursor: true });
+    hit.on('pointerdown', () => door.setTint(0xcccccc));
+    hit.on('pointerout', () => door.clearTint());
+    hit.on('pointerup', () => door.clearTint());
+    onPress(hit, () => {
       play('click');
       onTap();
     });
@@ -211,10 +211,10 @@ export class MenuScene extends Phaser.Scene {
 
   /** Who you are and how you are doing online (solo matches don't count). */
   private drawCard() {
-    this.add.nineslice(20, VIEW_H - 94, TEX.atlas, 'menu_panel', 360, 84, 20, 20, 20, 20).setOrigin(0).setDepth(6);
-    const nickText = this.add.text(40, VIEW_H - 76, `Você: ${this.nick}`, uiText(26, '#ffffff')).setOrigin(0, 0.5).setDepth(7);
-    this.add.text(40, VIEW_H - 44, recordLine(readRecord(localStore())), uiText(20, '#cfc6b8')).setOrigin(0, 0.5).setDepth(7);
-    this.button(300, VIEW_H - 76, 'trocar', 20, () => {
+    this.add.nineslice(20, VIEW_H - 92, TEX.atlas, 'menu_panel', 410, 84, 20, 20, 20, 20).setOrigin(0).setDepth(6);
+    const nickText = this.add.text(40, VIEW_H - 72, `Você: ${this.nick}`, uiText(26, '#ffffff')).setOrigin(0, 0.5).setDepth(7);
+    this.add.text(40, VIEW_H - 40, recordLine(readRecord(localStore())), uiText(20, '#cfc6b8')).setOrigin(0, 0.5).setDepth(7);
+    this.button(352, VIEW_H - 70, 'trocar', 20, () => {
       this.nick = saveNickname(makeNickname(Math.random));
       nickText.setText(`Você: ${this.nick}`);
     }, 0.5).setDepth(8);
@@ -223,10 +223,11 @@ export class MenuScene extends Phaser.Scene {
   /** Sound, music and fullscreen as little square buttons in the top-right corner. */
   private drawIcons() {
     const make = (x: number, icon: string, isOff: () => boolean, onTap: () => void) => {
-      this.add.nineslice(x, 40, TEX.atlas, 'menu_panel', 60, 60, 20, 20, 20, 20).setDepth(6);
-      this.add.image(x, 40, TEX.atlas, icon).setScale(0.62).setDepth(7);
-      const slash = this.add.rectangle(x, 40, 52, 5, 0xe04a3a).setAngle(-45).setDepth(8).setVisible(isOff());
-      const hit = this.add.rectangle(x, 40, 60, 60, 0xffffff, 0).setDepth(9).setInteractive({ useHandCursor: true });
+      this.add.nineslice(x, 42, TEX.atlas, 'menu_panel', 60, 60, 20, 20, 20, 20).setDepth(6);
+      this.add.image(x, 42, TEX.atlas, icon).setScale(0.62).setDepth(7);
+      const slash = this.add.rectangle(x, 42, 52, 5, 0xe04a3a).setAngle(-45).setDepth(8).setVisible(isOff());
+      // A bigger target than the button looks: thumbs miss small icons.
+      const hit = this.add.rectangle(x, 42, 80, 84, 0xffffff, 0).setDepth(9).setInteractive({ useHandCursor: true });
       onPress(hit, () => {
         play('click');
         onTap();
@@ -234,14 +235,10 @@ export class MenuScene extends Phaser.Scene {
       });
     };
     // "Som" silences everything (music included); "Música" only the music.
-    make(VIEW_W - 40, 'menu_sound', () => isMuted(), () => setMuted(!isMuted()));
-    make(VIEW_W - 108, 'menu_music', () => !isMusicOn(), () => setMusicOn(!isMusicOn()));
+    make(VIEW_W - 46, 'menu_sound', () => isMuted(), () => setMuted(!isMuted()));
+    make(VIEW_W - 130, 'menu_music', () => !isMusicOn(), () => setMusicOn(!isMusicOn()));
     // Fullscreen hides the browser bars on Android; must start from a tap (pointerup).
-    if (this.sys.game.device.fullscreen.available) make(VIEW_W - 176, 'menu_full', () => false, () => this.scale.toggleFullscreen());
-  }
-
-  private openPanel(panel: Phaser.GameObjects.Container) {
-    panel.setVisible(true);
+    if (this.sys.game.device.fullscreen.available) make(VIEW_W - 214, 'menu_full', () => false, () => this.scale.toggleFullscreen());
   }
 
   /** Dims the screen behind a panel and swallows taps. */
@@ -257,9 +254,9 @@ export class MenuScene extends Phaser.Scene {
     panel.add(this.button(260, 170, 'Criar sala · 1 rodada', 26, () => this.startDuel({ mode: 'single' })));
     panel.add(this.button(260, 245, 'Criar sala · Melhor de 3', 26, () => this.startDuel({ mode: 'bo3' })));
     panel.add(this.button(260, 320, 'Convidar amigo', 26, () => this.showInvite()));
-    panel.add(this.add.text(520, 150, 'Salas abertas', uiText(36)).setOrigin(0, 0.5));
-    this.list = this.add.container(520, 200);
-    this.status = this.add.text(520, 200, SEARCHING, uiText(26, '#cfc6b8'));
+    panel.add(this.add.text(470, 150, 'Salas abertas', uiText(36)).setOrigin(0, 0.5));
+    this.list = this.add.container(470, 200);
+    this.status = this.add.text(470, 200, SEARCHING, uiText(26, '#cfc6b8'));
     panel.add([this.list, this.status]);
     this.time.delayedCall(SLOW_LOBBY_MS, () => {
       if (this.status.text === SEARCHING) this.status.setText('Conectando ao servidor...\npode levar até 1 minuto');

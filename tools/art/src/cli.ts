@@ -177,6 +177,7 @@ function process_(id: string, flag?: string) {
         if (g < gap) { gap = g; at = i; }
       }
       const [l, r] = [boxes[at], boxes[at + 1]];
+      console.log(`${id}: joined two pieces ${gap}px apart (${boxes.length - 1} left)`);
       boxes.splice(at, 2, { x0: l.x0, y0: Math.min(l.y0, r.y0), x1: r.x1, y1: Math.max(l.y1, r.y1) });
     }
     if (boxes.length !== a.frames.length) throw new Error(`${id}: found ${boxes.length} icons, expected ${a.frames.length}`);

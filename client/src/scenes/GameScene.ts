@@ -51,6 +51,7 @@ import { askToRotate } from '../orientation';
 import { roomTiles } from '../room';
 import { blockFrame, blockView } from '../blocks';
 import { makeChargeGlow, placeChargeGlow, showBeam } from '../beamView';
+import { bossBarFill, damageLabel } from '../damageView';
 import { makeReticle, placeReticle, shotBlockers, type Reticle } from '../reticle';
 import { facesLeft, isMoving } from '../facing';
 import { BLEED, VIEW_H, VIEW_W, WORLD_W, ZOOM, fitCameras, uiText } from '../view';
@@ -116,6 +117,8 @@ export class GameScene extends Phaser.Scene {
   private beamsShown = new Set<number>();
   private chargeGlow!: Phaser.GameObjects.Arc;
   private reticle!: Reticle;
+  private bossBar!: Phaser.GameObjects.Graphics;
+  private bossLabel!: Phaser.GameObjects.Text;
   private lastCharge = 0;
   private closedDoors: Phaser.GameObjects.Image[] = [];
   private shownRoomId = -1;
@@ -232,6 +235,8 @@ export class GameScene extends Phaser.Scene {
     this.tweens.add({ targets: title, alpha: 0, delay: 1400, duration: 500, onComplete: () => title.destroy() });
     this.chargeGlow = makeChargeGlow(this, this.world);
     this.reticle = makeReticle(this, this.world);
+    this.bossBar = this.toUi(this.add.graphics().setDepth(72));
+    this.bossLabel = this.toUi(this.add.text(VIEW_W / 2, 42, '', uiText(24, '#ffffff')).setOrigin(0.5, 0).setDepth(73));
     this.lastCharge = 0;
     this.shieldView = this.toWorld(this.add.circle(0, 0, 9).setFillStyle(0x8fd3ff, 0.15)
       .setStrokeStyle(1, 0x8fd3ff, 0.9).setDepth(450).setVisible(false));
@@ -588,6 +593,7 @@ export class GameScene extends Phaser.Scene {
       if (before !== undefined && e.hp < before) {
         this.flashes.set(e.id, FLASH_FRAMES);
         play('hit');
+        this.floatDamage(e.x, e.y - radius - 14, before - e.hp, isBoss(e.kind));
       }
       if (e.blockedAt !== undefined && this.blockedSeen.get(e.id) !== e.blockedAt) {
         this.blockedSeen.set(e.id, e.blockedAt);
@@ -669,6 +675,7 @@ export class GameScene extends Phaser.Scene {
       this.beamsShown.add(b.id);
       showBeam(this, this.world, b, ROOM_OFFSET_X, b.id);
     }
+    this.drawBossBar(s.enemies);
     placeReticle(this.reticle, p.hp > 0 && !this.ended ? p : null, input.aimX, input.aimY, f.stats, shotBlockers(s.blocks), ROOM_OFFSET_X);
     this.lastCharge = placeChargeGlow(this.chargeGlow, ROOM_OFFSET_X + p.x, p.y - 2, p.hp > 0 ? p.charge ?? 0 : 0, this.time.now, this.lastCharge);
     const newEnemyShots = s.enemyBullets.filter((b) => !this.bodies.has(b.id)).length;
@@ -762,6 +769,25 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** One heart per two hit points of max health; rebuilt when max health changes. */
+  /** A damage number that rises and fades above the enemy (bigger on a boss). */
+  private floatDamage(x: number, y: number, amount: number, big: boolean) {
+    const text = this.toUi(this.add.text((ROOM_OFFSET_X + x) * ZOOM, y * ZOOM, damageLabel(amount), uiText(big ? 30 : 22, big ? '#ffd24a' : '#ffffff')).setOrigin(0.5).setDepth(80));
+    this.tweens.add({ targets: text, y: text.y - 46, alpha: 0, duration: 520, onComplete: () => text.destroy() });
+  }
+
+  /** The boss's name and health bar at the top while one is alive in the room. */
+  private drawBossBar(enemies: FloorState['room']['enemies']) {
+    const boss = enemies.find((e) => isBoss(e.kind) && e.hp > 0);
+    this.bossBar.clear();
+    this.bossLabel.setText(boss ? BOSS_NAME[boss.kind] ?? '' : '');
+    if (!boss) return;
+    const w = 420, x = (VIEW_W - w) / 2, y = 72;
+    const fill = bossBarFill(boss.hp, boss.maxHp ?? ENEMY[boss.kind].hp);
+    this.bossBar.fillStyle(0x1b1420, 0.85).fillRect(x - 3, y - 3, w + 6, 20);
+    this.bossBar.fillStyle(boss.enraged ? 0xff5a3a : 0xc83a3a, 1).fillRect(x, y, w * fill, 14);
+    this.bossBar.lineStyle(2, 0xffe08a, 0.9).strokeRect(x - 3, y - 3, w + 6, 20);
+  }
+
   private syncHearts(hp: number, maxHp: number) {
     const count = Math.ceil(maxHp / 2);
     if (this.hearts.length !== count) {

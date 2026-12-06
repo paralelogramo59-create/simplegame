@@ -5,6 +5,7 @@ import {
   clearedRooms,
   BOT_LEVELS,
   CHORT_HOP,
+  createRushFloor,
   PHASE_NAME,
   phaseFor,
   type Phase,
@@ -38,6 +39,7 @@ import { createTapConfirm } from '../match';
 import { BOSS_NAME, WINDUP_PHASE } from '../names';
 import { LEVEL_LABEL, readBotLevel, saveBotLevel } from '../botLevel';
 import { localStore } from '../record';
+import { formatTime, readBest, saveIfBest } from '../rush';
 import { ANIM, FRAME, ITEM_FRAME, TEX } from './BootScene';
 import { artScale } from '../art';
 import { destroyShot, makeShot, placeShot, type ShotView } from '../shotView';
@@ -69,7 +71,7 @@ const MAP_CELL_W = 24;
 const MAP_CELL_H = 16;
 const MAP_GAP = 4;
 const MAP_COLOUR: Record<string, number> = {
-  start: 0xcfc6b8, normal: 0xcfc6b8, item: 0xf2c14e, boss: 0xd04848, challenge: 0xb070e0,
+  start: 0xcfc6b8, normal: 0xcfc6b8, item: 0xf2c14e, boss: 0xd04848, challenge: 0xb070e0, rush: 0xd04848,
 };
 
 const itemsLine = (items: ItemId[]) =>
@@ -98,6 +100,12 @@ export class GameScene extends Phaser.Scene {
   private blockViews: { kind: BlockKind; hp?: number; img: Phaser.GameObjects.Image }[] = [];
   /** Whether the shown room's traps were already off at the last frame (for the button feedback). */
   private trapsWereOff = false;
+  /** Boss rush: the six bosses one after the other. */
+  private rush = false;
+  /** The phase the shown room looks like (a rush room has its own), and the one the backdrop was drawn for. */
+  private currentPhase: Phase = 1;
+  private backdropPhase: Phase = 1;
+  private backdrop: Phaser.GameObjects.Image[] = [];
   /** Which place this floor is: Porão, Esgoto or Fornalha (monsters, bosses and the room's look). */
   private phase: Phase = 1;
   /** Beams of the shown room already drawn (ids restart in every room). */
@@ -148,12 +156,16 @@ export class GameScene extends Phaser.Scene {
    * Online ({ seed, online: true }): the match's floor; progress and the final build
    * go out as game events for DuelScene, which owns the screen afterwards.
    */
-  init(data: { seed?: number; online?: boolean; phase?: Phase } = {}) {
+  init(data: { seed?: number; online?: boolean; phase?: Phase; rush?: boolean } = {}) {
     this.online = data.online === true;
+    this.rush = data.rush === true;
     const seed = data.seed ?? (Date.now() >>> 0);
-    // Online, the match says which phase; training draws it from the seed.
+    // Online, the match says which phase; training draws it from the seed. A boss rush
+    // changes it room by room (each room says its own).
     this.phase = data.phase ?? phaseFor('single', 0, seed);
-    this.floor = createFloor(seed, this.phase);
+    this.currentPhase = this.phase;
+    this.backdropPhase = this.phase;
+    this.floor = this.rush ? createRushFloor(seed) : createFloor(seed, this.phase);
     this.sawInput = false;
     this.roomWasCleared = true;
     this.chargerWindup = new Set();
@@ -205,7 +217,7 @@ export class GameScene extends Phaser.Scene {
     }
     this.minimap = this.toUi(this.add.graphics().setDepth(60).setAlpha(0.85));
     // Which place this floor is, for a moment.
-    const title = this.toUi(this.add.text(VIEW_W / 2, VIEW_H / 2 - 40, `Fase ${this.phase} · ${PHASE_NAME[this.phase]}`, uiText(72)).setOrigin(0.5).setDepth(88));
+    const title = this.toUi(this.add.text(VIEW_W / 2, VIEW_H / 2 - 40, this.rush ? 'Boss rush' : `Fase ${this.phase} · ${PHASE_NAME[this.phase]}`, uiText(72)).setOrigin(0.5).setDepth(88));
     this.tweens.add({ targets: title, alpha: 0, delay: 1400, duration: 500, onComplete: () => title.destroy() });
     this.chargeGlow = makeChargeGlow(this, this.world);
     this.lastCharge = 0;
@@ -242,7 +254,7 @@ export class GameScene extends Phaser.Scene {
     main.setZoom(ZOOM).ignore(this.ui);
     this.uiCam = this.cameras.add(0, 0, VIEW_W, VIEW_H).ignore(this.world);
     fitCameras(this, main, this.uiCam);
-    drawBackdrop(this, this.world, this.phase);
+    this.backdrop = drawBackdrop(this, this.world, this.phase);
   }
 
   private toWorld<T extends Phaser.GameObjects.GameObject>(obj: T): T {
@@ -331,10 +343,17 @@ export class GameScene extends Phaser.Scene {
     else this.player.sprite.play(ANIM.playerIdle);
     this.ui.add([
       this.add.rectangle(-BLEED, -BLEED, VIEW_W + 2 * BLEED, VIEW_H + 2 * BLEED, 0x1b1420, 0.55).setOrigin(0).setDepth(90),
-      this.add.text(VIEW_W / 2, VIEW_H / 2 - 60, dead ? 'Você caiu' : 'Andar concluído!', uiText(72)).setOrigin(0.5).setDepth(91),
-      this.add.text(VIEW_W / 2, VIEW_H / 2 + 20, itemsLine(f.items), uiText(30, '#ffffff'))
+      this.add.text(VIEW_W / 2, VIEW_H / 2 - 60, dead ? 'Você caiu' : this.rush ? 'Boss rush completo!' : 'Andar concluído!', uiText(72)).setOrigin(0.5).setDepth(91),
+      this.add.text(VIEW_W / 2, VIEW_H / 2 + 20, this.rush ? this.rushSummary(dead) : itemsLine(f.items), uiText(30, '#ffffff'))
         .setOrigin(0.5).setDepth(91).setWordWrapWidth(VIEW_W - 120).setAlign('center'),
     ]);
+    if (this.rush) {
+      this.time.delayedCall(RESTART_DELAY_MS, () => {
+        this.endButton(VIEW_W / 2 - 170, VIEW_H / 2 + 130, 'Jogar de novo', () => this.scene.start('GameScene', { online: false, rush: true }));
+        this.endButton(VIEW_W / 2 + 170, VIEW_H / 2 + 130, 'Menu', () => this.scene.start('MenuScene'));
+      });
+      return;
+    }
     // Buttons only after a short delay: lifting a thumb that was already on a stick when the
     // floor ended must not press one. Solo mode goes on to a duel against the computer.
     this.time.delayedCall(RESTART_DELAY_MS, () => {
@@ -351,6 +370,21 @@ export class GameScene extends Phaser.Scene {
       });
       this.endButton(VIEW_W / 2, VIEW_H / 2 + 215, 'Menu', () => this.scene.start('MenuScene'));
     });
+  }
+
+  /** The boss rush's result: bosses beaten, the time, and the best time (a full clear that beats it sets it). */
+  private rushSummary(dead: boolean): string {
+    const f = this.floor;
+    const beaten = f.cleared.filter((c, i) => c && f.layout.rooms[i].kind === 'rush').length;
+    const total = f.layout.rooms.length - 1;
+    const time = formatTime(f.room.tick);
+    const lines = [`Chefes vencidos: ${beaten}/${total}  ·  Tempo: ${time}`];
+    if (!dead) lines.push(saveIfBest(localStore(), f.room.tick) ? 'Novo recorde!' : `Melhor tempo: ${formatTime(readBest(localStore()) ?? f.room.tick)}`);
+    else {
+      const best = readBest(localStore());
+      if (best !== null) lines.push(`Melhor tempo: ${formatTime(best)}`);
+    }
+    return lines.join('\n');
   }
 
   private endButton(x: number, y: number, label: string, handler: () => void): Phaser.GameObjects.Text {
@@ -383,10 +417,16 @@ export class GameScene extends Phaser.Scene {
     this.flashes.clear();
     const f = this.floor;
     const spec = f.layout.rooms[f.roomId];
+    this.currentPhase = spec.phase ?? this.phase;
+    if (this.currentPhase !== this.backdropPhase) {
+      for (const t of this.backdrop) t.destroy();
+      this.backdrop = drawBackdrop(this, this.world, this.currentPhase);
+      this.backdropPhase = this.currentPhase;
+    }
     const doors = Object.fromEntries(Object.keys(spec.doors).map((d) => [d, true])) as Partial<Record<Dir, boolean>>;
     const rng = new Phaser.Math.RandomDataGenerator([`${f.layout.seed}:${f.roomId}`]);
     this.roomView = [];
-    roomTiles(ROOM_COLS, ROOM_ROWS, () => rng.frac(), doors, this.phase).forEach((row, r) => row.forEach((frame, c) => {
+    roomTiles(ROOM_COLS, ROOM_ROWS, () => rng.frac(), doors, this.currentPhase).forEach((row, r) => row.forEach((frame, c) => {
       this.roomView.push(this.toWorld(
         this.add.image(ROOM_OFFSET_X + c * TILE, r * TILE, TEX.atlas, frame).setOrigin(0).setScale(artScale()).setDepth(0),
       ));
@@ -403,7 +443,7 @@ export class GameScene extends Phaser.Scene {
     this.trapsWereOff = f.room.trapsOff === true;
     this.beamsShown = new Set();
     this.shownRoomId = f.roomId;
-    if (spec.kind === 'boss' && !f.cleared[f.roomId]) this.showBossName(spec.spawns[0]?.kind);
+    if ((spec.kind === 'boss' || spec.kind === 'rush') && !f.cleared[f.roomId]) this.showBossName(spec.spawns[0]?.kind);
   }
 
   /** The boss's name over the room for a couple of seconds as you walk in. */
@@ -416,7 +456,7 @@ export class GameScene extends Phaser.Scene {
 
   /** A block's sprite: flat ones on the floor, standing ones sorted with bodies by their bottom edge. */
   private drawBlock(b: Block) {
-    const { frame, flat } = blockView(b.kind, this.phase);
+    const { frame, flat } = blockView(b.kind, this.currentPhase);
     const x = ROOM_OFFSET_X + b.col * TILE, top = b.row * TILE;
     const img = flat
       ? this.add.image(x, top, TEX.atlas, frame).setOrigin(0).setDepth(0.5)
@@ -451,7 +491,7 @@ export class GameScene extends Phaser.Scene {
         play('crack');
         return;
       }
-      if (b.kind === 'spikes' || b.kind === 'button' || b.kind === 'chest') view.img.setFrame(blockFrame(b, room.tick, off, this.phase));
+      if (b.kind === 'spikes' || b.kind === 'button' || b.kind === 'chest') view.img.setFrame(blockFrame(b, room.tick, off, this.currentPhase));
       if (b.kind === 'turret') {
         if (!off && turretWarning(b, room.tick)) view.img.setTint(0xff5040).setTintMode(Phaser.TintModes.MULTIPLY);
         else view.img.clearTint();

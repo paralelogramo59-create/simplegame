@@ -67,11 +67,12 @@ export class MenuScene extends Phaser.Scene {
       nickText.setText(`Você: ${this.nick}`);
     }, 0);
 
-    this.button(260, 200, 'Criar sala · 1 rodada', 30, () => this.startDuel({ mode: 'single' }));
-    this.button(260, 275, 'Criar sala · Melhor de 3', 30, () => this.startDuel({ mode: 'bo3' }));
-    this.button(260, 350, 'Convidar amigo', 30, () => this.showInvite());
-    this.button(260, 425, 'Treinar sozinho', 30, () => this.scene.start('GameScene', { online: false }));
-    this.button(260, 500, 'Como jogar', 26, () => this.showHelp());
+    this.button(260, 195, 'Criar sala · 1 rodada', 30, () => this.startDuel({ mode: 'single' }));
+    this.button(260, 260, 'Criar sala · Melhor de 3', 30, () => this.startDuel({ mode: 'bo3' }));
+    this.button(260, 325, 'Convidar amigo', 30, () => this.showInvite());
+    this.button(260, 390, 'Treinar sozinho', 30, () => this.scene.start('GameScene', { online: false }));
+    this.button(260, 455, 'Boss rush', 30, () => this.scene.start('GameScene', { online: false, rush: true }));
+    this.button(260, 520, 'Como jogar', 26, () => this.showHelp());
     if (this.sys.game.device.fullscreen.available) {
       // Fullscreen hides the browser bars on Android; must start from a tap (pointerup).
       this.button(VIEW_W - 48, 172, 'Tela cheia', 22, () => this.scale.toggleFullscreen(), 1);
@@ -151,7 +152,8 @@ export class MenuScene extends Phaser.Scene {
       'Limpe as salas, pegue itens e vença o chefe para descer a escada.',
       'Depois vem o duelo 1x1 com os itens que você encontrou.',
       'Morreu no andar? Você duela com metade da vida.',
-      'Melhor de 3: um andar novo a cada rodada.',
+      'Melhor de 3: um andar novo a cada rodada, cada uma numa fase mais funda.',
+      'Boss rush: sozinho, os 6 chefes em sequência, com um item entre eles.',
     ];
     const shade = this.add.rectangle(-BLEED, -BLEED, VIEW_W + 2 * BLEED, VIEW_H + 2 * BLEED, 0x1b1420, 0.94)
       .setOrigin(0).setInteractive();

@@ -35,7 +35,7 @@ export function rushOrder(seed: number): EnemyKind[] {
  * boss). Only the item room has a door (into room 1); after a boss, a ladder leads on to the
  * next room. The item choices come from the floor's seeded pool, two at a time after the first.
  */
-export function rushLayout(seed: number): FloorLayout {
+export function rushLayout(seed: number, level: 0 | 1 | 2 = 0): FloorLayout {
   const door: Partial<Record<Dir, number>> = { right: 1 };
   const rooms: RoomSpec[] = [{ id: 0, gx: 0, gy: 0, kind: 'item', depth: 0, doors: door, spawns: [], blocks: [] }];
   rushOrder(seed).forEach((kind, i) => {
@@ -45,5 +45,5 @@ export function rushLayout(seed: number): FloorLayout {
       spawns: [{ kind, x: ROOM_W / 2 + 40, y: ROOM_H / 2 }],
     });
   });
-  return { seed, rooms, startId: 0, bossId: rooms.length - 1, itemRoomId: 0, challengeId: -1, phase: 1, rush: true, items: floorItemPool(seed) };
+  return { seed, rooms, startId: 0, bossId: rooms.length - 1, itemRoomId: 0, challengeId: -1, phase: 1, rush: true, level, items: floorItemPool(seed) };
 }

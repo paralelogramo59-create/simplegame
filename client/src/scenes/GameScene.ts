@@ -31,6 +31,7 @@ import {
   type FloorState,
   type Input,
   type ItemId,
+  RUSH_LEVELS,
 } from '@simplegame/shared';
 import { minimapAlpha, minimapCells } from '../hud';
 import { play } from '../sfx';
@@ -63,7 +64,7 @@ const FLASH_FRAMES = 3;
 const RESTART_DELAY_MS = 500;
 const ROOM_FADE_MS = 150;
 const ORB_RADIUS = 3.5;
-const MOOD_OF_PHASE: Record<Phase, Mood> = { 1: 'calm', 2: 'sewer', 3: 'forge' };
+const MOOD_OF_PHASE: Record<Phase, Mood> = { 1: 'calm', 2: 'sewer', 3: 'forge', 4: 'library' };
 const DIR_VEC: Record<Dir, [number, number]> = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 const IDLE: Input = { moveX: 0, moveY: 0, aimX: 0, aimY: 0 };
 
@@ -107,6 +108,8 @@ export class GameScene extends Phaser.Scene {
   private trapsWereOff = false;
   /** Boss rush: seven bosses one after the other (six shuffled, then the king). */
   private rush = false;
+  /** The boss rush's difficulty (0 Normal, 1 Difícil, 2 Pesadelo). */
+  private level: 0 | 1 | 2 = 0;
   /** The phase the shown room looks like (a rush room has its own), and the one the backdrop was drawn for. */
   private currentPhase: Phase = 1;
   private backdropPhase: Phase = 1;
@@ -168,7 +171,8 @@ export class GameScene extends Phaser.Scene {
    * Online ({ seed, online: true }): the match's floor; progress and the final build
    * go out as game events for DuelScene, which owns the screen afterwards.
    */
-  init(data: { seed?: number; online?: boolean; phase?: Phase; rush?: boolean } = {}) {
+  init(data: { seed?: number; online?: boolean; phase?: Phase; rush?: boolean; level?: 0 | 1 | 2 } = {}) {
+    this.level = data.level ?? 0;
     this.online = data.online === true;
     this.rush = data.rush === true;
     const seed = data.seed ?? (Date.now() >>> 0);
@@ -177,7 +181,7 @@ export class GameScene extends Phaser.Scene {
     this.phase = this.rush ? 1 : data.phase ?? phaseFor('single', 0, seed);
     this.currentPhase = this.phase;
     this.backdropPhase = this.phase;
-    this.floor = this.rush ? createRushFloor(seed) : createFloor(seed, this.phase);
+    this.floor = this.rush ? createRushFloor(seed, this.level) : createFloor(seed, this.phase);
     this.sawInput = false;
     this.roomWasCleared = true;
     this.chargerWindup = new Set();
@@ -231,7 +235,7 @@ export class GameScene extends Phaser.Scene {
     }
     this.minimap = this.toUi(this.add.graphics().setDepth(60).setAlpha(0.85));
     // Which place this floor is, for a moment.
-    const title = this.toUi(this.add.text(VIEW_W / 2, VIEW_H / 2 - 40, this.rush ? 'Boss rush' : `Fase ${this.phase} · ${PHASE_NAME[this.phase]}`, uiText(72)).setOrigin(0.5).setDepth(88));
+    const title = this.toUi(this.add.text(VIEW_W / 2, VIEW_H / 2 - 40, this.rush ? `Boss rush · ${RUSH_LEVELS[this.level].name}` : `Fase ${this.phase} · ${PHASE_NAME[this.phase]}`, uiText(72)).setOrigin(0.5).setDepth(88));
     this.tweens.add({ targets: title, alpha: 0, delay: 1400, duration: 500, onComplete: () => title.destroy() });
     this.chargeGlow = makeChargeGlow(this, this.world);
     this.reticle = makeReticle(this, this.world);
@@ -367,7 +371,7 @@ export class GameScene extends Phaser.Scene {
     ]);
     if (this.rush) {
       this.time.delayedCall(RESTART_DELAY_MS, () => {
-        this.endButton(VIEW_W / 2 - 170, VIEW_H / 2 + 130, 'Jogar de novo', () => this.scene.start('GameScene', { online: false, rush: true }));
+        this.endButton(VIEW_W / 2 - 170, VIEW_H / 2 + 130, 'Jogar de novo', () => this.scene.start('GameScene', { online: false, rush: true, level: this.level }));
         this.endButton(VIEW_W / 2 + 170, VIEW_H / 2 + 130, 'Menu', () => this.scene.start('MenuScene'));
       });
       return;
@@ -398,9 +402,9 @@ export class GameScene extends Phaser.Scene {
     const ticks = f.finishedAt ?? f.room.tick;
     const time = formatTime(ticks);
     const lines = [`Chefes vencidos: ${beaten}/${total}  ·  Tempo: ${time}`];
-    if (!dead) lines.push(saveIfBest(localStore(), ticks) ? 'Novo recorde!' : `Melhor tempo: ${formatTime(readBest(localStore()) ?? ticks)}`);
+    if (!dead) lines.push(saveIfBest(localStore(), ticks, this.level) ? 'Novo recorde!' : `Melhor tempo: ${formatTime(readBest(localStore(), this.level) ?? ticks)}`);
     else {
-      const best = readBest(localStore());
+      const best = readBest(localStore(), this.level);
       if (best !== null) lines.push(`Melhor tempo: ${formatTime(best)}`);
     }
     return lines.join('\n');

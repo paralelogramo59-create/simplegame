@@ -5,7 +5,7 @@
  */
 import { audioContext, isMuted } from './sfx';
 
-export type Mood = 'calm' | 'duel' | 'sewer' | 'forge';
+export type Mood = 'calm' | 'duel' | 'sewer' | 'forge' | 'library';
 
 export interface Voice {
   wave: OscillatorType;
@@ -68,6 +68,21 @@ export const TRACKS: Record<Mood, Track> = {
       {
         wave: 'square', vol: 0.022, gate: 0.35,
         notes: [60, _, _, 63, _, 67, _, _, 58, _, _, 62, _, 65, _, _, 56, _, _, 60, _, 63, _, _, 55, _, 59, _, 62, _, 67, _],
+      },
+    ],
+  },
+  // Biblioteca: a hushed, creeping B minor, a low pulse under a thin music-box line.
+  library: {
+    bpm: 84,
+    stepsPerBeat: 2,
+    voices: [
+      {
+        wave: 'square', vol: 0.02, gate: 0.6,
+        notes: [47, _, _, _, 54, _, _, _, 43, _, _, _, 50, _, _, _, 45, _, _, _, 52, _, _, _, 42, _, _, _, 49, _, _, _],
+      },
+      {
+        wave: 'square', vol: 0.018, gate: 0.3,
+        notes: [71, _, _, 74, _, 78, _, _, 67, _, _, 71, _, 74, _, _, 69, _, _, 73, _, 76, _, _, 66, _, 69, _, 73, _, _, _],
       },
     ],
   },

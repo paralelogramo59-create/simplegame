@@ -172,3 +172,21 @@ describe('the rush order and its growing bosses', () => {
     }
   });
 });
+
+describe('the rush difficulty', () => {
+  it('Difícil and Pesadelo start with fewer hearts and meet tougher bosses, and an item still adds to that base', () => {
+    const hearts = [0, 1, 2].map((l) => createRushFloor(5, l as 0 | 1 | 2).room.player.hp);
+    expect(hearts).toEqual([6, 4, 2]);
+    const hps = [0, 1, 2].map((l) => {
+      const f = createRushFloor(5, l as 0 | 1 | 2);
+      enterFirstBoss(f);
+      return f.room.enemies[0].hp;
+    });
+    expect(hps[1]).toBeGreaterThan(hps[0]);
+    expect(hps[2]).toBeGreaterThan(hps[1]);
+    const f = createRushFloor(5, 2);
+    f.room.pickups.find((x) => x.kind === 'item')!.item = 'coracao';
+    take(f, 'item');
+    expect(f.stats.maxHp).toBe(2 + 2);
+  });
+});

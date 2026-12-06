@@ -1,4 +1,4 @@
-import { DEFAULT_STATS, DOOR_POINT, PLAYER_RADIUS, ROOM_H, ROOM_W, TILE, RUSH_BOSS_HP, isBoss } from './constants';
+import { DEFAULT_STATS, DOOR_POINT, PLAYER_RADIUS, ROOM_H, ROOM_W, TILE, RUSH_BOSS_HP, RUSH_LEVELS, isBoss } from './constants';
 import { freeSpot } from './blocks';
 import { DIRS, OPPOSITE, generateFloor } from './floor';
 import { computeStats } from './items';
@@ -50,12 +50,17 @@ export function createFloor(seed: number, phase: Phase = 1): FloorState {
 }
 
 /** A boss rush run: the item room, then the six bosses (see rush.ts). */
-export function createRushFloor(seed: number): FloorState {
-  return floorFromLayout(rushLayout(seed));
+export function createRushFloor(seed: number, level: 0 | 1 | 2 = 0): FloorState {
+  return floorFromLayout(rushLayout(seed, level));
+}
+
+/** The stats a run starts from: a boss rush's difficulty sets the starting health. */
+function baseStats(layout: FloorLayout): Stats {
+  return layout.rush ? { ...DEFAULT_STATS, maxHp: RUSH_LEVELS[layout.level ?? 0].hp } : DEFAULT_STATS;
 }
 
 function floorFromLayout(layout: FloorLayout): FloorState {
-  const stats = computeStats(DEFAULT_STATS, []);
+  const stats = computeStats(baseStats(layout), []);
   const n = layout.rooms.length;
   const saved: FloorState['saved'] = layout.rooms.map(() => []);
   saved[layout.itemRoomId] = [
@@ -123,7 +128,7 @@ function buildRoom(f: FloorState, roomId: number, player: Player, tick: number):
       const e = spawnEnemy(room, s.kind, s.x, s.y);
       if (f.layout.rush && isBoss(s.kind)) {
         // A rush's bosses grow tougher one after the other (room 1 is the first boss).
-        e.hp = RUSH_BOSS_HP[roomId - 1] ?? e.hp;
+        e.hp = Math.round((RUSH_BOSS_HP[roomId - 1] ?? e.hp) * RUSH_LEVELS[f.layout.level ?? 0].bossHp);
         e.maxHp = e.hp;
         if (e.kind === 'necroBoss') e.count = e.hp;
       }
@@ -229,7 +234,7 @@ function collectPickups(f: FloorState): void {
     if (pick.kind === 'item' && pick.item) {
       const oldMax = f.stats.maxHp;
       f.items.push(pick.item);
-      f.stats = computeStats(DEFAULT_STATS, f.items);
+      f.stats = computeStats(baseStats(f.layout), f.items);
       p.hp = Math.min(f.stats.maxHp, p.hp + Math.max(0, f.stats.maxHp - oldMax));
       if (pick.choice !== undefined) takenChoices.add(pick.choice);
       return false;

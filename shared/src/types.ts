@@ -210,6 +210,8 @@ export interface FloorLayout {
   phase: Phase;
   /** A boss rush: the six bosses one after the other (see rush.ts). */
   rush?: boolean;
+  /** A boss rush's difficulty (see RUSH_LEVELS); unset is Normal. */
+  level?: 0 | 1 | 2;
   /** Seeded item order: [0] and [1] are the item room's choice, [2] is dropped by the boss. */
   items: ItemId[];
 }

@@ -51,11 +51,11 @@ describe('the game atlas', () => {
       expect(ENEMY_ANIMS[kind as keyof typeof ENEMY_ANIMS][0], kind).toBe(`m_${kind}_f`);
       for (let i = 0; i < 4; i++) expect(size(atlas, `m_${kind}_f${i}`), `${kind} frame ${i}`).toMatchObject({ w: w * 4, h: h * 4 });
     }
-    expect(Object.keys(MONSTER_SIZE)).toHaveLength(13);
+    expect(Object.keys(MONSTER_SIZE)).toHaveLength(20);
   });
   it('has the room tiles and the pit of the Esgoto and the Fornalha at 4 times their original size', () => {
     expect(THEMED_FRAMES).toHaveLength(15);
-    for (const phase of [2, 3]) {
+    for (const phase of [2, 3, 4]) {
       for (const name of THEMED_FRAMES) {
         const old = size(original, name);
         expect(size(atlas, `p${phase}_${name}`), `p${phase}_${name}`).toMatchObject({ w: old.w * 4, h: old.h * 4 });

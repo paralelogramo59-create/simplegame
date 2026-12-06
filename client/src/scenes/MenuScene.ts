@@ -9,6 +9,7 @@ import { isMuted, play, setMuted } from '../sfx';
 import { isMusicOn, setMood, setMusicOn } from '../music';
 import { onTap as onPress } from '../press';
 import { BLEED, VIEW_H, VIEW_W, fitCameras, uiText } from '../view';
+import { RUSH_LEVELS } from '@simplegame/shared';
 
 const NICK_KEY = 'simplegame.nick';
 const MAX_LISTED = 5;
@@ -272,8 +273,9 @@ export class MenuScene extends Phaser.Scene {
     panel.add(this.add.text(VIEW_W / 2, 70, 'Jogar sozinho', uiText(52)).setOrigin(0.5));
     panel.add(this.button(VIEW_W / 2, 200, 'Treinar sozinho', 32, () => this.scene.start('GameScene', { online: false })));
     panel.add(this.add.text(VIEW_W / 2, 252, 'Um andar, depois um duelo contra o computador', uiText(22, '#cfc6b8')).setOrigin(0.5));
-    panel.add(this.button(VIEW_W / 2, 330, 'Boss rush', 32, () => this.scene.start('GameScene', { online: false, rush: true })));
-    panel.add(this.add.text(VIEW_W / 2, 382, 'Os 6 chefes em sequência, com um item entre eles', uiText(22, '#cfc6b8')).setOrigin(0.5));
+    panel.add(this.add.text(VIEW_W / 2, 310, 'Boss rush', uiText(32)).setOrigin(0.5));
+    RUSH_LEVELS.forEach((l, level) => panel.add(this.button(VIEW_W / 2 + (level - 1) * 190, 360, l.name, 26, () => this.scene.start('GameScene', { online: false, rush: true, level }))));
+    panel.add(this.add.text(VIEW_W / 2, 412, 'Os 6 chefes em sequência, com um item entre eles. Mais difícil: chefes mais fortes e menos corações', uiText(18, '#cfc6b8')).setOrigin(0.5));
     panel.add(this.button(VIEW_W / 2, VIEW_H - 60, 'Voltar', 28, () => panel.setVisible(false)));
     return panel;
   }

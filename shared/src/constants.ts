@@ -170,6 +170,13 @@ export const GOLEM_SHED = 170;
 /** The skeletons a necromancer raises have one hit point: the boss raises them often. */
 export const NECRO_SKELETON_HP = 1;
 /** Boss rush: the health of the boss in room 1, 2, ... 7, whatever the kind (the shuffle must never make a boss weaker than the one before). */
+/** Boss rush difficulty: 0 Normal, 1 Difícil, 2 Pesadelo: boss health multiplier and starting health (hp, 2 per heart). */
+export type RushLevel = 0 | 1 | 2;
+export const RUSH_LEVELS: readonly { name: string; bossHp: number; hp: number }[] = [
+  { name: 'Normal', bossHp: 1, hp: 6 },
+  { name: 'Difícil', bossHp: 1.35, hp: 4 },
+  { name: 'Pesadelo', bossHp: 1.75, hp: 2 },
+];
 export const RUSH_BOSS_HP: readonly number[] = [55, 62, 68, 75, 81, 88, 160];
 export const NECRO_CAP_ENRAGED = 4;
 export const NECRO_TELE_DAMAGE = 12;

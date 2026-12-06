@@ -38,3 +38,16 @@ describe('the best boss rush time', () => {
     expect(saveIfBest(null, 100)).toBe(false);
   });
 });
+
+describe('the best time per difficulty', () => {
+  it('keeps one record for each level, and Normal keeps the old key', () => {
+    const s = fake('8000');
+    expect(readBest(s, 0)).toBe(8000);
+    expect(readBest(s, 1)).toBeNull();
+    expect(saveIfBest(s, 9500, 1)).toBe(true);
+    expect(saveIfBest(s, 9000, 2)).toBe(true);
+    expect(readBest(s, 0)).toBe(8000);
+    expect(readBest(s, 1)).toBe(9500);
+    expect(readBest(s, 2)).toBe(9000);
+  });
+});

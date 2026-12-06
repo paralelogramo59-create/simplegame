@@ -11,9 +11,8 @@ export const ACHIEVEMENTS: readonly Achievement[] = [
   { id: 'andar', name: 'Primeiro andar', text: 'Conclua um andar' },
   { id: 'rapido', name: 'Sem enrolar', text: 'Conclua um andar em menos de 3 minutos' },
   { id: 'biblioteca', name: 'Rato de biblioteca', text: 'Conclua um andar da Biblioteca' },
-  { id: 'segredo', name: 'Parede suspeita', text: 'Ache a sala secreta atrás do bloco rachado' },
   { id: 'comprador', name: 'Freguês', text: 'Compre os dois itens da loja num andar' },
-  { id: 'sacrificio', name: 'Trato feito', text: 'Troque um coração por um item raro' },
+  { id: 'sacrificio', name: 'Trato feito', text: 'Troque um contêiner de coração por um item raro' },
   { id: 'rush', name: 'Matador de chefes', text: 'Complete o boss rush' },
   { id: 'rushDificil', name: 'Sem medo', text: 'Complete o boss rush no Difícil' },
   { id: 'pesadelo', name: 'Pesadelo acordado', text: 'Complete o boss rush no Pesadelo' },
@@ -31,7 +30,6 @@ export interface RunFacts {
   ticks: number;
   /** The floor's phase (a rush has none worth counting). */
   phase: number;
-  secretFound: boolean;
   shopBought: number;
   shopOffers: number;
   sacrificed: boolean;
@@ -49,7 +47,6 @@ export function earned(r: RunFacts): string[] {
     if (r.ticks < FAST_FLOOR_TICKS) out.push('rapido');
     if (r.phase === 4) out.push('biblioteca');
   }
-  if (!r.rush && r.secretFound) out.push('segredo');
   if (!r.rush && r.shopOffers > 0 && r.shopBought >= r.shopOffers) out.push('comprador');
   if (!r.rush && r.sacrificed) out.push('sacrificio');
   if (r.rush && r.finished) {

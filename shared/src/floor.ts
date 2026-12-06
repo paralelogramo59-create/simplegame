@@ -1,4 +1,4 @@
-import { CRACK_HP, FLOOR_GRID, FLOOR_ROOMS, ROOM_H, ROOM_W, TILE } from './constants';
+import { FLOOR_GRID, FLOOR_ROOMS, ROOM_H, ROOM_W, TILE } from './constants';
 import { floorItemPool } from './items';
 import { CHALLENGE_LAYOUTS, ITEM_ROOM_GRID, LAYOUTS, SWARM_OFFSETS, challengeGrid, mirrorGrid, parseGrid } from './layouts';
 import { PHASE_BOSSES, PHASE_ROLE_POOL, BASE_ROLE_POOL, MIN_TIER, PHASES, type Phase } from './phase';
@@ -12,7 +12,6 @@ const DELTA: Record<Dir, [number, number]> = { up: [0, -1], down: [0, 1], left: 
 /** The chance a floor has each extra room. */
 const SHOP_CHANCE = 0.7;
 const SACRIFICE_CHANCE = 0.5;
-const SECRET_CHANCE = 0.5;
 
 const BOSS_OFFSET = 32;
 const MAX_ATTEMPTS = 1000;
@@ -86,10 +85,9 @@ function tryLayout(seed: number, rng: () => number, phase: Phase): FloorLayout |
   const extra = createRng(seed ^ 0x51ed270b);
   const shop = extra() < SHOP_CHANCE ? attachExtra(rooms, at, key, extra, 'shop') : null;
   const sacrifice = extra() < SACRIFICE_CHANCE ? attachExtra(rooms, at, key, extra, 'sacrifice') : null;
-  const secret = extra() < SECRET_CHANCE ? attachExtra(rooms, at, key, extra, 'secret') : null;
   return {
     seed, rooms, startId: start.id, bossId: boss.id, itemRoomId: item.id, challengeId: challenge.id, phase, items: floorItemPool(seed),
-    ...(shop ? { shopId: shop.id } : {}), ...(sacrifice ? { sacrificeId: sacrifice.id } : {}), ...(secret ? { secretId: secret.id } : {}),
+    ...(shop ? { shopId: shop.id } : {}), ...(sacrifice ? { sacrificeId: sacrifice.id } : {}),
   };
 }
 
@@ -126,12 +124,10 @@ function attachChallenge(rooms: RoomSpec[], at: Map<number, RoomSpec>, key: (gx:
 }
 
 /**
- * Adds a shop, a sacrifice room or a secret room as a dead end off a free cell next to a
- * normal room (the start too, except for the secret room) with the item room's plain layout;
- * null when no cell fits. The secret room's door is blocked from inside the parent room by a
- * cracked block that shots (or a firecracker) break.
+ * Adds a shop or a sacrifice room as a dead end off a free cell next to a normal room (or the
+ * start) with the item room's plain layout; null when no cell fits.
  */
-function attachExtra(rooms: RoomSpec[], at: Map<number, RoomSpec>, key: (gx: number, gy: number) => number, rng: () => number, kind: 'shop' | 'sacrifice' | 'secret'): RoomSpec | null {
+function attachExtra(rooms: RoomSpec[], at: Map<number, RoomSpec>, key: (gx: number, gy: number) => number, rng: () => number, kind: 'shop' | 'sacrifice'): RoomSpec | null {
   const spots: { gx: number; gy: number; dir: Dir; parent: RoomSpec }[] = [];
   for (let gy = 0; gy < FLOOR_GRID; gy++) {
     for (let gx = 0; gx < FLOOR_GRID; gx++) {
@@ -143,7 +139,7 @@ function attachExtra(rooms: RoomSpec[], at: Map<number, RoomSpec>, key: (gx: num
       if (near.length !== 1) continue;
       const [dir] = near;
       const parent = at.get(key(gx + DELTA[dir][0], gy + DELTA[dir][1]))!;
-      if (parent.kind === 'normal' || (parent.kind === 'start' && kind !== 'secret')) spots.push({ gx, gy, dir, parent });
+      if (parent.kind === 'normal' || parent.kind === 'start') spots.push({ gx, gy, dir, parent });
     }
   }
   if (spots.length === 0) return null;
@@ -152,12 +148,6 @@ function attachExtra(rooms: RoomSpec[], at: Map<number, RoomSpec>, key: (gx: num
   const toRoom = OPPOSITE[dir];
   const room: RoomSpec = { id: rooms.length, gx, gy, kind, depth: parent.depth + 1, doors: { [dir]: parent.id }, spawns: [], blocks: parseGrid(ITEM_ROOM_GRID).blocks };
   parent.doors[toRoom] = room.id;
-  if (kind === 'secret') {
-    // The tile in front of the parent's door to this room, inside the room.
-    const col = toRoom === 'left' ? 1 : toRoom === 'right' ? 13 : 7, row = toRoom === 'up' ? 1 : toRoom === 'down' ? 7 : 4;
-    parent.blocks = parent.blocks.filter((b) => !(b.col === col && b.row === row));
-    parent.blocks.push({ col, row, kind: 'crack', hp: CRACK_HP });
-  }
   rooms.push(room);
   at.set(key(gx, gy), room);
   return room;

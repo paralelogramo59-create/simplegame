@@ -1,7 +1,7 @@
 import { Room, CloseCode, ServerError, type Client } from 'colyseus';
 import {
   arenaFor,
-  computeStats,
+  duelStats,
   createDuel,
   duelHp,
   stepDuel,
@@ -219,7 +219,7 @@ export class DuelRoom extends Room<{ state: DuelState; metadata: { host: string;
     // the countdown instead of changing at "go".
     const ids = [...this.state.players.keys()];
     const builds = ids.map((id) => this.builds.get(id) ?? { items: [], died: false });
-    this.sim = createDuel(ids.map((id, i) => ({ id, stats: computeStats(DEFAULT_STATS, builds[i].items) })), arenaFor(this.state.seed));
+    this.sim = createDuel(ids.map((id, i) => ({ id, stats: duelStats(this.state.players.get(id)!.seed, builds[i].items) })), arenaFor(this.state.seed));
     this.sim.players.forEach((p, i) => {
       p.hp = duelHp(p.stats.maxHp, builds[i].died);
       const s = this.state.players.get(p.id)!;

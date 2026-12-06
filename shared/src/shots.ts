@@ -33,8 +33,6 @@ export interface ShotWorld {
   hit(key: number | string, damage: number, repeat?: boolean): void;
   /** A blast also breaks what it can break (floor rocks and crates). */
   blast?(x: number, y: number, r: number): void;
-  /** A beam that ends at a point damages the cracked block there (the secret room's door). */
-  crack?(x: number, y: number, damage: number): void;
   home?: { x: number; y: number };
 }
 
@@ -201,7 +199,6 @@ export function fireBeam(
   if (kind === 'laser' || kind === 'botijao') {
     const gas = kind === 'botijao';
     const end = rayEnd(from.x, from.y, angle, gas ? stats.range * GAS_RANGE : stats.range, world.blockers);
-    world.crack?.(end.x, end.y, stats.damage);
     strike(add({
       kind, x1: from.x, y1: from.y, x2: end.x, y2: end.y,
       width: gas ? GAS_WIDTH : LASER_WIDTH, ttl: gas ? GAS_TICKS : LASER_TICKS, damage: gas ? stats.damage * GAS_DAMAGE : stats.damage,
@@ -220,7 +217,6 @@ export function fireBeam(
     .sort((a, b) => Math.hypot(a.x - from.x, a.y - from.y) - Math.hypot(b.x - from.x, b.y - from.y));
   if (near.length === 0) {
     const end = rayEnd(from.x, from.y, angle, reach, world.blockers);
-    world.crack?.(end.x, end.y, stats.damage);
     add({ kind, x1: from.x, y1: from.y, x2: end.x, y2: end.y, width: RAIO_WIDTH, ttl: RAIO_TICKS, damage: stats.damage });
     return;
   }

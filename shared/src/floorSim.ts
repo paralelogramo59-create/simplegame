@@ -56,9 +56,15 @@ export function createRushFloor(seed: number, level: 0 | 1 | 2 = 0): FloorState 
   return floorFromLayout(rushLayout(seed, level));
 }
 
-/** The stats a run starts from: a boss rush's difficulty sets the starting health. */
-function baseStats(layout: FloorLayout): Stats {
-  return layout.rush ? { ...DEFAULT_STATS, maxHp: RUSH_LEVELS[layout.level ?? 0].hp } : DEFAULT_STATS;
+/** Max health lost to the sacrifice room: one heart container once its item is in the build. */
+export function heartsLost(layout: FloorLayout, items: readonly ItemId[]): number {
+  return layout.sacrificeId !== undefined && items.includes(layout.items[7]) ? SACRIFICE_HP : 0;
+}
+
+/** The stats a run starts from: a boss rush's difficulty sets the starting health; the sacrifice takes a heart container. */
+function baseStats(layout: FloorLayout, items: readonly ItemId[] = []): Stats {
+  const maxHp = (layout.rush ? RUSH_LEVELS[layout.level ?? 0].hp : DEFAULT_STATS.maxHp) - heartsLost(layout, items);
+  return { ...DEFAULT_STATS, maxHp };
 }
 
 function floorFromLayout(layout: FloorLayout): FloorState {
@@ -69,9 +75,9 @@ function floorFromLayout(layout: FloorLayout): FloorState {
     { kind: 'item', item: layout.items[0], x: ROOM_W / 2 - ITEM_CHOICE_DX, y: ITEM_CHOICE_Y, choice: 1 },
     { kind: 'item', item: layout.items[1], x: ROOM_W / 2 + ITEM_CHOICE_DX, y: ITEM_CHOICE_Y, choice: 1 },
   ];
-  // The optional extra rooms start with their pickups laid out: a shop (two items and a heart for coins),
-  // a secret room (an item and a heart, free) and a sacrifice room (a rare item for a heart of health).
-  const [, , , , secretItem, shopA, shopB, sacrificeItem] = layout.items;
+  // The optional extra rooms start with their pickups laid out: a shop (two items and a heart for coins)
+  // and a sacrifice room (a rare item for a heart container).
+  const [, , , , , shopA, shopB, sacrificeItem] = layout.items;
   if (layout.shopId !== undefined) {
     saved[layout.shopId] = [
       { kind: 'item', item: shopA, x: ROOM_W / 2 - 50, y: 56, price: SHOP_ITEM_PRICE, pay: 'coin' },
@@ -79,14 +85,8 @@ function floorFromLayout(layout: FloorLayout): FloorState {
       { kind: 'heart', x: ROOM_W / 2, y: 96, price: SHOP_HEART_PRICE, pay: 'coin' },
     ];
   }
-  if (layout.secretId !== undefined) {
-    saved[layout.secretId] = [
-      { kind: 'item', item: secretItem, x: ROOM_W / 2 - 24, y: ROOM_H / 2 },
-      { kind: 'heart', x: ROOM_W / 2 + 24, y: ROOM_H / 2 },
-    ];
-  }
   if (layout.sacrificeId !== undefined) {
-    saved[layout.sacrificeId] = [{ kind: 'item', item: sacrificeItem, x: ROOM_W / 2, y: ROOM_H / 2 - 8, price: SACRIFICE_HP, pay: 'hp' }];
+    saved[layout.sacrificeId] = [{ kind: 'item', item: sacrificeItem, x: ROOM_W / 2, y: ROOM_H / 2 - 8, price: SACRIFICE_HP, pay: 'heart' }];
   }
   const player: Player = { x: ROOM_W / 2, y: ROOM_H / 2, hp: stats.maxHp, fireCooldown: 0, invuln: 0 };
   const f: FloorState = {
@@ -108,7 +108,7 @@ function floorFromLayout(layout: FloorLayout): FloorState {
 }
 
 /** The optional dead-end rooms (they never count toward the floor's progress). */
-const EXTRA_KINDS: readonly RoomKind[] = ['challenge', 'shop', 'secret', 'sacrifice'];
+const EXTRA_KINDS: readonly RoomKind[] = ['challenge', 'shop', 'sacrifice'];
 
 /** Rooms cleared so far, not counting the optional rooms (the rival sees this out of FLOOR_ROOMS). */
 export function clearedRooms(f: FloorState): number {
@@ -264,17 +264,17 @@ function collectPickups(f: FloorState): void {
       f.coins++;
       return false;
     }
-    // A priced pickup: coins must cover it, and health must stay above 0 after paying.
+    // A priced pickup: coins must cover it; a heart container's price must leave at least one heart.
+    // (A sacrifice is paid by the item itself: baseStats takes the container off once it is in the build.)
     if (pick.price !== undefined) {
-      if (pick.pay === 'hp' ? p.hp <= pick.price : f.coins < pick.price) return true;
+      if (pick.pay === 'heart' ? f.stats.maxHp - pick.price < 2 : f.coins < pick.price) return true;
       if (pick.kind === 'heart' && p.hp >= f.stats.maxHp) return true;
-      if (pick.pay === 'hp') p.hp -= pick.price;
-      else f.coins -= pick.price;
+      if (pick.pay === 'coin') f.coins -= pick.price;
     }
     if (pick.kind === 'item' && pick.item) {
       const oldMax = f.stats.maxHp;
       f.items.push(pick.item);
-      f.stats = computeStats(baseStats(f.layout), f.items);
+      f.stats = computeStats(baseStats(f.layout, f.items), f.items);
       p.hp = Math.min(f.stats.maxHp, p.hp + Math.max(0, f.stats.maxHp - oldMax));
       if (pick.choice !== undefined) takenChoices.add(pick.choice);
       return false;

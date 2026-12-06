@@ -31,8 +31,7 @@ import {
   type FloorState,
   type Input,
   type ItemId,
-  RUSH_LEVELS,
-} from '@simplegame/shared';
+  RUSH_LEVELS, heartsLost } from '@simplegame/shared';
 import { minimapAlpha, minimapCells } from '../hud';
 import { play } from '../sfx';
 import { puff } from '../fx';
@@ -83,7 +82,7 @@ const MAP_CELL_H = 16;
 const MAP_GAP = 4;
 const MAP_COLOUR: Record<string, number> = {
   start: 0xcfc6b8, normal: 0xcfc6b8, item: 0xf2c14e, boss: 0xd04848, challenge: 0xb070e0, rush: 0xd04848,
-  shop: 0x5fc88a, secret: 0x60a8e0, sacrifice: 0xd06090,
+  shop: 0x5fc88a, sacrifice: 0xd06090,
 };
 
 const itemsLine = (items: ItemId[]) =>
@@ -408,7 +407,7 @@ export class GameScene extends Phaser.Scene {
       BOT_LEVELS.forEach((level, i) => {
         const b = this.endButton(VIEW_W / 2 + (i - 1) * 230, VIEW_H / 2 + 130, LEVEL_LABEL[level], () => {
           saveBotLevel(localStore(), level);
-          this.scene.start('SoloScene', { items, died: dead, level, phase: this.phase });
+          this.scene.start('SoloScene', { items, died: dead, level, phase: this.phase, lost: heartsLost(f.layout, items) });
         });
         if (level === remembered) b.setBackgroundColor('#7a5a2a');
       });
@@ -427,7 +426,6 @@ export class GameScene extends Phaser.Scene {
       level: this.level,
       ticks: f.finishedAt ?? f.room.tick,
       phase: this.phase,
-      secretFound: l.secretId !== undefined && f.visited[l.secretId],
       shopBought: l.shopId !== undefined ? f.items.filter((i) => i === shopA || i === shopB).length : 0,
       shopOffers,
       sacrificed: l.sacrificeId !== undefined && f.items.includes(sacrifice),
@@ -761,11 +759,11 @@ export class GameScene extends Phaser.Scene {
         }
         // A shop or sacrifice price shows under the thing for sale, in what it costs.
         if (pick.price !== undefined) {
-          const cost = pick.pay === 'hp' ? `${pick.price / 2} coração de vida` : `${pick.price} moedas`;
+          const cost = pick.pay === 'heart' ? 'um contêiner de coração' : `${pick.price} moedas`;
           const name = pick.item ? `${ITEMS[pick.item].name}
 ${ITEMS[pick.item].text}
 ` : '';
-          body.label = this.toUi(this.add.text((ROOM_OFFSET_X + pick.x) * ZOOM, (pick.y + 14) * ZOOM, `${name}${cost}`, uiText(pick.item ? 20 : 24, pick.pay === 'hp' ? '#ff9f8a' : '#ffe08a'))
+          body.label = this.toUi(this.add.text((ROOM_OFFSET_X + pick.x) * ZOOM, (pick.y + 14) * ZOOM, `${name}${cost}`, uiText(pick.item ? 20 : 24, pick.pay === 'heart' ? '#ff9f8a' : '#ffe08a'))
             .setOrigin(0.5, 0).setAlign('center').setWordWrapWidth(300).setDepth(65));
         }
         return body;

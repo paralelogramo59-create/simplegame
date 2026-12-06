@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { ACHIEVEMENTS, FAST_FLOOR_TICKS, earned, readUnlocked, unlock, type RunFacts } from '../src/achievements';
 
 const facts = (over: Partial<RunFacts>): RunFacts => ({
-  finished: true, rush: false, level: 0, ticks: FAST_FLOOR_TICKS + 1, phase: 1, secretFound: false, shopBought: 0, shopOffers: 0, sacrificed: false, kingNoHit: false, ...over,
+  finished: true, rush: false, level: 0, ticks: FAST_FLOOR_TICKS + 1, phase: 1, shopBought: 0, shopOffers: 0, sacrificed: false, kingNoHit: false, ...over,
 });
 const store = () => {
   const data: Record<string, string> = {};
@@ -14,8 +14,8 @@ describe('earned', () => {
     expect(earned(facts({}))).toEqual(['andar']);
     expect(earned(facts({ ticks: 100, phase: 4 }))).toEqual(['andar', 'rapido', 'biblioteca']);
   });
-  it('a floor that was not finished earns no floor achievement, but a found secret still counts', () => {
-    expect(earned(facts({ finished: false, secretFound: true }))).toEqual(['segredo']);
+  it('a floor that was not finished earns no floor achievement, but a sacrifice still counts', () => {
+    expect(earned(facts({ finished: false, sacrificed: true }))).toEqual(['sacrificio']);
   });
   it('the shop needs every offer bought, and the sacrifice a rare item taken', () => {
     expect(earned(facts({ shopBought: 1, shopOffers: 2 }))).toEqual(['andar']);

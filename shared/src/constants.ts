@@ -174,8 +174,7 @@ export const LAST_STAND_EVERY = 110;
 /** The skeletons a necromancer raises have one hit point: the boss raises them often. */
 export const NECRO_SKELETON_HP = 1;
 /** Boss rush: the health of the boss in room 1, 2, ... 7, whatever the kind (the shuffle must never make a boss weaker than the one before). */
-/** The secret room's cracked block: shots to break it. Coins: the chance a cleared room drops one (and a second); shop prices; the sacrifice room's price in health. */
-export const CRACK_HP = 8;
+/** Coins: the chance a cleared room drops one (and a second); shop prices; the sacrifice room's price: max health lost (one heart container). */
 export const COIN_CHANCE = 0.7;
 export const COIN_EXTRA_CHANCE = 0.25;
 export const SHOP_ITEM_PRICE = 3;
@@ -299,7 +298,7 @@ export const FLOOR_GRID = 7;
 export const FLOOR_ROOMS = 9;
 
 /** Bumped whenever client and server must change together; a mismatched client is refused. */
-export const PROTOCOL_VERSION = 10;
+export const PROTOCOL_VERSION = 11;
 /** Error code a room answers a client of another version with. */
 export const VERSION_MISMATCH = 4100;
 

@@ -168,14 +168,14 @@ export interface Obstacle {
 export type Dir = 'up' | 'down' | 'left' | 'right';
 
 /** What stands on a floor tile: rocks, crates and pits stop walking; rocks and crates stop shots; debris is a broken crate. */
-export type BlockKind = 'rock' | 'crate' | 'debris' | 'pit' | 'spikes' | 'turret' | 'button' | 'chest' | 'crack';
+export type BlockKind = 'rock' | 'crate' | 'debris' | 'pit' | 'spikes' | 'turret' | 'button' | 'chest';
 
 /** One obstacle tile in a floor room, in room tile coordinates (the walls are col 0 and 14, row 0 and 8). */
 export interface Block {
   col: number;
   row: number;
   kind: BlockKind;
-  /** Crates and cracked blocks: damage left before it breaks into debris. */
+  /** Crates only: damage left before it breaks into debris. */
   hp?: number;
   /** Rhythmic spikes (challenge rooms): which half of the beat they are up in. Unset: always up. */
   phase?: 0 | 1;
@@ -185,7 +185,7 @@ export interface Block {
 
 /** What an enemy slot in a room layout asks for; the floor fills it with a kind of that role. */
 export type Role = 'walker' | 'shooter' | 'flyer' | 'heavy' | 'swarm';
-export type RoomKind = 'start' | 'normal' | 'item' | 'boss' | 'challenge' | 'rush' | 'shop' | 'secret' | 'sacrifice';
+export type RoomKind = 'start' | 'normal' | 'item' | 'boss' | 'challenge' | 'rush' | 'shop' | 'sacrifice';
 
 export interface RoomSpec {
   id: number;
@@ -212,9 +212,8 @@ export interface FloorLayout {
   itemRoomId: number;
   /** The optional challenge room: a dead end added to the 9-room tree (always the last room). */
   challengeId: number;
-  /** The optional extra dead-end rooms (unset when this floor has none): a shop, a secret room behind a cracked block, a sacrifice room. */
+  /** The optional extra dead-end rooms (unset when this floor has none): a shop and a sacrifice room. */
   shopId?: number;
-  secretId?: number;
   sacrificeId?: number;
   /** The phase this floor is drawn for (monsters, bosses). */
   phase: Phase;
@@ -234,9 +233,9 @@ export interface Pickup {
   item?: ItemId;
   /** Pickups with the same choice are alternatives: taking one removes the others. */
   choice?: number;
-  /** A shop or sacrifice price: coins, or health (`pay: 'hp'`) that must stay above 0 after paying. */
+  /** A shop price in coins, or a sacrifice price in heart containers' worth of max health (`pay: 'heart'`). */
   price?: number;
-  pay?: 'coin' | 'hp';
+  pay?: 'coin' | 'heart';
   /** Room tick from which it can be taken (a reward needs a moment to show). */
   until?: number;
 }

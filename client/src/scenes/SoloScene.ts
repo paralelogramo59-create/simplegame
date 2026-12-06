@@ -61,6 +61,8 @@ interface Body {
 export class SoloScene extends Phaser.Scene {
   private items: ItemId[] = [];
   private died = false;
+  /** Max health given up in the sacrifice room. */
+  private lost = 0;
   /** The place the duel's room looks like (the floor's phase). */
   private place: Phase = 1;
   /** How hard the computer plays this duel (the dummy in practice ignores it). */
@@ -96,11 +98,12 @@ export class SoloScene extends Phaser.Scene {
     super('SoloScene');
   }
 
-  init(data: { items?: ItemId[]; died?: boolean; level?: BotLevel; phase?: Phase; practice?: { seed: number } }) {
+  init(data: { items?: ItemId[]; died?: boolean; level?: BotLevel; phase?: Phase; lost?: number; practice?: { seed: number } }) {
     this.place = data.phase ?? 1;
     this.level = data.level ?? 'normal';
     this.items = data.items ?? [];
     this.died = data.died === true;
+    this.lost = data.lost ?? 0;
     this.practice = data.practice ?? null;
     this.rivalText = undefined;
     this.netText = undefined;
@@ -123,7 +126,7 @@ export class SoloScene extends Phaser.Scene {
     const seed = this.practice?.seed ?? ((Date.now() >>> 0) || 1);
     this.botItems = this.practice ? [] : botBuild(seed);
     const arena = arenaFor(seed);
-    const myStats = computeStats(DEFAULT_STATS, this.items);
+    const myStats = computeStats({ ...DEFAULT_STATS, maxHp: DEFAULT_STATS.maxHp - this.lost }, this.items);
     this.sim = createDuel([
       { id: ME, stats: myStats },
       { id: BOT, stats: this.practice ? { ...DEFAULT_STATS, maxHp: DUMMY_HP } : computeStats(DEFAULT_STATS, this.botItems) },

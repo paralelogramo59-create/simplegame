@@ -9,14 +9,13 @@ const SEEDS = Array.from({ length: 200 }, (_, i) => i + 1);
 const DELTA: Record<Dir, [number, number]> = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 const OPPOSITE: Record<Dir, Dir> = { up: 'down', down: 'up', left: 'right', right: 'left' };
 const doorCount = (f: FloorLayout, id: number) => Object.keys(f.rooms[id].doors).length;
-const EXTRA = ['challenge', 'shop', 'secret', 'sacrifice'];
+const EXTRA = ['challenge', 'shop', 'sacrifice'];
 const MIRRORS = [[false, false], [true, false], [false, true], [true, true]] as const;
 
 /** The room's blocks are layout i's in that mirror, and every spawn stands on one of its slots. */
 function sameRoom(r: RoomSpec, i: number, fx: boolean, fy: boolean): boolean {
   const { blocks, slots } = parseGrid(mirrorGrid(LAYOUTS[i].grid, fx, fy));
-  // A secret room's cracked block sits in front of one of the room's doors.
-  if (JSON.stringify(blocks) !== JSON.stringify(r.blocks.filter((b) => b.kind !== 'crack'))) return false;
+  if (JSON.stringify(blocks) !== JSON.stringify(r.blocks)) return false;
   const spots = slots.flatMap((s) => {
     const cx = s.col * TILE + TILE / 2, cy = s.row * TILE + TILE / 2;
     return s.role === 'swarm' ? SWARM_OFFSETS.map(([dx, dy]) => `${cx + dx},${cy + dy}`) : [`${cx},${cy}`];
@@ -29,7 +28,7 @@ describe('generateFloor', () => {
     for (const seed of SEEDS) {
       const f = generateFloor(seed);
       expect(f.rooms.filter((r) => !EXTRA.includes(r.kind))).toHaveLength(FLOOR_ROOMS);
-      expect(f.rooms.length - FLOOR_ROOMS).toBe(1 + [f.shopId, f.secretId, f.sacrificeId].filter((x) => x !== undefined).length);
+      expect(f.rooms.length - FLOOR_ROOMS).toBe(1 + [f.shopId, f.sacrificeId].filter((x) => x !== undefined).length);
       f.rooms.forEach((r, i) => expect(r.id).toBe(i));
       const total = f.rooms.reduce((n, r) => n + Object.keys(r.doors).length, 0);
       expect(total).toBe(2 * (f.rooms.length - 1));
@@ -162,9 +161,9 @@ describe('generateFloor', () => {
 });
 
 describe('the optional extra rooms', () => {
-  const kinds = (f: FloorLayout) => f.rooms.filter((r) => ['shop', 'secret', 'sacrifice'].includes(r.kind));
+  const kinds = (f: FloorLayout) => f.rooms.filter((r) => ['shop', 'sacrifice'].includes(r.kind));
   it('are dead ends next to a normal room, tied to the layout ids, and show up on some floors but not all', () => {
-    let withShop = 0, withSecret = 0, withSacrifice = 0, bare = 0;
+    let withShop = 0, withSacrifice = 0, bare = 0;
     for (const seed of SEEDS) {
       const f = generateFloor(seed);
       for (const r of kinds(f)) {
@@ -172,34 +171,15 @@ describe('the optional extra rooms', () => {
         expect(r.spawns).toEqual([]);
         const parent = f.rooms[Object.values(r.doors)[0]!];
         expect(['start', 'normal']).toContain(parent.kind);
-        if (r.kind === 'secret') expect(parent.kind).toBe('normal');
       }
       expect(f.shopId === undefined ? undefined : f.rooms[f.shopId].kind).toBe(f.shopId === undefined ? undefined : 'shop');
-      expect(f.secretId === undefined ? undefined : f.rooms[f.secretId].kind).toBe(f.secretId === undefined ? undefined : 'secret');
       expect(f.sacrificeId === undefined ? undefined : f.rooms[f.sacrificeId].kind).toBe(f.sacrificeId === undefined ? undefined : 'sacrifice');
       if (f.shopId !== undefined) withShop++;
-      if (f.secretId !== undefined) withSecret++;
       if (f.sacrificeId !== undefined) withSacrifice++;
       if (kinds(f).length === 0) bare++;
     }
     expect(withShop).toBeGreaterThan(50);
-    expect(withSecret).toBeGreaterThan(30);
     expect(withSacrifice).toBeGreaterThan(30);
     expect(bare).toBeGreaterThan(0);
-  });
-  it('put a cracked block in front of the parent door to the secret room, and only there', () => {
-    let checked = 0;
-    for (const seed of SEEDS) {
-      const f = generateFloor(seed);
-      const cracks = f.rooms.flatMap((r) => r.blocks.filter((b) => b.kind === 'crack').map((b) => ({ r, b })));
-      if (f.secretId === undefined) { expect(cracks).toEqual([]); continue; }
-      expect(cracks).toHaveLength(1);
-      const { r, b } = cracks[0];
-      const dir = (Object.entries(r.doors) as [Dir, number][]).find(([, id]) => id === f.secretId)![0];
-      const at = { up: [7, 1], down: [7, 7], left: [1, 4], right: [13, 4] }[dir];
-      expect([b.col, b.row]).toEqual(at);
-      checked++;
-    }
-    expect(checked).toBeGreaterThan(30);
   });
 });

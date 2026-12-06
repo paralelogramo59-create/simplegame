@@ -10,7 +10,7 @@ describe('reachableItems', () => {
     expect(reachableItems(SEED).slice(0, 4)).toEqual(generateFloor(SEED).items.slice(0, 4));
     for (let seed = 1; seed <= 100; seed++) {
       const f = generateFloor(seed);
-      const n = 4 + (f.secretId !== undefined ? 1 : 0) + (f.shopId !== undefined ? 2 : 0) + (f.sacrificeId !== undefined ? 1 : 0);
+      const n = 4 + (f.shopId !== undefined ? 2 : 0) + (f.sacrificeId !== undefined ? 1 : 0);
       expect(reachableItems(seed), `seed ${seed}`).toHaveLength(n);
     }
   });

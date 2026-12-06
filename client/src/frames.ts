@@ -99,7 +99,6 @@ export const BLOCK_FRAME: Record<BlockKind, string> = {
   turret: 'dart_trap',
   button: 'button_red_up',
   chest: 'chest_full_open_anim_f0',
-  crack: 'crack',
 };
 
 /** A coin on the floor (0x72's first coin frame). */

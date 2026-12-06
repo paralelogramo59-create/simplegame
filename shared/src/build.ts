@@ -1,16 +1,18 @@
 import { generateFloor } from './floor';
+import { heartsLost } from './floorSim';
+import { computeStats } from './items';
+import { DEFAULT_STATS } from './constants';
+import type { Stats } from './types';
 import type { ItemId } from './types';
 
 /**
  * The only items a floor offers: the item room's two choices, the boss's item, the challenge
- * room's item, then (when the floor has those rooms) the secret room's, the shop's two and the
- * sacrifice room's.
+ * room's item, then (when the floor has those rooms) the shop's two and the sacrifice room's.
  */
 export function reachableItems(seed: number): ItemId[] {
   const f = generateFloor(seed);
-  const [a, b, boss, chest, secret, shopA, shopB, sacrifice] = f.items;
+  const [a, b, boss, chest, , shopA, shopB, sacrifice] = f.items;
   return [a, b, boss, chest,
-    ...(f.secretId !== undefined ? [secret] : []),
     ...(f.shopId !== undefined ? [shopA, shopB] : []),
     ...(f.sacrificeId !== undefined ? [sacrifice] : [])];
 }
@@ -21,7 +23,7 @@ export function reachableItems(seed: number): ItemId[] {
  * the item room's two choices (the first reported). Anything else is dropped
  * rather than rejected, so an honest client is never penalised.
  */
-/** Most items a build may carry from the secret, shop and sacrifice rooms. */
+/** Most items a build may carry from the shop and sacrifice rooms. */
 export const MAX_EXTRA_ITEMS = 2;
 
 export function validateBuild(seed: number, items: unknown): ItemId[] {
@@ -52,4 +54,9 @@ export function validateBuild(seed: number, items: unknown): ItemId[] {
 /** Duel starting health: full, or half (rounded up, at least one heart) after dying on the floor. */
 export function duelHp(maxHp: number, died: boolean): number {
   return died ? Math.max(2, Math.ceil(maxHp / 2)) : maxHp;
+}
+
+/** A duel fighter's stats from the build validated for a floor seed: the items' effects, less a heart container if they took the sacrifice. */
+export function duelStats(seed: number, items: ItemId[]): Stats {
+  return computeStats({ ...DEFAULT_STATS, maxHp: DEFAULT_STATS.maxHp - heartsLost(generateFloor(seed), items) }, items);
 }

@@ -1,3 +1,4 @@
+import { duelStats } from '../src/build';
 import { describe, it, expect } from 'vitest';
 import {
   clearedRooms, createFloor, stepFloor, enterRoom, freeSpot, isBoss, computeStats, DEFAULT_STATS, DOOR_POINT, OPPOSITE, ENTER_GRACE,
@@ -349,7 +350,7 @@ describe('edge cases', () => {
 });
 
 /** The first seed whose floor has the extra room asked for. */
-function floorWith(field: 'shopId' | 'secretId' | 'sacrificeId'): { f: FloorState; id: number } {
+function floorWith(field: 'shopId' | 'sacrificeId'): { f: FloorState; id: number } {
   for (let seed = 1; seed < 300; seed++) {
     const f = createFloor(seed);
     const id = f.layout[field];
@@ -407,80 +408,27 @@ describe('coins and the shop', () => {
 });
 
 describe('the sacrifice room', () => {
-  it('trades a heart of health for a rare item, and never kills the player', () => {
+  it('trades a heart container for a rare item, and never takes the last heart', () => {
     const { f, id } = floorWith('sacrificeId');
     enterRoom(f, id, null);
     const [offer] = f.room.pickups;
-    expect(offer.pay).toBe('hp');
-    f.room.player.hp = 2;
+    expect(offer.pay).toBe('heart');
+    // With only one heart container left the deal is refused.
+    f.stats = { ...f.stats, maxHp: 2 };
     touch(f, offer.x, offer.y);
     expect(f.items).toEqual([]);
-    expect(f.room.player.hp).toBe(2);
+    f.stats = { ...f.stats, maxHp: 6 };
     f.room.player.hp = 6;
     touch(f, offer.x, offer.y);
     expect(f.items).toEqual([offer.item]);
-    expect(f.room.player.hp).toBe(4 + (computeStats(DEFAULT_STATS, f.items).maxHp - DEFAULT_STATS.maxHp));
+    const gain = computeStats(DEFAULT_STATS, f.items).maxHp - DEFAULT_STATS.maxHp;
+    expect(f.stats.maxHp).toBe(DEFAULT_STATS.maxHp - 2 + gain);
+    expect(f.room.player.hp).toBeLessThanOrEqual(f.stats.maxHp);
   });
-});
-
-describe('the secret room', () => {
-  it('has a free item and heart, and its door is closed by a cracked block that shots break', () => {
-    const { f, id } = floorWith('secretId');
-    enterRoom(f, id, null);
-    expect(f.room.pickups.map((p) => [p.kind, p.price])).toEqual([['item', undefined], ['heart', undefined]]);
-    const parentId = Object.values(f.layout.rooms[id].doors)[0]!;
-    enterRoom(f, parentId, null);
-    const crack = f.room.blocks.find((b) => b.kind === 'crack')!;
-    expect(crack).toBeDefined();
-    for (let i = 0; i < 20 && crack.kind === 'crack'; i++) {
-      f.room.bullets.push({ id: 5000 + i, x: crack.col * 16 + 8, y: crack.row * 16 + 8, vx: 0, vy: 0, ttl: 5, radius: 2, damage: 1, pierce: 0, hits: [] });
-      stepFloor(f, idle);
-    }
-    expect(crack.kind).toBe('debris');
-  });
-});
-
-describe('the cracked block against every kind of shot', () => {
-  for (const shot of ['bullet', 'laser', 'raio', 'botijao', 'lencol'] as const) {
-    it(`breaks under a ${shot} shot`, () => {
-      const { f, id } = floorWith('secretId');
-      const parentId = Object.values(f.layout.rooms[id].doors)[0]!;
-      enterRoom(f, parentId, null);
-      f.room.enemies = [];
-      f.stats = { ...f.stats, shot };
-      const crack = f.room.blocks.find((b) => b.kind === 'crack')!;
-      // Stand two tiles from the crack, on its row or column, and fire at it.
-      const cx = crack.col * 16 + 8, cy = crack.row * 16 + 8;
-      const ax = crack.col === 1 ? 1 : crack.col === 13 ? -1 : 0, ay = crack.row === 1 ? 1 : crack.row === 7 ? -1 : 0;
-      f.room.player.x = cx + ax * 48;
-      f.room.player.y = cy + ay * 48;
-      const aim = { moveX: 0, moveY: 0, aimX: -ax, aimY: -ay };
-      for (let i = 0; i < 600 && crack.kind === 'crack'; i++) stepFloor(f, shot === 'botijao' ? { ...aim, aimX: i % 40 < 32 ? -ax : 0, aimY: i % 40 < 32 ? -ay : 0 } : aim);
-      expect(crack.kind).toBe('debris');
-    });
-  }
-});
-
-describe('cracked block damage is exact', () => {
-  it('a ghost shot chips it once, and a beam that ends beside it does nothing', () => {
-    const { f, id } = floorWith('secretId');
-    enterRoom(f, Object.values(f.layout.rooms[id].doors)[0]!, null);
-    f.room.enemies = [];
-    const crack = f.room.blocks.find((b) => b.kind === 'crack')!;
-    const cx = crack.col * 16 + 8, cy = crack.row * 16 + 8;
-    const ax = crack.col === 1 ? 1 : crack.col === 13 ? -1 : 0, ay = crack.row === 1 ? 1 : crack.row === 7 ? -1 : 0;
-    f.stats = { ...f.stats, shot: 'lencol' };
-    f.room.player.x = cx + ax * 48;
-    f.room.player.y = cy + ay * 48;
-    stepFloor(f, { moveX: 0, moveY: 0, aimX: -ax, aimY: -ay });
-    for (let i = 0; i < 40; i++) stepFloor(f, idle);
-    expect(crack.hp).toBe(7);
-    // A laser along the neighbouring row/column ends on the wall, not on the crack.
-    f.stats = { ...f.stats, shot: 'laser' };
-    f.room.player.x = cx + ax * 48 + (ax === 0 ? 24 : 0);
-    f.room.player.y = cy + ay * 48 + (ay === 0 ? 24 : 0);
-    f.room.player.fireCooldown = 0;
-    stepFloor(f, { moveX: 0, moveY: 0, aimX: -ax, aimY: -ay });
-    expect(crack.hp).toBe(7);
+  it('the duel build pays the same container, and a floor without the room costs nothing', () => {
+    const { f } = floorWith('sacrificeId');
+    const item = f.layout.items[7];
+    expect(duelStats(f.layout.seed, [item]).maxHp).toBe(computeStats(DEFAULT_STATS, [item]).maxHp - 2);
+    expect(duelStats(f.layout.seed, []).maxHp).toBe(DEFAULT_STATS.maxHp);
   });
 });

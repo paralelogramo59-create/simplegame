@@ -41,13 +41,16 @@ export const ENEMY: Record<EnemyKind, { hp: number; radius: number; speed: numbe
   chort: { hp: 4, radius: 6, speed: 0 },
   wogol: { hp: 8, radius: 7, speed: 0 },
   doc: { hp: 5, radius: 6, speed: 0 },
+  necroBoss: { hp: 60, radius: 12, speed: 14 },
+  queenSlug: { hp: 65, radius: 12, speed: 14 },
+  chortBoss: { hp: 60, radius: 12, speed: 0 },
   demon: { hp: 50, radius: 12, speed: 24 },
   ogre: { hp: 55, radius: 12, speed: 20 },
   bigZombie: { hp: 60, radius: 12, speed: 14 },
 };
 
 /** One of these guards each floor's last room. */
-export const BOSS_KINDS: readonly EnemyKind[] = ['demon', 'ogre', 'bigZombie'];
+export const BOSS_KINDS: readonly EnemyKind[] = ['demon', 'ogre', 'bigZombie', 'necroBoss', 'queenSlug', 'chortBoss'];
 export const isBoss = (kind: EnemyKind): boolean => BOSS_KINDS.includes(kind);
 
 export const BAT_TURN_TICKS = 30;
@@ -124,6 +127,39 @@ export const DROWNED_LUNGE_TICKS = 6;
 export const DROWNED_REST = 40;
 /** Orc Brutamontes: turns toward the player at BRUTE_TURN rad/s; its shield stops bullets coming from within 70 degrees of its facing. */
 export const BRUTE_TURN = 1.2;
+/**
+ * Necromante Supremo: a ring of 8 every NECRO_RING_EVERY ticks, a skeleton every NECRO_SUMMON
+ * (never more than NECRO_CAP alive), and when it has lost NECRO_TELE_DAMAGE health since the
+ * last time it blinks NECRO_WARN ticks and teleports. Enraged: faster, a bigger cap, blinks sooner.
+ */
+export const NECRO_RING_EVERY = 75;
+export const NECRO_RING_ENRAGED = 50;
+export const NECRO_SUMMON = 180;
+export const NECRO_SUMMON_ENRAGED = 120;
+export const NECRO_CAP = 3;
+export const NECRO_CAP_ENRAGED = 4;
+export const NECRO_TELE_DAMAGE = 12;
+export const NECRO_TELE_ENRAGED = 8;
+export const NECRO_WARN = 20;
+/**
+ * Rainha Lesma: a trail puddle every QUEEN_TRAIL ticks; every QUEEN_CHARGE ticks a charge
+ * (QUEEN_WINDUP warning, then QUEEN_DASH ticks at QUEEN_DASH_SPEED px/s, dripping trails);
+ * a tiny slug every QUEEN_SPIT ticks (cap QUEEN_TINY_CAP); at half health QUEEN_FLOOD warned flasks.
+ */
+export const QUEEN_TRAIL = 15;
+export const QUEEN_CHARGE = 170;
+export const QUEEN_WINDUP = 24;
+export const QUEEN_DASH = 12;
+export const QUEEN_DASH_SPEED = 150;
+export const QUEEN_SPIT = 130;
+export const QUEEN_SPIT_ENRAGED = 90;
+export const QUEEN_TINY_CAP = 4;
+export const QUEEN_TINY_CAP_ENRAGED = 6;
+export const QUEEN_FLOOD = 5;
+/** Capetão: rests CHORTB_REST, hops (OGRE_AIR ticks; a telegraphed fire ring of 6 around where it lands), every third attack a fire breath (CHORTB_WINDUP warning). */
+export const CHORTB_REST = 60;
+export const CHORTB_WINDUP = 30;
+export const CHORTB_RING = 30;
 /** Monte de Lama: under the floor (untouchable) for MUD_SUBMERGED ticks, up for MUD_UP, a ring of MUD_SHOTS when it pops up. */
 export const MUD_SUBMERGED = 60;
 export const MUD_UP = 40;

@@ -61,8 +61,8 @@ describe('hazards', () => {
 });
 
 describe('bosses', () => {
-  it('are the demon, the ogre and the big zombie', () => {
-    expect([...BOSS_KINDS].sort()).toEqual(['bigZombie', 'demon', 'ogre']);
+  it('are the demon, the ogre, the big zombie and the three newer bosses', () => {
+    expect([...BOSS_KINDS].sort()).toEqual(['bigZombie', 'chortBoss', 'demon', 'necroBoss', 'ogre', 'queenSlug']);
     for (const kind of BOSS_KINDS) expect(isBoss(kind)).toBe(true);
     expect(isBoss('chaser')).toBe(false);
   });
@@ -74,7 +74,7 @@ describe('bosses', () => {
       expect(isBoss(spawn.kind)).toBe(true);
       seen.add(spawn.kind);
     }
-    expect(seen.size).toBe(3);
+    expect(seen.size).toBe(6);
   });
   it('becomes enraged the tick its health drops to half', () => {
     const s = room();

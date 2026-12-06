@@ -24,6 +24,28 @@ import {
   DROWNED_WINDUP,
   DOC_THROW,
   CHORT_HOP,
+  CHORTB_REST,
+  CHORTB_RING,
+  CHORTB_WINDUP,
+  NECRO_CAP,
+  NECRO_CAP_ENRAGED,
+  NECRO_RING_ENRAGED,
+  NECRO_RING_EVERY,
+  NECRO_SUMMON,
+  NECRO_SUMMON_ENRAGED,
+  NECRO_TELE_DAMAGE,
+  NECRO_TELE_ENRAGED,
+  NECRO_WARN,
+  QUEEN_CHARGE,
+  QUEEN_DASH,
+  QUEEN_DASH_SPEED,
+  QUEEN_FLOOD,
+  QUEEN_SPIT,
+  QUEEN_SPIT_ENRAGED,
+  QUEEN_TINY_CAP,
+  QUEEN_TINY_CAP_ENRAGED,
+  QUEEN_TRAIL,
+  QUEEN_WINDUP,
   CHORT_LAND,
   CHORT_REST,
   CHORT_SHOT_GAP,
@@ -172,6 +194,21 @@ export function spawnEnemy(state: RoomState, kind: EnemyKind, x: number, y: numb
   if (kind === 'shaman') e.timer = SHAMAN_EVERY;
   if (kind === 'chort') e.timer = CHORT_REST;
   if (kind === 'doc') e.timer = DOC_THROW / 2;
+  if (kind === 'necroBoss') {
+    e.timer = NECRO_RING_EVERY;
+    e.timer2 = NECRO_SUMMON;
+    e.count = ENEMY.necroBoss.hp;
+  }
+  if (kind === 'queenSlug') {
+    e.timer = QUEEN_SPIT;
+    e.timer2 = QUEEN_CHARGE;
+    e.timer3 = QUEEN_TRAIL;
+    e.count = 0;
+  }
+  if (kind === 'chortBoss') {
+    e.timer = CHORTB_REST;
+    e.count = 0;
+  }
   if (kind === 'skeleton') {
     e.timer = SKELETON_FIRE;
     e.timer2 = SKELETON_TURN;
@@ -586,6 +623,9 @@ function actEnemies(state: RoomState, nav: Nav | null): void {
     else if (e.kind === 'chort') chort(state, e, nav);
     else if (e.kind === 'wogol') wogol(state, e, nav);
     else if (e.kind === 'doc') doc(state, e);
+    else if (e.kind === 'necroBoss') necroBoss(state, e, nav);
+    else if (e.kind === 'queenSlug') queenSlug(state, e, nav);
+    else if (e.kind === 'chortBoss') chortBoss(state, e);
     else if (e.kind === 'orc') chase(state, e, e.enraged ? ENEMY.orc.speed * 2 : ENEMY.orc.speed, nav);
     else if (isBoss(e.kind)) boss(state, e);
   }
@@ -1004,6 +1044,180 @@ function doc(state: RoomState, e: Enemy): void {
   state.hazards.push({
     id: state.nextId++, kind: 'flask', x: p.x, y: p.y, radius: FLASK_RADIUS, warn: FLASK_WARN, ttl: 1, damage: 1, puddleTtl: TRAIL_TTL,
   });
+}
+
+/** A random free spot at least `far` px from the player, or null after a few tries. */
+function randomSpot(state: RoomState, r: number, far: number, nav: Nav | null): { x: number; y: number } | null {
+  const p = state.player;
+  for (let tries = 0; tries < 12; tries++) {
+    const x = TILE + r + rand(state) * (ROOM_W - 2 * (TILE + r));
+    const y = TILE + r + rand(state) * (ROOM_H - 2 * (TILE + r));
+    if (Math.hypot(x - p.x, y - p.y) >= far && freeAt(x, y, r, nav?.obstacles ?? [])) return { x, y };
+  }
+  return null;
+}
+
+/** Puts one of `kind` next to the boss (on the side of a coin flip), inside the walls. */
+function spawnBeside(state: RoomState, boss: Enemy, kind: EnemyKind): void {
+  const r = ENEMY[kind].radius;
+  const side = rand(state) < 0.5 ? -1 : 1;
+  spawnEnemy(state, kind, clamp(boss.x + side * (radiusOf(boss) + r + 2), TILE + r, ROOM_W - TILE - r), clamp(boss.y, TILE + r, ROOM_H - TILE - r));
+}
+
+/**
+ * Necromante Supremo. Phase 0 walks slowly, fires rings of 8 (rotated half a gap every other
+ * time) and raises skeletons; phase 1 is the blink before it teleports away from the player,
+ * after losing enough health since its last teleport (`count` keeps that health).
+ */
+function necroBoss(state: RoomState, e: Enemy, nav: Nav | null): void {
+  const enraged = e.enraged === true;
+  if (e.phase === 1) {
+    if (--e.timer > 0) return;
+    const spot = randomSpot(state, radiusOf(e), 70, nav);
+    if (spot) {
+      e.x = spot.x;
+      e.y = spot.y;
+    }
+    e.count = e.hp;
+    e.phase = 0;
+    return;
+  }
+  chase(state, e, ENEMY.necroBoss.speed, nav);
+  if (e.hp <= (e.count ?? e.hp) - (enraged ? NECRO_TELE_ENRAGED : NECRO_TELE_DAMAGE)) {
+    e.phase = 1;
+    e.timer = NECRO_WARN;
+    return;
+  }
+  if (--e.timer <= 0) {
+    const flip = e.timer3 ?? 0;
+    for (let i = 0; i < BOSS_SHOTS; i++) enemyShot(state, e, flip * (Math.PI / BOSS_SHOTS) + (i * 2 * Math.PI) / BOSS_SHOTS, BOSS_SHOT_SPEED);
+    e.timer3 = 1 - flip;
+    e.timer = enraged ? NECRO_RING_ENRAGED : NECRO_RING_EVERY;
+  }
+  e.timer2 = (e.timer2 ?? NECRO_SUMMON) - 1;
+  if (e.timer2 > 0) return;
+  e.timer2 = enraged ? NECRO_SUMMON_ENRAGED : NECRO_SUMMON;
+  if (state.enemies.filter((o) => o.kind === 'skeleton').length < (enraged ? NECRO_CAP_ENRAGED : NECRO_CAP)) spawnBeside(state, e, 'skeleton');
+}
+
+/**
+ * Rainha Lesma. Phase 0 crawls at the player dripping trail puddles, spits tiny slugs and,
+ * every QUEEN_CHARGE ticks, winds up (phase 1) and charges (phase 2), dripping trails along
+ * the way. Once, at half health, she floods the room with warned flasks (`vx` marks it).
+ * `count` counts the phase ticks of the windup and the charge.
+ */
+function queenSlug(state: RoomState, e: Enemy, nav: Nav | null): void {
+  const enraged = e.enraged === true;
+  if (enraged && e.vx !== 1) {
+    e.vx = 1;
+    for (let i = 0; i < QUEEN_FLOOD; i++) {
+      const x = TILE + 14 + rand(state) * (ROOM_W - 2 * (TILE + 14));
+      const y = TILE + 14 + rand(state) * (ROOM_H - 2 * (TILE + 14));
+      state.hazards.push({ id: state.nextId++, kind: 'flask', x, y, radius: 14, warn: 30, ttl: 1, damage: 1, puddleTtl: 240 });
+    }
+  }
+  const drip = () => state.hazards.push({ id: state.nextId++, kind: 'trail', x: e.x, y: e.y, radius: TRAIL_RADIUS * 1.5, warn: 0, ttl: TRAIL_TTL, damage: 1 });
+  if (e.phase === 1) {
+    if (--e.count! > 0) return;
+    e.phase = 2;
+    e.count = QUEEN_DASH;
+    e.timer3 = 1;
+    return;
+  }
+  if (e.phase === 2) {
+    const blocked = dash(e, QUEEN_DASH_SPEED * DT, nav);
+    if (--e.timer3! <= 0) {
+      drip();
+      e.timer3 = 4;
+    }
+    if (--e.count! <= 0 || blocked) {
+      e.phase = 0;
+      e.timer3 = QUEEN_TRAIL;
+      e.timer2 = QUEEN_CHARGE;
+    }
+    return;
+  }
+  chase(state, e, ENEMY.queenSlug.speed, nav);
+  if (--e.timer3! <= 0) {
+    drip();
+    e.timer3 = QUEEN_TRAIL;
+  }
+  if (--e.timer <= 0) {
+    e.timer = enraged ? QUEEN_SPIT_ENRAGED : QUEEN_SPIT;
+    if (state.enemies.filter((o) => o.kind === 'tinySlug').length < (enraged ? QUEEN_TINY_CAP_ENRAGED : QUEEN_TINY_CAP)) spawnBeside(state, e, 'tinySlug');
+  }
+  if (--e.timer2! <= 0) {
+    aimAtPlayer(state, e);
+    e.phase = 1;
+    e.count = QUEEN_WINDUP;
+  }
+}
+
+/**
+ * Capetão. Phase 0 rests; then a huge hop (phase 1: in the air, its shadow chases the
+ * player, then it lands with a slam and a telegraphed ring of fire) or, every third attack, a
+ * fire breath (phase 4: a windup aimed at the player, then a sweep of warned fire circles).
+ * `count` counts the attacks.
+ */
+function chortBoss(state: RoomState, e: Enemy): void {
+  const p = state.player;
+  const enraged = e.enraged === true;
+  if (e.phase === 1) {
+    const dx = p.x - e.x, dy = p.y - e.y, dist = Math.hypot(dx, dy);
+    if (dist > 0 && e.timer > OGRE_AIR_LOCK) {
+      const travel = Math.min(OGRE_AIR_SPEED * DT, dist);
+      e.x += (dx / dist) * travel;
+      e.y += (dy / dist) * travel;
+    }
+    if (--e.timer > 0) return;
+    e.air = false;
+    state.hazards.push({ id: state.nextId++, kind: 'slam', x: e.x, y: e.y, radius: SLAM_RADIUS, warn: 0, ttl: 1, damage: SLAM_DAMAGE });
+    const n = enraged ? 8 : 6;
+    for (let i = 0; i < n; i++) {
+      const a = (i * 2 * Math.PI) / n;
+      state.hazards.push({
+        id: state.nextId++, kind: 'fire',
+        x: clamp(e.x + Math.cos(a) * CHORTB_RING, TILE + FIRE_RADIUS, ROOM_W - TILE - FIRE_RADIUS),
+        y: clamp(e.y + Math.sin(a) * CHORTB_RING, TILE + FIRE_RADIUS, ROOM_H - TILE - FIRE_RADIUS),
+        radius: FIRE_RADIUS, warn: FIRE_WARN, ttl: 1, damage: FIRE_DAMAGE,
+      });
+    }
+    e.phase = 0;
+    e.timer = CHORTB_REST;
+    e.count = (e.count ?? 0) + 1;
+    return;
+  }
+  if (e.phase === 4) {
+    if (--e.timer > 0) return;
+    const n = enraged ? 7 : 5;
+    for (let i = 0; i < n; i++) {
+      const dist = 20 + i * 16;
+      state.hazards.push({
+        id: state.nextId++, kind: 'fire',
+        x: clamp(e.x + e.vx * dist, TILE + FIRE_RADIUS, ROOM_W - TILE - FIRE_RADIUS),
+        y: clamp(e.y + e.vy * dist, TILE + FIRE_RADIUS, ROOM_H - TILE - FIRE_RADIUS),
+        radius: FIRE_RADIUS, warn: FIRE_WARN + i * 4, ttl: 1, damage: FIRE_DAMAGE,
+      });
+    }
+    e.phase = 0;
+    e.timer = CHORTB_REST;
+    e.count = (e.count ?? 0) + 1;
+    return;
+  }
+  if (--e.timer > 0) return;
+  if ((e.count ?? 0) % 3 === 2) {
+    aimAtPlayer(state, e);
+    e.phase = 4;
+    e.timer = CHORTB_WINDUP;
+    return;
+  }
+  startHop(e);
+}
+
+function startHop(e: Enemy): void {
+  e.phase = 1;
+  e.air = true;
+  e.timer = OGRE_AIR - 1;
 }
 
 /** A bullet coming from within the brute's shield cone is stopped. */

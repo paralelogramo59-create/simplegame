@@ -217,3 +217,125 @@ describe('plague doctor', () => {
     expect(s.hazards.some((h) => h.kind === 'trail')).toBe(true);
   });
 });
+
+/** A boss room: the boss, the player (very healthy) walking up to it and shooting it. */
+function fight(kind: EnemyKind, ticks: number, onTick?: (s: RoomState, boss: Enemy) => void): { s: RoomState; boss: Enemy } {
+  const s = room(40);
+  const boss = add(s, kind, 180);
+  // Walks up to the boss and shoots it; once it is gone, to whatever it left behind.
+  for (let i = 0; i < ticks && !s.cleared; i++) {
+    const target = s.enemies.includes(boss) ? boss : s.enemies[0];
+    const dx = target.x - s.player.x, dy = target.y - s.player.y, d = Math.hypot(dx, dy);
+    s.player.hp = 1000;
+    // Standing right on the boss still shoots (to the side).
+    const ax = d < 1 ? 1 : dx / d, ay = d < 1 ? 0 : dy / d;
+    step(s, { moveX: d > 40 ? dx / d : 0, moveY: d > 40 ? dy / d : 0, aimX: ax, aimY: ay }, DEFAULT_STATS);
+    onTick?.(s, boss);
+  }
+  return { s, boss };
+}
+
+describe('Necromante Supremo', () => {
+  it('raises skeletons up to a cap and fires rings', () => {
+    const s = room(60);
+    const boss = add(s, 'necroBoss', 190);
+    let ring = 0, most = 0;
+    for (let i = 0; i < 900; i++) {
+      s.player.hp = 1000;
+      const before = s.enemyBullets.length;
+      step(s, idle, DEFAULT_STATS);
+      if (s.enemyBullets.length - before >= 8) ring++;
+      most = Math.max(most, s.enemies.filter((e) => e.kind === 'skeleton').length);
+    }
+    expect(boss.hp).toBe(ENEMY.necroBoss.hp);
+    expect(ring).toBeGreaterThanOrEqual(3);
+    expect(most).toBeGreaterThanOrEqual(2);
+    expect(most).toBeLessThanOrEqual(4);
+  });
+
+  it('blinks and teleports away after taking a lot of damage', () => {
+    const s = room(60);
+    const boss = add(s, 'necroBoss', 190);
+    run(s, idle, 5);
+    const from = { x: boss.x, y: boss.y };
+    boss.hp -= 14;
+    let blinked = false;
+    for (let i = 0; i < 40; i++) {
+      s.player.hp = 1000;
+      step(s, idle, DEFAULT_STATS);
+      if (boss.phase === 1) blinked = true;
+    }
+    expect(blinked).toBe(true);
+    expect(Math.hypot(boss.x - from.x, boss.y - from.y)).toBeGreaterThan(20);
+    expect(Math.hypot(boss.x - 60, boss.y - 72)).toBeGreaterThanOrEqual(60);
+  });
+});
+
+describe('Rainha Lesma', () => {
+  it('charges after a windup, leaves trails, spits tiny slugs up to a cap', () => {
+    const s = room(60);
+    const boss = add(s, 'queenSlug', 190);
+    const phases = new Set<number>();
+    let tiny = 0;
+    for (let i = 0; i < 900; i++) {
+      s.player.hp = 1000;
+      step(s, idle, DEFAULT_STATS);
+      phases.add(boss.phase);
+      tiny = Math.max(tiny, s.enemies.filter((e) => e.kind === 'tinySlug').length);
+    }
+    expect(phases.has(1) && phases.has(2)).toBe(true);
+    expect(s.hazards.filter((h) => h.kind === 'trail').length).toBeGreaterThanOrEqual(5);
+    expect(tiny).toBeGreaterThanOrEqual(1);
+    expect(tiny).toBeLessThanOrEqual(6);
+  });
+
+  it('floods the room with warned flasks at half health', () => {
+    const s = room(60);
+    const boss = add(s, 'queenSlug', 190);
+    boss.hp = ENEMY.queenSlug.hp / 2;
+    run(s, idle, 3);
+    expect(boss.enraged).toBe(true);
+    expect(s.hazards.filter((h) => h.kind === 'flask' && h.warn > 0).length).toBeGreaterThanOrEqual(4);
+  });
+});
+
+describe('Capetão', () => {
+  it('hops with a telegraphed landing and a fire ring', () => {
+    const s = room(60);
+    const boss = add(s, 'chortBoss', 190);
+    let air = false, ring = 0;
+    for (let i = 0; i < 200; i++) {
+      s.player.hp = 1000;
+      step(s, idle, DEFAULT_STATS);
+      if (boss.air) air = true;
+      ring = Math.max(ring, s.hazards.filter((h) => h.kind === 'fire' && h.warn > 0).length);
+    }
+    expect(air).toBe(true);
+    expect(ring).toBeGreaterThanOrEqual(6);
+  });
+
+  it('breathes fire in a telegraphed sweep, every circle warned before it burns', () => {
+    const s = room(60);
+    add(s, 'chortBoss', 190);
+    let sweep = 0;
+    for (let i = 0; i < 700; i++) {
+      s.player.hp = 1000;
+      const before = s.hazards.length;
+      step(s, idle, DEFAULT_STATS);
+      const fresh = s.hazards.slice(before).filter((h) => h.kind === 'fire');
+      for (const h of fresh) expect(h.warn).toBeGreaterThanOrEqual(24);
+      if (fresh.length === 5) sweep++;
+    }
+    expect(sweep).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe('every new boss can be killed', () => {
+  it('a player walking up and shooting finishes each boss room', () => {
+    for (const kind of ['necroBoss', 'queenSlug', 'chortBoss'] as const) {
+      const { s, boss } = fight(kind, 6000);
+      expect(s.enemies.includes(boss), kind).toBe(false);
+      expect(s.cleared, kind).toBe(true);
+    }
+  }, 60000);
+});

@@ -6,6 +6,8 @@ import {
   BIG_ZOMBIE_SUMMON,
   BIG_ZOMBIE_SUMMON_ENRAGED,
   BOSS_BURST,
+  BRUTE_SHIELD,
+  BRUTE_TURN,
   BOSS_SHOTS,
   BOSS_SHOT_SPEED,
   CHARGER_DASH,
@@ -15,6 +17,11 @@ import {
   DART_RANGE,
   DART_SPEED,
   DEMON_RAIN_EVERY,
+  DROWNED_LUNGE_SPEED,
+  DROWNED_LUNGE_TICKS,
+  DROWNED_NEAR,
+  DROWNED_REST,
+  DROWNED_WINDUP,
   DEMON_RING_EVERY,
   DT,
   ENEMY,
@@ -57,6 +64,7 @@ import {
   SLAM_DAMAGE,
   SLAM_RADIUS,
   SLAM_SHOTS,
+  SLUG_TRAIL_EVERY,
   SPAWN_MIN_DISTANCE,
   SPIKE_DAMAGE,
   SPIT_SPREAD,
@@ -65,6 +73,8 @@ import {
   SPREAD_WIDE,
   TICK_RATE,
   TILE,
+  TRAIL_RADIUS,
+  TRAIL_TTL,
   VAMPIRE_COOLDOWN,
   VAMPIRE_HITS,
   isBoss,
@@ -134,6 +144,7 @@ export function spawnEnemy(state: RoomState, kind: EnemyKind, x: number, y: numb
     e.timer2 = OGRE_LEAP_EVERY;
     e.count = 0;
   }
+  if (kind === 'slug') e.timer = SLUG_TRAIL_EVERY;
   if (kind === 'skeleton') {
     e.timer = SKELETON_FIRE;
     e.timer2 = SKELETON_TURN;
@@ -170,8 +181,10 @@ export function step(state: RoomState, input: Input, stats: Stats): void {
   hitEnemies(state, stats, world);
   state.beams = stepBeams(state.beams, world);
   enrage(state);
-  // Only bosses make area attacks; when the boss dies, its fire, blobs and puddles go with it.
-  if (state.hazards.length > 0 && !state.enemies.some((e) => isBoss(e.kind))) state.hazards = [];
+  // Bosses' fire, blobs and puddles go with the boss; slug trails and thrown flasks stay until the room is cleared.
+  if (state.hazards.length > 0 && !state.enemies.some((e) => isBoss(e.kind))) {
+    state.hazards = state.hazards.filter((h) => h.kind === 'trail' || h.kind === 'flask');
+  }
   const frozen = state.grace > 0;
   if (!frozen) {
     const nav = navFor(state);
@@ -418,6 +431,8 @@ function hitEnemies(state: RoomState, stats: Stats, world: ShotWorld): void {
       explode(b, world, state.beams, () => state.nextId++);
       return false;
     }
+    // A brute's shield eats the bullet (lasers, bolts and blasts are not stopped by it).
+    if (target.kind === 'brute' && shielded(target, b)) return false;
     target.hp -= b.damage;
     landedHit(state.player, stats);
     if (b.pierce <= 0) return false;
@@ -533,7 +548,10 @@ function actEnemies(state: RoomState, nav: Nav | null): void {
     else if (e.kind === 'ogre') ogre(state, e, nav);
     else if (e.kind === 'bigZombie') bigZombie(state, e);
     else if (e.kind === 'skeleton') skeleton(state, e, nav);
-    else if (e.kind === 'tinyZombie' || e.kind === 'pumpkin') chase(state, e, ENEMY[e.kind].speed, nav);
+    else if (e.kind === 'tinyZombie' || e.kind === 'pumpkin' || e.kind === 'tinySlug') chase(state, e, ENEMY[e.kind].speed, nav);
+    else if (e.kind === 'slug') slug(state, e, nav);
+    else if (e.kind === 'drowned') drowned(state, e, nav);
+    else if (e.kind === 'brute') brute(state, e, nav);
     else if (e.kind === 'orc') chase(state, e, e.enraged ? ENEMY.orc.speed * 2 : ENEMY.orc.speed, nav);
     else if (isBoss(e.kind)) boss(state, e);
   }
@@ -542,6 +560,7 @@ function actEnemies(state: RoomState, nav: Nav | null): void {
 /** Ground enemies that get pushed apart. Shooters stand their ground; bats fly over everything. */
 const PUSHABLE: ReadonlySet<EnemyKind> = new Set<EnemyKind>([
   'chaser', 'charger', 'skeleton', 'tinyZombie', 'orc', 'pumpkin', 'demon', 'ogre', 'bigZombie',
+  'slug', 'tinySlug', 'drowned', 'brute',
 ]);
 /** How far a pushed enemy may sink into the player: enough to touch (and hurt), never enough to cover them. */
 const CONTACT_DEPTH = 1;
@@ -749,6 +768,74 @@ function ogre(state: RoomState, e: Enemy, nav: Nav | null): void {
   for (let i = 0; i < n; i++) enemyShot(state, e, aim + (i - (n - 1) / 2) * OGRE_FAN_SPREAD, ENEMY_SHOT_SPEED);
   e.phase = 0;
   e.timer = OGRE_REST;
+}
+
+/** Lesma Gosmenta: crawls at the player leaving a hurting trail puddle behind it. */
+function slug(state: RoomState, e: Enemy, nav: Nav | null): void {
+  chase(state, e, ENEMY.slug.speed, nav);
+  if (--e.timer > 0) return;
+  e.timer = SLUG_TRAIL_EVERY;
+  state.hazards.push({ id: state.nextId++, kind: 'trail', x: e.x, y: e.y, radius: TRAIL_RADIUS, warn: 0, ttl: TRAIL_TTL, damage: 1 });
+}
+
+/**
+ * Zumbi Afogado. Phase 0 walks; closer than DROWNED_NEAR it stops and winds up (phase 1,
+ * aimed at the player), lunges a short way (phase 2) and rests (phase 3).
+ */
+function drowned(state: RoomState, e: Enemy, nav: Nav | null): void {
+  const p = state.player;
+  if (e.phase === 0) {
+    if (Math.hypot(p.x - e.x, p.y - e.y) < DROWNED_NEAR) {
+      aimAtPlayer(state, e);
+      e.phase = 1;
+      e.timer = DROWNED_WINDUP;
+      return;
+    }
+    return chase(state, e, ENEMY.drowned.speed, nav);
+  }
+  if (e.phase === 1) {
+    if (--e.timer > 0) return;
+    e.phase = 2;
+    e.timer = DROWNED_LUNGE_TICKS;
+    return;
+  }
+  if (e.phase === 2) {
+    const blocked = dash(e, DROWNED_LUNGE_SPEED * DT, nav);
+    if (--e.timer <= 0 || blocked) {
+      e.phase = 3;
+      e.timer = DROWNED_REST;
+    }
+    return;
+  }
+  if (--e.timer <= 0) e.phase = 0;
+}
+
+/**
+ * Orc Brutamontes: walks at the player but turns toward it slowly (its facing is (vx, vy)),
+ * so circling around gets behind its shield (see shielded).
+ */
+function brute(state: RoomState, e: Enemy, nav: Nav | null): void {
+  const p = state.player;
+  const toward = Math.atan2(p.y - e.y, p.x - e.x);
+  if (e.vx === 0 && e.vy === 0) {
+    e.vx = Math.cos(toward);
+    e.vy = Math.sin(toward);
+  }
+  const now = Math.atan2(e.vy, e.vx);
+  let diff = toward - now;
+  while (diff > Math.PI) diff -= 2 * Math.PI;
+  while (diff < -Math.PI) diff += 2 * Math.PI;
+  const turned = now + clamp(diff, -BRUTE_TURN * DT, BRUTE_TURN * DT);
+  e.vx = Math.cos(turned);
+  e.vy = Math.sin(turned);
+  chase(state, e, ENEMY.brute.speed, nav);
+}
+
+/** A bullet coming from within the brute's shield cone is stopped. */
+function shielded(e: Enemy, b: Bullet): boolean {
+  const speed = Math.hypot(b.vx, b.vy);
+  if (speed === 0) return false;
+  return (-b.vx / speed) * e.vx + (-b.vy / speed) * e.vy > BRUTE_SHIELD;
 }
 
 /** One tick of a dash along (vx, vy); true when a wall or a block cut it short. */

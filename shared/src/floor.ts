@@ -113,11 +113,11 @@ function attachChallenge(rooms: RoomSpec[], at: Map<number, RoomSpec>, key: (gx:
 
 /** The kinds that can fill each enemy slot of a layout. */
 export const ROLE_POOL: Record<Role, EnemyKind[]> = {
-  walker: ['chaser', 'pumpkin'],
+  walker: ['chaser', 'pumpkin', 'slug', 'drowned'],
   shooter: ['shooter', 'skeleton'],
   flyer: ['bat'],
-  heavy: ['orc', 'charger'],
-  swarm: ['tinyZombie'],
+  heavy: ['orc', 'charger', 'brute'],
+  swarm: ['tinyZombie', 'tinySlug'],
 };
 
 /**

@@ -135,7 +135,7 @@ const GREY: [number, number, number] = [0x8a, 0x8a, 0x8a];
 function ref(id: string) {
   const a = assetById(id);
   const o = loadOriginal();
-  const frames = a.frames.map((n) => upscale(originalFrame(o, n), REF_SCALE));
+  const frames = (a.source ?? a.frames).map((n) => upscale(originalFrame(o, n), REF_SCALE));
   const fw = Math.max(...frames.map((f) => f.width)), fh = Math.max(...frames.map((f) => f.height));
   const out = blank(frames.length * fw + (frames.length + 1) * REF_GAP, fh + 2 * REF_GAP);
   for (let i = 0; i < out.width * out.height; i++) out.data.set([...GREY, 255], i * 4);
@@ -175,7 +175,7 @@ function process_(id: string, flag?: string) {
     return;
   }
   const o = loadOriginal();
-  const olds = a.frames.map((n) => originalFrame(o, n));
+  const olds = (a.like ?? a.source ?? a.frames).map((n) => originalFrame(o, n));
   // A flat background painted despite the prompt is removed first.
   const strip = removeBackground(readPng(path.join(RAW, `${id}.png`)));
   let boxes = sliceStrip(strip);
@@ -201,7 +201,7 @@ function process_(id: string, flag?: string) {
 function gif(id: string) {
   const a = assetById(id);
   const o = loadOriginal();
-  const before = a.frames.map((n) => upscale(originalFrame(o, n), 4));
+  const before = (a.source ?? a.frames).map((n) => upscale(originalFrame(o, n), 4));
   const after = a.frames.map((n) => readPng(path.join(FRAMES_DIR, `${n}.png`)));
   writeGif(path.join(RAW, `${id}.gif`), [before, after], 125, 2);
   console.log(`${id}.gif`);
@@ -220,7 +220,7 @@ function compare(...ids: string[]) {
   const rows: Rgba[][] = [];
   for (const id of ids) {
     const a = assetById(id);
-    rows.push(a.frames.map((n) => upscale(originalFrame(o, n), 4)));
+    rows.push((a.source ?? a.frames).map((n) => upscale(originalFrame(o, n), 4)));
     rows.push(a.frames.map((n) => readPng(path.join(FRAMES_DIR, `${n}.png`))));
   }
   const cell = Math.max(...rows.flat().map((f) => Math.max(f.width, f.height))) + 8;

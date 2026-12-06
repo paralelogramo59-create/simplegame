@@ -63,7 +63,8 @@ export interface Player {
 
 export type EnemyKind =
   | 'chaser' | 'bat' | 'shooter' | 'charger' | 'skeleton' | 'tinyZombie' | 'orc' | 'pumpkin'
-  | 'demon' | 'ogre' | 'bigZombie';
+  | 'demon' | 'ogre' | 'bigZombie'
+  | 'slug' | 'tinySlug' | 'drowned' | 'brute';
 
 export interface Enemy {
   id: number;
@@ -94,7 +95,7 @@ export interface Enemy {
  */
 export interface Hazard {
   id: number;
-  kind: 'fire' | 'slam' | 'spit' | 'puddle';
+  kind: 'fire' | 'slam' | 'spit' | 'puddle' | 'trail' | 'flask';
   x: number;
   y: number;
   radius: number;

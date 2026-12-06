@@ -32,6 +32,10 @@ export const ENEMY: Record<EnemyKind, { hp: number; radius: number; speed: numbe
   tinyZombie: { hp: 1, radius: 4, speed: 60 },
   orc: { hp: 6, radius: 7, speed: 25 },
   pumpkin: { hp: 3, radius: 6, speed: 30 },
+  slug: { hp: 5, radius: 7, speed: 18 },
+  tinySlug: { hp: 1, radius: 4, speed: 75 },
+  drowned: { hp: 6, radius: 6, speed: 28 },
+  brute: { hp: 12, radius: 7, speed: 22 },
   demon: { hp: 50, radius: 12, speed: 24 },
   ogre: { hp: 55, radius: 12, speed: 20 },
   bigZombie: { hp: 60, radius: 12, speed: 14 },
@@ -102,6 +106,20 @@ export const SPIT_SPREAD = 30;
 export const PUDDLE_RADIUS = 12;
 export const PUDDLE_TTL = 180;
 export const PUDDLE_TTL_ENRAGED = 270;
+
+/** Lesma Gosmenta: a hurting trail puddle (TRAIL_RADIUS px, TRAIL_TTL ticks) every SLUG_TRAIL_EVERY ticks. */
+export const SLUG_TRAIL_EVERY = 20;
+export const TRAIL_RADIUS = 6;
+export const TRAIL_TTL = 150;
+/** Zumbi Afogado: closer than DROWNED_NEAR it winds up, lunges (px/s, ticks), rests. */
+export const DROWNED_NEAR = 44;
+export const DROWNED_WINDUP = 20;
+export const DROWNED_LUNGE_SPEED = 150;
+export const DROWNED_LUNGE_TICKS = 6;
+export const DROWNED_REST = 40;
+/** Orc Brutamontes: turns toward the player at BRUTE_TURN rad/s; its shield stops bullets coming from within 70 degrees of its facing. */
+export const BRUTE_TURN = 1.2;
+export const BRUTE_SHIELD = Math.cos((70 * Math.PI) / 180);
 
 /** speed and shotSpeed in px/s, fireDelay in ticks, range in px. */
 export const DEFAULT_STATS: Stats = {

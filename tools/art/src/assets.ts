@@ -4,8 +4,12 @@
  */
 export interface Asset {
   id: string;
-  /** Original frame names, in order; the redrawn frames keep these names. */
+  /** Frame names of the redrawn art, in order (for most assets also the original 0x72 names). */
   frames: string[];
+  /** New sprites: the original 0x72 frames the redraw starts from, when the names differ. */
+  source?: string[];
+  /** New sprites: original frames whose size and feet row the result is fitted to (a big boss from a small sprite). */
+  like?: string[];
   /** What the original shows, for the prompt (the model also sees it). */
   subject: string;
   /**
@@ -25,6 +29,29 @@ const anim = (prefix: string) => [0, 1, 2, 3].map((i) => `${prefix}${i}`);
 
 /** A hero's idle (4), run (4) and hit (1) frames in one strip, so all three come out as the same character. */
 const hero = (who: string) => [...anim(`${who}_idle_anim_f`), ...anim(`${who}_run_anim_f`), `${who}_hit_anim_f0`];
+
+/** Frames of one of the new monsters: m_<kind>_f0 to f3. */
+export const monsterFrames = (kind: string) => [0, 1, 2, 3].map((i) => `m_${kind}_f${i}`);
+
+const mon = (kind: string, source: string[], subject: string, like?: string[]): Asset =>
+  ({ id: `m-${kind}`, frames: monsterFrames(kind), source, subject, ...(like ? { like } : {}) });
+const BIG = anim('big_demon_run_anim_f');
+
+/** The nine new enemies and three new bosses, each redrawn from a sprite the game did not use. */
+export const MONSTER_ASSETS: Asset[] = [
+  mon('slug', anim('slug_anim_f'), 'a fat slimy slug creature with a shell-less glistening body and two eye stalks, leaving a wet trail'),
+  mon('tinySlug', anim('tiny_slug_anim_f'), 'a tiny squirming slug with two small eye stalks'),
+  mon('mud', anim('muddy_anim_f'), 'a living heap of brown mud with two angry eyes, dripping'),
+  mon('drowned', ['zombie_anim_f10', 'zombie_anim_f1', 'zombie_anim_f2', 'zombie_anim_f3'], 'a bloated waterlogged zombie head with seaweed and a gaping mouth'),
+  mon('brute', anim('orc_warrior_run_anim_f'), 'a heavy orc warrior with a big round shield on its front and a small horned helmet'),
+  mon('shaman', anim('orc_shaman_run_anim_f'), 'a thin orc shaman in a hooded robe holding a glowing staff with a skull on top'),
+  mon('chort', anim('chort_run_anim_f'), 'a small red horned devil with a pointy tail and a cheeky grin'),
+  mon('wogol', anim('wogol_run_anim_f'), 'a hunched hairy beast with long arms, claws and glowing eyes'),
+  mon('doc', anim('doc_run_anim_f'), 'a plague doctor with a long bird-beak mask, dark hat and a bag of flasks'),
+  mon('necroBoss', anim('necromancer_anim_f'), 'a boss: a huge hooded necromancer in a dark purple robe with a white one-eyed mask, floating skulls around it, twice the size of a normal enemy', BIG),
+  mon('queenSlug', anim('slug_anim_f'), 'a boss: an enormous slug queen with a crown of bones on her slimy body, oozing goo, twice the size of a normal enemy', BIG),
+  mon('chortBoss', anim('chort_run_anim_f'), 'a boss: a gigantic red horned devil with burning hooves and flames on its back, twice the size of a normal enemy', BIG),
+];
 
 export const ASSETS: Asset[] = [
   { id: 'masked_orc_run', frames: anim('masked_orc_run_anim_f'), subject: 'a hunched creature in a green hood wearing a white skull mask, maroon and brown legs' },
@@ -198,7 +225,7 @@ export function tilePrompt(a: Asset): string {
 }
 
 export function assetById(id: string): Asset {
-  const all = [...ASSETS, ...ICON_ASSETS, ...BLOCK_ASSETS];
+  const all = [...ASSETS, ...ICON_ASSETS, ...BLOCK_ASSETS, ...MONSTER_ASSETS];
   const a = all.find((x) => x.id === id);
   if (!a) throw new Error(`no asset ${id}; known: ${all.map((x) => x.id).join(', ')}`);
   return a;

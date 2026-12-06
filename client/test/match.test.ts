@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { VERSION_MISMATCH } from '@simplegame/shared';
-import { buildLine, rivalProgressLine, scoreLine, roundTitle, joinErrorNotice, floorDoneResendDue, reasonLine, createTapConfirm } from '../src/match';
+import { buildLine, rivalProgressLine, scoreLine, roomScoreLine, roundTitle, joinErrorNotice, floorDoneResendDue, reasonLine, createTapConfirm } from '../src/match';
 
 describe('scoreLine', () => {
   it('shows round and score only in best of 3', () => {
@@ -123,5 +123,12 @@ describe('practising', () => {
     expect(practising('floor', 7, null, false)).toBe(false);
     expect(practising('floor', 8, 7, false)).toBe(false);
     expect(practising('countdown', 7, 7, false)).toBe(false);
+  });
+});
+
+describe('roomScoreLine', () => {
+  it('shows the matches each side has won in the room, and nothing before any', () => {
+    expect(roomScoreLine(0, 0)).toBe('');
+    expect(roomScoreLine(2, 1)).toBe('Placar da sala: você 2 x 1');
   });
 });

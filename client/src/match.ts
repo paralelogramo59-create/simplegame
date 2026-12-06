@@ -5,6 +5,11 @@ export function scoreLine(mode: string, round: number, mine: number, theirs: num
   return mode === 'bo3' ? `Rodada ${round} · ${mine} x ${theirs}` : '';
 }
 
+/** The room's scoreboard across rematches: matches won by each side; nothing until a second match could have been played. */
+export function roomScoreLine(mine: number, theirs: number): string {
+  return mine + theirs >= 1 ? `Placar da sala: você ${mine} x ${theirs}` : '';
+}
+
 /** Item names of a build, as the results screen lists them. */
 export function buildLine(items: readonly string[]): string {
   if (items.length === 0) return 'Sem itens';

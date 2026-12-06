@@ -309,6 +309,8 @@ export class DuelRoom extends Room<{ state: DuelState; metadata: { host: string;
     this.state.phase = 'over';
     this.state.winner = winner ?? '';
     this.state.reason = reason;
+    const champion = winner ? this.state.players.get(winner) : undefined;
+    if (champion) champion.series = Math.min(255, champion.series + 1);
   }
 
   private otherThan(sessionId: string): string | null {

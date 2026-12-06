@@ -248,6 +248,20 @@ describe('DuelRoom', () => {
     expect([...room.state.players.values()].map((p) => p.wins)).toEqual([0, 0]);
   });
 
+  it('keeps a scoreboard of matches won in the room across rematches', async () => {
+    const { room, a, b } = await fightingRoom();
+    await knockOut(room, a, b);
+    await until(() => room.state.phase === 'over');
+    const series = () => [a, b].map((c) => room.state.players.get(c.sessionId)!.series);
+    expect(series().reduce((x, y) => x + y, 0)).toBe(1);
+    const first = series();
+    a.send('rematch');
+    b.send('rematch');
+    await until(() => room.state.phase === 'floor');
+    expect(series()).toEqual(first);
+    expect([...room.state.players.values()].map((p) => p.wins)).toEqual([0, 0]);
+  });
+
   it('ends the match when a player leaves during the floor', async () => {
     const { room, a, b } = await floorRoom();
     await b.leave();

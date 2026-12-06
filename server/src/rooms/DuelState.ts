@@ -25,6 +25,8 @@ export const DuelPlayerState = schema({
   connected: t.boolean().default(true),
   /** Round wins in this match. */
   wins: t.uint8().default(0),
+  /** Matches won in this room, kept across rematches (the room's scoreboard). */
+  series: t.uint8().default(0),
   /** This player's floor seed for the current round; each player gets their own floor. */
   seed: t.uint32().default(0),
   /** This round's floor: reported finished, died on it, rooms cleared, validated items. */

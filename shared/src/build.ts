@@ -1,9 +1,18 @@
 import { generateFloor } from './floor';
 import type { ItemId } from './types';
 
-/** The only items a floor offers: the item room's two choices, the boss's item, the challenge room's item. */
+/**
+ * The only items a floor offers: the item room's two choices, the boss's item, the challenge
+ * room's item, then (when the floor has those rooms) the secret room's, the shop's two and the
+ * sacrifice room's.
+ */
 export function reachableItems(seed: number): ItemId[] {
-  return generateFloor(seed).items.slice(0, 4);
+  const f = generateFloor(seed);
+  const [a, b, boss, chest, secret, shopA, shopB, sacrifice] = f.items;
+  return [a, b, boss, chest,
+    ...(f.secretId !== undefined ? [secret] : []),
+    ...(f.shopId !== undefined ? [shopA, shopB] : []),
+    ...(f.sacrificeId !== undefined ? [sacrifice] : [])];
 }
 
 /**
@@ -14,7 +23,7 @@ export function reachableItems(seed: number): ItemId[] {
  */
 export function validateBuild(seed: number, items: unknown): ItemId[] {
   if (!Array.isArray(items)) return [];
-  const [choiceA, choiceB, bossItem, challengeItem] = reachableItems(seed);
+  const [choiceA, choiceB, ...others] = reachableItems(seed);
   const kept: ItemId[] = [];
   let choiceTaken = false;
   for (const item of items) {
@@ -25,7 +34,7 @@ export function validateBuild(seed: number, items: unknown): ItemId[] {
       if (choiceTaken) continue;
       choiceTaken = true;
       kept.push(id);
-    } else if (id === bossItem || id === challengeItem) {
+    } else if (others.includes(id)) {
       kept.push(id);
     }
   }

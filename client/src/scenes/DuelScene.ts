@@ -20,7 +20,7 @@ import { setMood } from '../music';
 import { makeReticle, placeReticle, type Reticle } from '../reticle';
 import { buzz } from '../vibe';
 import { addResult, countsOnLeave, leaveOutcome, localStore, outcomeOf, readRecord, saveRecord, shouldCount, type Outcome } from '../record';
-import { buildLine, createTapConfirm, floorDoneResendDue, joinErrorNotice, practising, reasonLine, rivalProgressLine, roundTitle, scoreLine } from '../match';
+import { buildLine, createTapConfirm, floorDoneResendDue, joinErrorNotice, practising, reasonLine, rivalProgressLine, roomScoreLine, roundTitle, scoreLine } from '../match';
 import { onTap } from '../press';
 import { BLEED, VIEW_H, VIEW_W, WORLD_W, ZOOM, fitCameras, orbScale, uiText } from '../view';
 import { drawBackdrop } from '../backdrop';
@@ -443,6 +443,7 @@ export class DuelScene extends Phaser.Scene {
         this.rematchBtn.setVisible(false);
         this.sub.setText('Esperando o oponente aceitar...');
       } else if (rival.rematch) {
+        this.rematchBtn.setText('Aceitar revanche');
         this.sub.setText('O oponente quer revanche!');
       }
     }
@@ -458,6 +459,7 @@ export class DuelScene extends Phaser.Scene {
     const lines = [
       reason,
       scoreLine(state.mode, state.round, mine?.wins ?? 0, rival?.wins ?? 0).replace(/^Rodada \d+ · /, 'Placar: '),
+      roomScoreLine(mine?.series ?? 0, rival?.series ?? 0),
       `Você: ${buildLine([...(mine?.items ?? [])])}`,
       rival ? `${rival.name}: ${buildLine([...rival.items])}` : '',
     ].filter(Boolean);

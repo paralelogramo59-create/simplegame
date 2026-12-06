@@ -2,12 +2,23 @@ import { describe, it, expect } from 'vitest';
 import { reachableItems, validateBuild, duelHp, generateFloor, ITEMS, type ItemId } from '../src/index';
 
 const SEED = 77;
-const [choiceA, choiceB, bossItem, challengeItem] = reachableItems(SEED);
-const unreachable = (Object.keys(ITEMS) as ItemId[]).find((id) => ![choiceA, choiceB, bossItem, challengeItem].includes(id))!;
+const [choiceA, choiceB, bossItem, challengeItem, ...extras] = reachableItems(SEED);
+const unreachable = (Object.keys(ITEMS) as ItemId[]).find((id) => ![choiceA, choiceB, bossItem, challengeItem, ...extras].includes(id))!;
 
 describe('reachableItems', () => {
-  it('is the two item-room choices, the boss item and the challenge room item', () => {
-    expect(reachableItems(SEED)).toEqual(generateFloor(SEED).items.slice(0, 4));
+  it('is the two item-room choices, the boss item and the challenge room item, then one for each extra room the floor has', () => {
+    expect(reachableItems(SEED).slice(0, 4)).toEqual(generateFloor(SEED).items.slice(0, 4));
+    for (let seed = 1; seed <= 100; seed++) {
+      const f = generateFloor(seed);
+      const n = 4 + (f.secretId !== undefined ? 1 : 0) + (f.shopId !== undefined ? 2 : 0) + (f.sacrificeId !== undefined ? 1 : 0);
+      expect(reachableItems(seed), `seed ${seed}`).toHaveLength(n);
+    }
+  });
+  it('keeps the items of the extra rooms when the build took them', () => {
+    for (let seed = 1; seed <= 100; seed++) {
+      const [a, , boss, , ...ex] = reachableItems(seed);
+      expect(validateBuild(seed, [a, boss, ...ex])).toEqual([a, boss, ...ex]);
+    }
   });
 });
 
@@ -31,8 +42,8 @@ describe('validateBuild', () => {
   it('keeps the challenge item once, with one choice and the boss item', () => {
     expect(validateBuild(SEED, [challengeItem, choiceB, challengeItem, bossItem])).toEqual([challengeItem, choiceB, bossItem]);
   });
-  it('never keeps more than three items', () => {
-    expect(validateBuild(SEED, [choiceA, choiceB, bossItem, challengeItem, choiceA, bossItem, challengeItem, unreachable])).toHaveLength(3);
+  it('never keeps more items than the floor offers (one of the two choices plus every other one)', () => {
+    expect(validateBuild(SEED, [choiceA, choiceB, bossItem, challengeItem, ...extras, choiceA, bossItem, challengeItem, unreachable])).toHaveLength(3 + extras.length);
   });
 });
 

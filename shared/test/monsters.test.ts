@@ -395,3 +395,21 @@ describe('necromancer skeletons and the king', () => {
     expect(king.hp).toBe(ENEMY.kingBoss.hp);
   });
 });
+
+describe('the Biblioteca monsters and new bosses', () => {
+  const calm = () => { const s = createRoom(3, DEFAULT_STATS); s.enemies = []; s.player.invuln = 1e6; return s; };
+  it('every new kind acts for 400 ticks without breaking, and the bosses summon or shoot', () => {
+    for (const kind of ['escriba', 'traca', 'ratKing', 'crocodilo', 'forjador', 'bibliotecario', 'golemLivros'] as const) {
+      const s = calm();
+      spawnEnemy(s, kind, 60, 72);
+      let acted = false;
+      for (let i = 0; i < 400; i++) {
+        step(s, idle, DEFAULT_STATS);
+        if (s.enemyBullets.length > 0 || s.enemies.length > 1 || s.hazards.length > 0) acted = true;
+      }
+      expect(s.enemies[0].hp, kind).toBeGreaterThan(0);
+      expect(Number.isFinite(s.enemies[0].x), kind).toBe(true);
+      if (!['traca'].includes(kind)) expect(acted, kind).toBe(true);
+    }
+  });
+});

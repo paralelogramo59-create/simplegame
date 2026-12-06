@@ -22,13 +22,15 @@ function enterFirstBoss(f: FloorState) {
 }
 
 describe('the boss rush layout', () => {
-  it('is the item room, the six bosses in the order of the seed, then the final boss, each room in the phase of its boss', () => {
+  it('is the item room, six bosses (two of each of the first three phases) in the order of the seed, then the final boss, each room in the phase of its boss', () => {
     const l = rushLayout(5);
     expect(RUSH_BOSSES).toEqual([...PHASE_BOSSES[1], ...PHASE_BOSSES[2], ...PHASE_BOSSES[3]]);
     expect(l.rooms).toHaveLength(8);
     expect(l.rooms[0].kind).toBe('item');
     const order = rushOrder(5);
-    expect(order.slice(0, 6).sort()).toEqual([...RUSH_BOSSES].sort());
+    expect(new Set(order.slice(0, 6)).size).toBe(6);
+    for (const p of [1, 2, 3] as const) expect(order.slice(0, 6).filter((k) => (PHASE_BOSSES[p] as string[]).includes(k))).toHaveLength(2);
+    for (const k of order.slice(0, 6)) expect(RUSH_BOSSES).toContain(k);
     expect(order[6]).toBe(RUSH_FINAL);
     expect(l.rooms.slice(1).map((r) => r.spawns.map((s) => s.kind))).toEqual(order.map((k) => [k]));
     expect(l.rooms.slice(1).map((r) => r.phase)).toEqual(order.map((k) => ([1, 2, 3] as const).find((p) => (PHASE_BOSSES[p] as string[]).includes(k)) ?? 3));

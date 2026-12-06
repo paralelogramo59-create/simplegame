@@ -10,6 +10,14 @@ import {
   DART_SPEED,
   DEMON_RAIN_EVERY,
   KING_FAN_EVERY,
+  CROC_FAN_EVERY,
+  FORGE_RING,
+  GOLEM_INK,
+  GOLEM_SHED,
+  LIBRARIAN_CALL,
+  LIBRARIAN_EVERY,
+  RAT_RING,
+  RAT_SUMMON,
   RAGE_FIRE,
   RAGE_TICKS,
   SHARD_ANGLE,
@@ -117,7 +125,7 @@ export function spawnEnemy(state: RoomState, kind: EnemyKind, x: number, y: numb
     turn(state, e);
     e.timer = BAT_TURN_TICKS;
   }
-  if (kind === 'shooter') e.timer = SHOOTER_DELAY / 2;
+  if (kind === 'shooter' || kind === 'escriba') e.timer = SHOOTER_DELAY / 2;
   if (kind === 'charger') e.timer = CHARGER_REST;
   if (isBoss(kind)) e.timer = BOSS_BURST;
   if (kind === 'kingBoss') e.timer3 = KING_FAN_EVERY;
@@ -125,7 +133,20 @@ export function spawnEnemy(state: RoomState, kind: EnemyKind, x: number, y: numb
     e.timer = DEMON_RING_EVERY;
     e.timer2 = DEMON_RAIN_EVERY;
   }
-  if (kind === 'ogre') {
+  if (kind === 'crocodilo' || kind === 'forjador') e.timer3 = kind === 'crocodilo' ? CROC_FAN_EVERY : FORGE_RING;
+  if (kind === 'ratKing') {
+    e.timer = RAT_RING;
+    e.timer2 = RAT_SUMMON;
+  }
+  if (kind === 'bibliotecario') {
+    e.timer = LIBRARIAN_EVERY;
+    e.timer2 = LIBRARIAN_CALL;
+  }
+  if (kind === 'golemLivros') {
+    e.timer = GOLEM_INK;
+    e.timer2 = GOLEM_SHED;
+  }
+  if (kind === 'ogre' || kind === 'crocodilo' || kind === 'forjador') {
     e.timer = OGRE_REST;
     e.timer2 = OGRE_LEAP_EVERY;
     e.count = 0;

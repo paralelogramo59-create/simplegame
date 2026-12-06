@@ -4,19 +4,19 @@ import {
   type Phase, type Role,
 } from '../src/index';
 
-const PHASES: Phase[] = [1, 2, 3];
+const PHASES: Phase[] = [1, 2, 3, 4];
 const SEEDS = Array.from({ length: 120 }, (_, i) => i + 1);
 
 describe('phaseFor', () => {
-  it('goes one phase deeper each round of a best of 3, and stays on the last', () => {
+  it('goes one phase deeper each round of a best of 3 (three rounds), and stays on the third', () => {
     expect([1, 2, 3, 4, 5].map((r) => phaseFor('bo3', r, 77))).toEqual([1, 2, 3, 3, 3]);
   });
   it('is drawn from the round seed in a single round, the same for both phones and the server', () => {
-    expect([0, 1, 2, 3, 4, 5].map((s) => phaseFor('single', 1, s))).toEqual([1, 2, 3, 1, 2, 3]);
+    expect([0, 1, 2, 3, 4, 5].map((s) => phaseFor('single', 1, s))).toEqual([1, 2, 3, 4, 1, 2]);
     expect(phaseFor('single', 1, 4294967295)).toBe(phaseFor('single', 9, 4294967295));
   });
   it('names the phases', () => {
-    expect(PHASES.map((p) => PHASE_NAME[p])).toEqual(['Porão', 'Esgoto', 'Fornalha']);
+    expect(PHASES.map((p) => PHASE_NAME[p])).toEqual(['Porão', 'Esgoto', 'Fornalha', 'Biblioteca']);
   });
 });
 
@@ -54,7 +54,7 @@ describe('a floor of a phase', () => {
     }
   });
 
-  it('puts one of its two bosses in the boss room', () => {
+  it('puts one of its bosses in the boss room', () => {
     for (const phase of PHASES) {
       const seen = new Set<string>();
       for (const seed of SEEDS) {
@@ -64,7 +64,7 @@ describe('a floor of a phase', () => {
         expect(PHASE_BOSSES[phase]).toContain(spawn.kind);
         seen.add(spawn.kind);
       }
-      expect(seen.size).toBe(2);
+      expect(seen.size).toBe(PHASE_BOSSES[phase].length);
     }
   });
 

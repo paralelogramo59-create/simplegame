@@ -1,7 +1,7 @@
 import { FLOOR_GRID, FLOOR_ROOMS, ROOM_H, ROOM_W, TILE } from './constants';
 import { floorItemPool } from './items';
 import { CHALLENGE_LAYOUTS, ITEM_ROOM_GRID, LAYOUTS, SWARM_OFFSETS, challengeGrid, mirrorGrid, parseGrid } from './layouts';
-import { PHASE_BOSSES, PHASE_ROLE_POOL, BASE_ROLE_POOL, MIN_TIER, type Phase } from './phase';
+import { PHASE_BOSSES, PHASE_ROLE_POOL, BASE_ROLE_POOL, MIN_TIER, PHASES, type Phase } from './phase';
 import { createRng } from './rng';
 import type { Dir, EnemyKind, FloorLayout, Role, RoomSpec } from './types';
 
@@ -116,7 +116,7 @@ function attachChallenge(rooms: RoomSpec[], at: Map<number, RoomSpec>, key: (gx:
 export const ROLE_POOL: Record<Role, EnemyKind[]> = Object.fromEntries(
   (Object.keys(BASE_ROLE_POOL) as Role[]).map((role) => [
     role,
-    [...BASE_ROLE_POOL[role], ...([1, 2, 3] as const).flatMap((p) => PHASE_ROLE_POOL[p][role] ?? [])],
+    [...BASE_ROLE_POOL[role], ...PHASES.flatMap((p) => PHASE_ROLE_POOL[p][role] ?? [])],
   ]),
 ) as Record<Role, EnemyKind[]>;
 

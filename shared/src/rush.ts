@@ -1,28 +1,32 @@
 import { ROOM_H, ROOM_W } from './constants';
 import { floorItemPool } from './items';
 import { createRng } from './rng';
-import { PHASE_BOSSES, type Phase } from './phase';
+import { PHASE_BOSSES, PHASES, type Phase } from './phase';
 import type { Dir, EnemyKind, FloorLayout, RoomSpec } from './types';
 
-/** The six bosses of a boss rush's shuffled part: the Porão's two, the Esgoto's two, the Fornalha's two. */
+/** Every boss a rush can draw: three of the Porão, the Esgoto and the Fornalha (two of each phase are drawn). */
 export const RUSH_BOSSES: readonly EnemyKind[] = [...PHASE_BOSSES[1], ...PHASE_BOSSES[2], ...PHASE_BOSSES[3]];
 /** The last boss of every rush: the hardest of all. */
 export const RUSH_FINAL: EnemyKind = 'kingBoss';
 
 /** The phase a boss belongs to (its room's look); the final boss lives in the Fornalha. */
 export function bossPhase(kind: EnemyKind): Phase {
-  return ([1, 2, 3] as const).find((p) => PHASE_BOSSES[p].includes(kind)) ?? 3;
+  return PHASES.find((p) => PHASE_BOSSES[p].includes(kind)) ?? 3;
 }
 
-/** The bosses of one rush in order: the six shuffled by the seed, then the final one. */
+/** The bosses of one rush in order: two drawn from each of the first three phases, shuffled by the seed, then the final one. */
 export function rushOrder(seed: number): EnemyKind[] {
   const rng = createRng(seed ^ 0x5bd1e995);
-  const order = [...RUSH_BOSSES];
-  for (let i = order.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
-    [order[i], order[j]] = [order[j], order[i]];
-  }
-  return [...order, RUSH_FINAL];
+  const shuffle = <T>(list: readonly T[]): T[] => {
+    const out = [...list];
+    for (let i = out.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      [out[i], out[j]] = [out[j], out[i]];
+    }
+    return out;
+  };
+  const picked = ([1, 2, 3] as const).flatMap((p) => shuffle(PHASE_BOSSES[p]).slice(0, 2));
+  return [...shuffle(picked), RUSH_FINAL];
 }
 
 /**

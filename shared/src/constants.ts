@@ -45,13 +45,21 @@ export const ENEMY: Record<EnemyKind, { hp: number; radius: number; speed: numbe
   queenSlug: { hp: 65, radius: 12, speed: 14 },
   chortBoss: { hp: 60, radius: 12, speed: 0 },
   kingBoss: { hp: 100, radius: 13, speed: 22 },
+  escriba: { hp: 5, radius: 6, speed: 30 },
+  traca: { hp: 2, radius: 4, speed: 50 },
+  ratKing: { hp: 58, radius: 12, speed: 24 },
+  crocodilo: { hp: 60, radius: 12, speed: 0 },
+  forjador: { hp: 62, radius: 12, speed: 20 },
+  bibliotecario: { hp: 60, radius: 12, speed: 14 },
+  golemLivros: { hp: 66, radius: 12, speed: 14 },
   demon: { hp: 50, radius: 12, speed: 24 },
   ogre: { hp: 55, radius: 12, speed: 20 },
   bigZombie: { hp: 60, radius: 12, speed: 14 },
 };
 
 /** One of these guards each floor's last room. */
-export const BOSS_KINDS: readonly EnemyKind[] = ['demon', 'ogre', 'bigZombie', 'necroBoss', 'queenSlug', 'chortBoss', 'kingBoss'];
+export const BOSS_KINDS: readonly EnemyKind[] = ['demon', 'ogre', 'bigZombie', 'necroBoss', 'queenSlug', 'chortBoss', 'kingBoss',
+  'ratKing', 'crocodilo', 'forjador', 'bibliotecario', 'golemLivros'];
 export const isBoss = (kind: EnemyKind): boolean => BOSS_KINDS.includes(kind);
 
 export const BAT_TURN_TICKS = 30;
@@ -143,6 +151,22 @@ export const KING_FAN_EVERY = 70;
 export const KING_FAN_EVERY_ENRAGED = 45;
 export const KING_FAN_SHOTS = 5;
 export const KING_FAN_SHOTS_ENRAGED = 7;
+/** Rei Rato: a ring every RAT_RING ticks and tiny zombies raised every RAT_SUMMON (never more than RAT_CAP). Jacaré: an aimed fan of CROC_FAN_SHOTS every CROC_FAN_EVERY on top of its dashes. Ferreiro: a ring every FORGE_RING on top of the Ogro's leaps. */
+export const RAT_RING = 80;
+export const RAT_RING_ENRAGED = 55;
+export const RAT_SUMMON = 200;
+export const RAT_SUMMON_ENRAGED = 130;
+export const RAT_CAP = 3;
+export const CROC_FAN_EVERY = 90;
+export const CROC_FAN_SHOTS = 3;
+export const FORGE_RING = 140;
+export const FORGE_RING_ENRAGED = 90;
+export const LIBRARIAN_EVERY = 80;
+export const LIBRARIAN_EVERY_ENRAGED = 55;
+export const LIBRARIAN_CALL = 260;
+export const GOLEM_INK = 70;
+export const GOLEM_INK_ENRAGED = 45;
+export const GOLEM_SHED = 170;
 /** The skeletons a necromancer raises have one hit point: the boss raises them often. */
 export const NECRO_SKELETON_HP = 1;
 /** Boss rush: the health of the boss in room 1, 2, ... 7, whatever the kind (the shuffle must never make a boss weaker than the one before). */

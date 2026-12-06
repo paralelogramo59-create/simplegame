@@ -61,22 +61,22 @@ describe('hazards', () => {
 });
 
 describe('bosses', () => {
-  it('are the demon, the ogre, the big zombie the three newer bosses and the king', () => {
-    expect([...BOSS_KINDS].sort()).toEqual(['bigZombie', 'chortBoss', 'demon', 'kingBoss', 'necroBoss', 'ogre', 'queenSlug']);
+  it('are the old and new bosses and the king', () => {
+    expect([...BOSS_KINDS].sort()).toEqual(['bibliotecario', 'bigZombie', 'chortBoss', 'crocodilo', 'demon', 'forjador', 'golemLivros', 'kingBoss', 'necroBoss', 'ogre', 'queenSlug', 'ratKing']);
     for (const kind of BOSS_KINDS) expect(isBoss(kind)).toBe(true);
     expect(isBoss('chaser')).toBe(false);
   });
   it('each floor picks one, and every boss shows up across floors', () => {
     const seen = new Set<string>();
     for (let seed = 1; seed <= 60; seed++) {
-      for (const phase of [1, 2, 3] as const) {
+      for (const phase of [1, 2, 3, 4] as const) {
         const f = generateFloor(seed, phase);
         const [spawn] = f.rooms[f.bossId].spawns;
         expect(isBoss(spawn.kind)).toBe(true);
         seen.add(spawn.kind);
       }
     }
-    expect(seen.size).toBe(6);
+    expect(seen.size).toBe(BOSS_KINDS.length - 1);
   });
   it('becomes enraged the tick its health drops to half', () => {
     const s = room();

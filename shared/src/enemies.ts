@@ -1,5 +1,7 @@
 /** Enemy and boss behaviours: what each kind does on a tick of a room (sim.ts runs the tick). */
 import {
+  RAT_RING, RAT_RING_ENRAGED, RAT_SUMMON, RAT_SUMMON_ENRAGED, RAT_CAP, CROC_FAN_EVERY, CROC_FAN_SHOTS, FORGE_RING, FORGE_RING_ENRAGED,
+  LIBRARIAN_EVERY, LIBRARIAN_EVERY_ENRAGED, LIBRARIAN_CALL, GOLEM_INK, GOLEM_INK_ENRAGED, GOLEM_SHED,
   BAT_TURN_TICKS,
   BIG_ZOMBIE_FIRE,
   BIG_ZOMBIE_GOO,
@@ -159,6 +161,12 @@ export function actEnemies(state: RoomState, nav: Nav | null): void {
     else if (e.kind === 'queenSlug') queenSlug(state, e, nav);
     else if (e.kind === 'chortBoss') chortBoss(state, e);
     else if (e.kind === 'kingBoss') kingBoss(state, e);
+    else if (e.kind === 'escriba') shoot(state, e);
+    else if (e.kind === 'traca') chase(state, e, ENEMY.traca.speed, nav);
+    else if (e.kind === 'ratKing') ratKing(state, e, nav);
+    else if (e.kind === 'crocodilo' || e.kind === 'forjador') smith(state, e, nav);
+    else if (e.kind === 'bibliotecario') librarian(state, e, nav);
+    else if (e.kind === 'golemLivros') bookGolem(state, e, nav);
     else if (e.kind === 'orc') chase(state, e, e.enraged ? ENEMY.orc.speed * 2 : ENEMY.orc.speed, nav);
     else if (isBoss(e.kind)) boss(state, e);
   }
@@ -168,6 +176,7 @@ export function actEnemies(state: RoomState, nav: Nav | null): void {
 export const PUSHABLE: ReadonlySet<EnemyKind> = new Set<EnemyKind>([
   'chaser', 'charger', 'skeleton', 'tinyZombie', 'orc', 'pumpkin', 'demon', 'ogre', 'bigZombie',
   'slug', 'tinySlug', 'drowned', 'brute', 'mud', 'shaman', 'chort', 'wogol', 'necroBoss', 'queenSlug', 'chortBoss', 'kingBoss',
+  'ratKing', 'crocodilo', 'forjador', 'bibliotecario', 'golemLivros',
 ]);
 /** How far a pushed enemy may sink into the player: enough to touch (and hurt), never enough to cover them. */
 export const CONTACT_DEPTH = 1;
@@ -390,6 +399,69 @@ export function ogre(state: RoomState, e: Enemy, nav: Nav | null): void {
   for (let i = 0; i < n; i++) enemyShot(state, e, aim + (i - (n - 1) / 2) * OGRE_FAN_SPREAD, ENEMY_SHOT_SPEED);
   e.phase = 0;
   e.timer = OGRE_REST;
+}
+
+/** Rei Rato: chases the player, throws a ring of shots and raises tiny zombies (never more than RAT_CAP); enraged: both come faster. */
+export function ratKing(state: RoomState, e: Enemy, nav: Nav | null): void {
+  chase(state, e, ENEMY.ratKing.speed, nav);
+  const enraged = e.enraged === true;
+  if (--e.timer <= 0) {
+    for (let i = 0; i < BOSS_SHOTS; i++) enemyShot(state, e, (i * 2 * Math.PI) / BOSS_SHOTS, BOSS_SHOT_SPEED);
+    e.timer = enraged ? RAT_RING_ENRAGED : RAT_RING;
+  }
+  if (--e.timer2! <= 0) {
+    e.timer2 = enraged ? RAT_SUMMON_ENRAGED : RAT_SUMMON;
+    if (state.enemies.filter((o) => o.kind === 'tinyZombie').length < RAT_CAP) spawnBeside(state, e, 'tinyZombie');
+  }
+}
+
+/**
+ * Jacaré and Ferreiro: the Ogro's dashes and leaps (timers 1 and 2, `count`) with a second
+ * attack on timer 3 while it stands on the ground: the Jacaré fires an aimed fan, the
+ * Ferreiro a ring of shots. Enraged, the Ferreiro hammers faster.
+ */
+export function smith(state: RoomState, e: Enemy, nav: Nav | null): void {
+  ogre(state, e, nav);
+  if (e.phase === 3 || --e.timer3! > 0) return;
+  if (e.kind === 'crocodilo') {
+    const aim = Math.atan2(state.player.y - e.y, state.player.x - e.x);
+    for (let i = 0; i < CROC_FAN_SHOTS; i++) enemyShot(state, e, aim + (i - (CROC_FAN_SHOTS - 1) / 2) * OGRE_FAN_SPREAD, ENEMY_SHOT_SPEED);
+    e.timer3 = CROC_FAN_EVERY;
+    return;
+  }
+  for (let i = 0; i < BOSS_SHOTS; i++) enemyShot(state, e, (i * 2 * Math.PI) / BOSS_SHOTS, BOSS_SHOT_SPEED);
+  e.timer3 = e.enraged ? FORGE_RING_ENRAGED : FORGE_RING;
+}
+
+/** Bibliotecário: walks slowly at the player throwing a fan of five books every LIBRARIAN_EVERY ticks and calling a scribe (never more than two). */
+export function librarian(state: RoomState, e: Enemy, nav: Nav | null): void {
+  chase(state, e, ENEMY.bibliotecario.speed, nav);
+  const enraged = e.enraged === true;
+  if (--e.timer <= 0) {
+    const aim = Math.atan2(state.player.y - e.y, state.player.x - e.x);
+    const n = enraged ? 7 : 5;
+    for (let i = 0; i < n; i++) enemyShot(state, e, aim + (i - (n - 1) / 2) * OGRE_FAN_SPREAD, ENEMY_SHOT_SPEED);
+    e.timer = enraged ? LIBRARIAN_EVERY_ENRAGED : LIBRARIAN_EVERY;
+  }
+  if (--e.timer2! <= 0) {
+    e.timer2 = LIBRARIAN_CALL;
+    if (state.enemies.filter((o) => o.kind === 'escriba').length < 2) spawnBeside(state, e, 'escriba');
+  }
+}
+
+/** Golem de Livros: chases the player, drops warned ink puddles under them and sheds bookworms (never more than four). */
+export function bookGolem(state: RoomState, e: Enemy, nav: Nav | null): void {
+  chase(state, e, ENEMY.golemLivros.speed, nav);
+  const enraged = e.enraged === true;
+  if (--e.timer <= 0) {
+    const p = state.player;
+    state.hazards.push({ id: state.nextId++, kind: 'flask', x: p.x, y: p.y, radius: 14, warn: 30, ttl: 1, damage: 1, puddleTtl: enraged ? 300 : 180 });
+    e.timer = enraged ? GOLEM_INK_ENRAGED : GOLEM_INK;
+  }
+  if (--e.timer2! <= 0) {
+    e.timer2 = GOLEM_SHED;
+    if (state.enemies.filter((o) => o.kind === 'traca').length < 4) spawnBeside(state, e, 'traca');
+  }
 }
 
 /** Lesma Gosmenta: crawls at the player leaving a hurting trail puddle behind it. */

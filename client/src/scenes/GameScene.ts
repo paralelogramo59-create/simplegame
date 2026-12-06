@@ -140,6 +140,8 @@ export class GameScene extends Phaser.Scene {
   private enemyHp = new Map<number, number>();
   /** Bosses already seen in their second phase (the flash plays once). */
   private enragedIds = new Set<number>();
+  /** Bosses already seen in their third stage. */
+  private standIds = new Set<number>();
   /** Hazard circles on the floor, by hazard id, with the warning ticks last seen. */
   private hazardViews = new Map<number, { view: Phaser.GameObjects.Arc; warn: number; kind: string; x: number; y: number }>();
   /** Escudo's bubble around the player. */
@@ -431,6 +433,7 @@ export class GameScene extends Phaser.Scene {
     for (const hv of this.hazardViews.values()) hv.view.destroy();
     this.hazardViews.clear();
     this.enragedIds.clear();
+    this.standIds.clear();
     this.airIds.clear();
     for (const ring of this.slamRings.values()) ring.destroy();
     this.slamRings.clear();
@@ -623,6 +626,13 @@ export class GameScene extends Phaser.Scene {
         this.cameras.main.shake(220, 0.008);
         play('enrage');
       }
+      if (e.lastStand && !this.standIds.has(e.id)) {
+        // Third stage: a harder flash and shake, once.
+        this.standIds.add(e.id);
+        this.flashes.set(e.id, FLASH_FRAMES * 6);
+        this.cameras.main.flash(120, 255, 90, 60).shake(320, 0.012);
+        play('enrage');
+      }
       // Only the big leapers (the ogre, Capetão) have a landing ring; a mud heap under the floor or a
       // hopping chort is just see-through or a little off the ground.
       const leaps = e.air === true && (e.kind === 'ogre' || e.kind === 'chortBoss');
@@ -811,7 +821,7 @@ ${ITEMS[pick.item].text}
     const w = 420, x = (VIEW_W - w) / 2, y = 72;
     const fill = bossBarFill(boss.hp, boss.maxHp ?? ENEMY[boss.kind].hp);
     this.bossBar.fillStyle(0x1b1420, 0.85).fillRect(x - 3, y - 3, w + 6, 20);
-    this.bossBar.fillStyle(boss.enraged ? 0xff5a3a : 0xc83a3a, 1).fillRect(x, y, w * fill, 14);
+    this.bossBar.fillStyle(boss.lastStand ? 0xffe08a : boss.enraged ? 0xff5a3a : 0xc83a3a, 1).fillRect(x, y, w * fill, 14);
     this.bossBar.lineStyle(2, 0xffe08a, 0.9).strokeRect(x - 3, y - 3, w + 6, 20);
   }
 

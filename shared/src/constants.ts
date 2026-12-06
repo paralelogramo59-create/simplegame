@@ -167,6 +167,10 @@ export const LIBRARIAN_CALL = 260;
 export const GOLEM_INK = 70;
 export const GOLEM_INK_ENRAGED = 45;
 export const GOLEM_SHED = 170;
+/** Third stage of every boss: a burst of LAST_STAND_BURST shots as it begins, then a ring of LAST_STAND_RING every LAST_STAND_EVERY ticks. */
+export const LAST_STAND_BURST = 12;
+export const LAST_STAND_RING = 8;
+export const LAST_STAND_EVERY = 110;
 /** The skeletons a necromancer raises have one hit point: the boss raises them often. */
 export const NECRO_SKELETON_HP = 1;
 /** Boss rush: the health of the boss in room 1, 2, ... 7, whatever the kind (the shuffle must never make a boss weaker than the one before). */

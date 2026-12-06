@@ -1,6 +1,6 @@
 /** Enemy and boss behaviours: what each kind does on a tick of a room (sim.ts runs the tick). */
 import {
-  RAT_RING, RAT_RING_ENRAGED, RAT_SUMMON, RAT_SUMMON_ENRAGED, RAT_CAP, CROC_FAN_EVERY, CROC_FAN_SHOTS, FORGE_RING, FORGE_RING_ENRAGED,
+  LAST_STAND_BURST, LAST_STAND_EVERY, LAST_STAND_RING, RAT_RING, RAT_RING_ENRAGED, RAT_SUMMON, RAT_SUMMON_ENRAGED, RAT_CAP, CROC_FAN_EVERY, CROC_FAN_SHOTS, FORGE_RING, FORGE_RING_ENRAGED,
   LIBRARIAN_EVERY, LIBRARIAN_EVERY_ENRAGED, LIBRARIAN_CALL, GOLEM_INK, GOLEM_INK_ENRAGED, GOLEM_SHED,
   BAT_TURN_TICKS,
   BIG_ZOMBIE_FIRE,
@@ -169,7 +169,23 @@ export function actEnemies(state: RoomState, nav: Nav | null): void {
     else if (e.kind === 'golemLivros') bookGolem(state, e, nav);
     else if (e.kind === 'orc') chase(state, e, e.enraged ? ENEMY.orc.speed * 2 : ENEMY.orc.speed, nav);
     else if (isBoss(e.kind)) boss(state, e);
+    if (isBoss(e.kind)) lastStand(state, e);
   }
+}
+
+/** A boss's third stage (a quarter of its health left): one burst, then a slow ring. */
+export function lastStand(state: RoomState, e: Enemy): void {
+  if (!e.lastStand) {
+    if (!e.enraged || e.hp > (e.maxHp ?? ENEMY[e.kind].hp) / 4) return;
+    e.lastStand = true;
+    e.stand = LAST_STAND_EVERY;
+    for (let i = 0; i < LAST_STAND_BURST; i++) enemyShot(state, e, (i * 2 * Math.PI) / LAST_STAND_BURST, BOSS_SHOT_SPEED);
+    return;
+  }
+  e.stand = (e.stand ?? LAST_STAND_EVERY) - 1;
+  if (e.stand > 0) return;
+  e.stand = LAST_STAND_EVERY;
+  for (let i = 0; i < LAST_STAND_RING; i++) enemyShot(state, e, (i * 2 * Math.PI) / LAST_STAND_RING, BOSS_SHOT_SPEED);
 }
 
 /** Ground enemies that get pushed apart. Shooters stand their ground; bats fly over everything. */

@@ -92,6 +92,10 @@ export interface Enemy {
   phase: number;
   /** Second phase: set once when health first drops to half (bosses, the masked orc). */
   enraged?: boolean;
+  /** Third stage: set once when a boss's health first drops to a quarter; it then rings the room with shots on top of its own attacks. */
+  lastStand?: boolean;
+  /** Ticks until the next last-stand ring. */
+  stand?: number;
   /** Brute: the tick its shield last stopped a shot (for a clang). */
   blockedAt?: number;
   /** Health it spawned with when a phase scaled it (else the kind's base): the second phase starts at half of this. */

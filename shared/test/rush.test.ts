@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  PHASE_BOSSES, RUSH_BOSSES, TICK_RATE, createRushFloor, rushLayout, stepFloor, enterRoom,
+  PHASE_BOSSES, RUSH_BOSSES, TICK_RATE, createRushFloor, rushLayout, stepFloor,
   type FloorState, type Input,
 } from '../src/index';
 
@@ -82,12 +82,28 @@ describe('a boss rush run', () => {
     expect(f.finished).toBe(true);
   });
 
-  it('time keeps counting across rooms, so the run has one clock', () => {
+  it('time keeps counting across rooms, so the run has one clock, and stops where the run ends', () => {
     const f = createRushFloor(5);
     enterFirstBoss(f);
-    const t = f.room.tick;
+    f.room.enemies = [];
+    stepFloor(f, idle);
+    const before = f.room.tick;
+    take(f, 'item');
+    take(f, 'exit');
+    expect(f.roomId).toBe(2);
+    expect(f.room.tick).toBeGreaterThan(before);
     for (let i = 0; i < TICK_RATE; i++) stepFloor(f, idle);
-    expect(f.room.tick).toBe(t + TICK_RATE);
+    for (let id = 2; id <= 6; id++) {
+      f.room.enemies = [];
+      stepFloor(f, idle);
+      if (id < 6) take(f, 'item');
+      take(f, 'exit');
+    }
+    expect(f.finished).toBe(true);
+    const at = f.finishedAt!;
+    for (let i = 0; i < 4; i++) stepFloor(f, idle);
+    expect(f.finishedAt).toBe(at);
+    expect(f.room.tick).toBeGreaterThan(at);
   });
 
   it('dying ends the run where it is', () => {
@@ -99,10 +115,24 @@ describe('a boss rush run', () => {
     expect(f.room.player.hp).toBe(0);
   });
 
-  it('there is no way back to an earlier room once a boss room is entered', () => {
+  it('the door out of the item room stays shut until an item is taken', () => {
+    const f = createRushFloor(5);
+    // Holding right from the start reaches the door in about 1.4 s.
+    for (let i = 0; i < 120; i++) stepFloor(f, { ...idle, moveX: 1 });
+    expect(f.roomId).toBe(0);
+    expect(f.items).toHaveLength(0);
+  });
+
+  it('there is no door back from a boss room', () => {
     const f = createRushFloor(5);
     enterFirstBoss(f);
-    expect(f.layout.rooms[1].doors).toEqual({});
-    void enterRoom;
+    f.room.enemies = [];
+    stepFloor(f, idle);
+    for (const dir of ['left', 'right', 'up', 'down'] as const) {
+      f.room.player.x = { left: 24, right: 216, up: 120, down: 120 }[dir];
+      f.room.player.y = { left: 72, right: 72, up: 24, down: 120 }[dir];
+      for (let i = 0; i < 6; i++) stepFloor(f, { ...idle, moveX: dir === 'left' ? -1 : dir === 'right' ? 1 : 0, moveY: dir === 'up' ? -1 : dir === 'down' ? 1 : 0 });
+    }
+    expect(f.roomId).toBe(1);
   });
 });

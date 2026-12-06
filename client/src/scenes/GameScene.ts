@@ -162,7 +162,7 @@ export class GameScene extends Phaser.Scene {
     const seed = data.seed ?? (Date.now() >>> 0);
     // Online, the match says which phase; training draws it from the seed. A boss rush
     // changes it room by room (each room says its own).
-    this.phase = data.phase ?? phaseFor('single', 0, seed);
+    this.phase = this.rush ? 1 : data.phase ?? phaseFor('single', 0, seed);
     this.currentPhase = this.phase;
     this.backdropPhase = this.phase;
     this.floor = this.rush ? createRushFloor(seed) : createFloor(seed, this.phase);
@@ -377,9 +377,10 @@ export class GameScene extends Phaser.Scene {
     const f = this.floor;
     const beaten = f.cleared.filter((c, i) => c && f.layout.rooms[i].kind === 'rush').length;
     const total = f.layout.rooms.length - 1;
-    const time = formatTime(f.room.tick);
+    const ticks = f.finishedAt ?? f.room.tick;
+    const time = formatTime(ticks);
     const lines = [`Chefes vencidos: ${beaten}/${total}  ·  Tempo: ${time}`];
-    if (!dead) lines.push(saveIfBest(localStore(), f.room.tick) ? 'Novo recorde!' : `Melhor tempo: ${formatTime(readBest(localStore()) ?? f.room.tick)}`);
+    if (!dead) lines.push(saveIfBest(localStore(), ticks) ? 'Novo recorde!' : `Melhor tempo: ${formatTime(readBest(localStore()) ?? ticks)}`);
     else {
       const best = readBest(localStore());
       if (best !== null) lines.push(`Melhor tempo: ${formatTime(best)}`);

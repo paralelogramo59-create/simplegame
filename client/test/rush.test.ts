@@ -34,5 +34,7 @@ describe('the best boss rush time', () => {
     const bad = { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('blocked'); } };
     expect(readBest(bad)).toBeNull();
     expect(() => saveIfBest(bad, 100)).not.toThrow();
+    expect(saveIfBest(bad, 100)).toBe(false);
+    expect(saveIfBest(null, 100)).toBe(false);
   });
 });

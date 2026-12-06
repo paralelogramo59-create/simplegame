@@ -38,6 +38,8 @@ export interface FloorState {
   /** Challenge rooms whose button was pressed: traps off, reward given. */
   solved: boolean[];
   finished: boolean;
+  /** The room tick on which the floor was finished (a run's exact length). */
+  finishedAt?: number;
 }
 
 export function createFloor(seed: number, phase: Phase = 1): FloorState {
@@ -140,6 +142,8 @@ export function stepFloor(f: FloorState, input: Input): void {
   pressButton(f);
   collectPickups(f);
   if (f.finished || !f.cleared[f.roomId]) return;
+  // In a boss rush there is no way back to the item room: the door stays shut until an item is taken.
+  if (f.layout.rush && room.pickups.some((p) => p.kind === 'item')) return;
   const doors = f.layout.rooms[f.roomId].doors;
   for (const dir of DIRS) {
     const next = doors[dir];
@@ -220,7 +224,10 @@ function collectPickups(f: FloorState): void {
     // In a boss rush the ladder leads to the next boss until the last one.
     if (!itemLeft) {
       if (f.layout.rush && f.roomId < f.layout.rooms.length - 1) advance = true;
-      else f.finished = true;
+      else {
+        f.finished = true;
+        f.finishedAt = f.room.tick;
+      }
     }
     return true;
   });

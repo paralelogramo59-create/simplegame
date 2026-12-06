@@ -24,8 +24,12 @@ export function readBest(storage: Pick<Storage, 'getItem'> | null): number | nul
 export function saveIfBest(storage: Pick<Storage, 'getItem' | 'setItem'> | null, ticks: number): boolean {
   const best = readBest(storage);
   if (best !== null && best <= ticks) return false;
+  // Nothing to keep it in: no record to announce.
+  if (!storage) return false;
   try {
-    storage?.setItem(KEY, String(ticks));
-  } catch { /* not persisted */ }
+    storage.setItem(KEY, String(ticks));
+  } catch {
+    return false;
+  }
   return true;
 }

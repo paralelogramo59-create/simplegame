@@ -16,11 +16,10 @@ export const BOT_LEVELS: readonly BotLevel[] = ['facil', 'normal', 'dificil'];
 export const LEVEL_PARAMS: Record<BotLevel, { reaction: number; aimError: number }> = {
   facil: { reaction: 12, aimError: 0.35 },
   normal: { reaction: 6, aimError: 0.12 },
-  dificil: { reaction: 2, aimError: 0.04 },
+  // Difícil aims from the rival's position as of this tick; it watches DIFICIL_WATCH ticks of it to read its pace.
+  dificil: { reaction: 0, aimError: 0.04 },
 };
-/** Kept for callers that only know the Normal bot. */
-export const BOT_REACTION = LEVEL_PARAMS.normal.reaction;
-export const BOT_AIM_ERROR = LEVEL_PARAMS.normal.aimError;
+export const DIFICIL_WATCH = 10;
 
 /** Fácil only fires in bursts: this many ticks aiming, then as many resting. */
 export const FACIL_BURST = 20;
@@ -95,7 +94,7 @@ export function botInput(bot: Bot, sim: DuelSim, selfId: string): Input {
   const { reaction, aimError } = LEVEL_PARAMS[bot.level];
   const hard = bot.level === 'dificil';
   bot.seen.push({ x: rival.x, y: rival.y });
-  if (bot.seen.length > reaction + 1) bot.seen.shift();
+  if (bot.seen.length > (hard ? DIFICIL_WATCH : reaction + 1)) bot.seen.shift();
   const stuck = bot.last !== undefined && Math.hypot(me.x - bot.last.x, me.y - bot.last.y) < 0.3;
   bot.last = { x: me.x, y: me.y };
   if (--bot.sideTimer <= 0 || stuck) {
@@ -118,10 +117,11 @@ export function botInput(bot: Bot, sim: DuelSim, selfId: string): Input {
   const old = bot.seen[0];
   let aimAt: Point = old;
   if (hard) {
-    // The rival's pace from what it has seen; aim where the shot and the rival will meet.
+    // The rival's average pace over what it has watched (one tick of it is too jumpy against a
+    // wiggling stick); aim where the shot and the rival will meet.
     const newest = bot.seen[bot.seen.length - 1];
-    const prev = bot.seen[Math.max(0, bot.seen.length - 2)];
-    const v = { x: newest.x - prev.x, y: newest.y - prev.y };
+    const span = Math.max(1, bot.seen.length - 1);
+    const v = { x: (newest.x - bot.seen[0].x) / span, y: (newest.y - bot.seen[0].y) / span };
     const now = clampTo({ x: newest.x, y: newest.y });
     const beam = me.stats.shot === 'laser' || me.stats.shot === 'raio' || me.stats.shot === 'botijao';
     aimAt = beam ? now : interceptAim(me, now, v, me.stats.shotSpeed * DT, ARENA_BOUNDS);
@@ -153,7 +153,9 @@ function dodge(sim: DuelSim, me: Point, selfId: string): Point {
     const speed2 = vx * vx + vy * vy;
     if (speed2 === 0) continue;
     const rx = b.x - me.x, ry = b.y - me.y;
-    const t = Math.min(DODGE_TICKS, Math.max(0, -(rx * vx + ry * vy) / speed2));
+    // A shot that is already moving away cannot hit.
+    if (rx * vx + ry * vy >= 0) continue;
+    const t = Math.min(DODGE_TICKS, -(rx * vx + ry * vy) / speed2);
     if (Math.hypot(rx + vx * t, ry + vy * t) >= DODGE_MISS) continue;
     const len = Math.sqrt(speed2);
     const px = -vy / len, py = vx / len;

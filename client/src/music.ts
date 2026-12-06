@@ -4,6 +4,7 @@
  * effects. "Som" off silences it too; "Música" off silences only the music.
  */
 import { audioContext, isMuted } from './sfx';
+import { settings } from './settings';
 
 export type Mood = 'calm' | 'duel' | 'sewer' | 'forge' | 'library';
 
@@ -173,7 +174,7 @@ function fadeOut() {
 
 /** Schedules the notes due in the next look-ahead window on the given audio context. */
 export function scheduleMusic(ctx: AudioContext): void {
-  if (!mood || !musicAudible(isMuted(), musicOn) || ctx.state !== 'running') {
+  if (!mood || !musicAudible(isMuted(), musicOn) || settings().music <= 0 || ctx.state !== 'running') {
     fadeOut();
     return;
   }
@@ -198,7 +199,7 @@ export function scheduleMusic(ctx: AudioContext): void {
 function playNote(ctx: AudioContext, out: GainNode, v: Voice, hz: number, at: number, dur: number) {
   const gain = ctx.createGain();
   gain.gain.setValueAtTime(0.0001, at);
-  gain.gain.exponentialRampToValueAtTime(v.vol, at + 0.01);
+  gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, v.vol * settings().music), at + 0.01);
   gain.gain.exponentialRampToValueAtTime(0.0001, at + dur);
   gain.connect(out);
   const osc = ctx.createOscillator();

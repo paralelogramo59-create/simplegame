@@ -10,6 +10,8 @@ import { isMusicOn, setMood, setMusicOn } from '../music';
 import { onTap as onPress } from '../press';
 import { BLEED, VIEW_H, VIEW_W, fitCameras, uiText } from '../view';
 import { RUSH_LEVELS } from '@simplegame/shared';
+import { ACHIEVEMENTS, readUnlocked } from '../achievements';
+import { STICK_SIZES, VOLUMES, nextIn, settings, updateSettings } from '../settings';
 
 const NICK_KEY = 'simplegame.nick';
 const MAX_LISTED = 5;
@@ -68,6 +70,8 @@ export class MenuScene extends Phaser.Scene {
     this.drawCard();
     this.drawIcons();
     this.button(VIEW_W - 130, VIEW_H - 40, 'Como jogar', 24, () => this.showHelp()).setDepth(6);
+    this.button(VIEW_W - 130, VIEW_H - 92, 'Opções', 24, () => this.showOptions()).setDepth(6);
+    this.button(VIEW_W - 290, VIEW_H - 40, 'Conquistas', 24, () => this.showAchievements()).setDepth(6);
 
     this.onlinePanel = this.buildOnlinePanel();
     this.soloPanel = this.buildSoloPanel();
@@ -140,6 +144,50 @@ export class MenuScene extends Phaser.Scene {
       close.destroy();
     });
     close.setDepth(201);
+  }
+
+  /** The local achievements: what each asks for, ticked when earned. */
+  private showAchievements() {
+    const have = readUnlocked(localStore());
+    const shade = this.shade();
+    const title = this.add.text(VIEW_W / 2, 50, `Conquistas ${have.size}/${ACHIEVEMENTS.length}`, uiText(44)).setOrigin(0.5);
+    const lines = ACHIEVEMENTS.map((a) => `${have.has(a.id) ? '[x]' : '[ ]'} ${a.name}: ${a.text}`);
+    const body = this.add.text(VIEW_W / 2 - 400, 100, lines.join('\n'), uiText(22, '#ffffff')).setLineSpacing(10);
+    const panel = this.add.container(0, 0, [shade, title, body]).setDepth(200);
+    const close = this.button(VIEW_W / 2, VIEW_H - 40, 'Fechar', 26, () => {
+      panel.destroy();
+      close.destroy();
+    }).setDepth(201);
+  }
+
+  /** Options: effects and music volume, touch stick size, auto-aim; each button cycles its value and saves it. */
+  private showOptions() {
+    const shade = this.shade();
+    const title = this.add.text(VIEW_W / 2, 70, 'Opções', uiText(48)).setOrigin(0.5);
+    const note = this.add.text(VIEW_W / 2, 440, 'Mira automática: no celular, com o polegar da mira parado, atira no inimigo mais perto.', uiText(20, '#cfc6b8')).setOrigin(0.5);
+    const panel = this.add.container(0, 0, [shade, title, note]).setDepth(200);
+    let rows: Phaser.GameObjects.Container[] = [];
+    const pct = (v: number) => (v === 0 ? 'desligado' : `${Math.round(v * 100)}%`);
+    const size = () => STICK_SIZES.find((x) => x.scale === settings().stick) ?? STICK_SIZES[1];
+    const draw = () => {
+      rows.forEach((r) => r.destroy());
+      const row = (y: number, label: string, change: () => void) => this.button(VIEW_W / 2, y, label, 30, () => {
+        change();
+        draw();
+      }).setDepth(201);
+      rows = [
+        row(160, `Efeitos: ${pct(settings().sfx)}`, () => updateSettings({ sfx: nextIn(VOLUMES, settings().sfx) })),
+        row(235, `Música: ${pct(settings().music)}`, () => updateSettings({ music: nextIn(VOLUMES, settings().music) })),
+        row(310, `Botões do toque: ${size().name}`, () => updateSettings({ stick: nextIn(STICK_SIZES, size()).scale })),
+        row(385, `Mira automática: ${settings().autoAim ? 'ligada' : 'desligada'}`, () => updateSettings({ autoAim: !settings().autoAim })),
+      ];
+    };
+    draw();
+    const close = this.button(VIEW_W / 2, VIEW_H - 50, 'Fechar', 28, () => {
+      panel.destroy();
+      close.destroy();
+      rows.forEach((r) => r.destroy());
+    }).setDepth(201);
   }
 
   /** Invite a friend: pick the match type; the room stays out of the list and is shared by link. */

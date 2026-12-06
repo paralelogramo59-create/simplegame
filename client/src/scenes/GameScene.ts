@@ -44,6 +44,8 @@ import { localStore } from '../record';
 import { formatTime, readBest, saveIfBest } from '../rush';
 import { ANIM, FRAME, ITEM_FRAME, TEX } from './BootScene';
 import { COIN_FRAME } from '../frames';
+import { settings, withAutoAim } from '../settings';
+import { earned, unlock, type RunFacts } from '../achievements';
 import { artScale } from '../art';
 import { destroyShot, makeShot, placeShot, type ShotView } from '../shotView';
 import { shotLook } from '../shots';
@@ -165,6 +167,10 @@ export class GameScene extends Phaser.Scene {
   private online = false;
   /** Any real input since the last progress report (idle forfeits are judged from these). */
   private sawInput = false;
+  /** Health when the king's room was entered (an achievement for winning it with none lost). */
+  private kingHp?: number;
+  /** Achievements this run earned, listed on the end screen. */
+  private newAchievements: string[] = [];
   private rivalText?: Phaser.GameObjects.Text;
   private netText?: Phaser.GameObjects.Text;
 
@@ -256,7 +262,9 @@ export class GameScene extends Phaser.Scene {
   }
 
   getInput(): Input {
-    return this.touch.active ? this.touch.read() : readKeyboard(this.keys);
+    const input = this.touch.active ? this.touch.read() : readKeyboard(this.keys);
+    const room = this.floor.room;
+    return withAutoAim(input, room.player, room.enemies.filter((e) => !e.air), settings().autoAim, this.touch.active);
   }
 
   update(_time: number, delta: number) {
@@ -363,6 +371,7 @@ export class GameScene extends Phaser.Scene {
     this.ended = true;
     play(dead ? 'lose' : 'win');
     if (dead) buzz('knockout');
+    this.newAchievements = unlock(localStore(), earned(this.runFacts(dead))).map((a) => a.name);
     if (this.online) {
       this.game.events.emit('floor-done', { items: [...f.items], died: dead });
       return;
@@ -375,6 +384,8 @@ export class GameScene extends Phaser.Scene {
       this.add.text(VIEW_W / 2, VIEW_H / 2 - 60, dead ? 'Você caiu' : this.rush ? 'Boss rush completo!' : 'Andar concluído!', uiText(72)).setOrigin(0.5).setDepth(91),
       this.add.text(VIEW_W / 2, VIEW_H / 2 + 20, this.rush ? this.rushSummary(dead) : itemsLine(f.items), uiText(30, '#ffffff'))
         .setOrigin(0.5).setDepth(91).setWordWrapWidth(VIEW_W - 120).setAlign('center'),
+      this.add.text(VIEW_W / 2, 26, this.newAchievements.length ? `Conquista: ${this.newAchievements.join(', ')}` : '', uiText(30, '#ffe08a'))
+        .setOrigin(0.5, 0).setDepth(91),
     ]);
     if (this.rush) {
       this.time.delayedCall(RESTART_DELAY_MS, () => {
@@ -399,6 +410,25 @@ export class GameScene extends Phaser.Scene {
       });
       this.endButton(VIEW_W / 2, VIEW_H / 2 + 215, 'Menu', () => this.scene.start('MenuScene'));
     });
+  }
+
+  /** What this run showed, for the achievements. */
+  private runFacts(dead: boolean): RunFacts {
+    const f = this.floor, p = f.room.player, l = f.layout;
+    const [, , , , , shopA, shopB, sacrifice] = l.items;
+    const shopOffers = l.shopId !== undefined ? 2 : 0;
+    return {
+      finished: f.finished && !dead,
+      rush: this.rush,
+      level: this.level,
+      ticks: f.finishedAt ?? f.room.tick,
+      phase: this.phase,
+      secretFound: l.secretId !== undefined && f.visited[l.secretId],
+      shopBought: l.shopId !== undefined ? f.items.filter((i) => i === shopA || i === shopB).length : 0,
+      shopOffers,
+      sacrificed: l.sacrificeId !== undefined && f.items.includes(sacrifice),
+      kingNoHit: this.kingHp !== undefined && !dead && p.hp >= this.kingHp,
+    };
   }
 
   /** The boss rush's result: bosses beaten, the time, and the best time (a full clear that beats it sets it). */
@@ -476,6 +506,7 @@ export class GameScene extends Phaser.Scene {
     this.beamsShown = new Set();
     this.shownRoomId = f.roomId;
     if ((spec.kind === 'boss' || spec.kind === 'rush') && !f.cleared[f.roomId]) this.showBossName(spec.spawns[0]?.kind);
+    if (spec.spawns[0]?.kind === 'kingBoss' && !f.cleared[f.roomId]) this.kingHp = f.room.player.hp;
   }
 
   /** The boss's name over the room for a couple of seconds as you walk in. */

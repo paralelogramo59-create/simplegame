@@ -1,10 +1,14 @@
 import Phaser from 'phaser';
 import { stickVector } from './stick';
 import { VIEW_W, ZOOM } from '../view';
+import { settings } from '../settings';
 
 /** In canvas pixels (the UI layer is not zoomed). */
 export const STICK_RADIUS = 24 * ZOOM;
 const KNOB_RADIUS = 8 * ZOOM;
+
+/** The sticks' radius under the player's size option. */
+const radius = () => STICK_RADIUS * settings().stick;
 
 interface Stick {
   touchId: number | null;
@@ -54,9 +58,9 @@ export class TouchSticks {
   }
 
   private makeStick(): Stick {
-    const base = this.scene.add.circle(0, 0, STICK_RADIUS, 0xffffff, 0.15)
+    const base = this.scene.add.circle(0, 0, radius(), 0xffffff, 0.15)
       .setStrokeStyle(ZOOM, 0xffffff, 0.4).setDepth(20).setVisible(false);
-    const knob = this.scene.add.circle(0, 0, KNOB_RADIUS, 0xffffff, 0.45)
+    const knob = this.scene.add.circle(0, 0, KNOB_RADIUS * settings().stick, 0xffffff, 0.45)
       .setDepth(21).setVisible(false);
     this.layer.add([base, knob]);
     return { touchId: null, originX: 0, originY: 0, x: 0, y: 0, base, knob };
@@ -105,11 +109,11 @@ export class TouchSticks {
   };
 
   private update(stick: Stick, p: { x: number; y: number }) {
-    const v = stickVector(stick.originX, stick.originY, p.x, p.y, STICK_RADIUS);
+    const v = stickVector(stick.originX, stick.originY, p.x, p.y, radius());
     stick.x = v.x;
     stick.y = v.y;
     stick.knob
-      .setPosition(stick.originX + v.x * STICK_RADIUS, stick.originY + v.y * STICK_RADIUS)
+      .setPosition(stick.originX + v.x * radius(), stick.originY + v.y * radius())
       .setVisible(true);
   }
 }

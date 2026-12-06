@@ -14,6 +14,7 @@ import { shotLook } from '../shots';
 import { TouchSticks } from '../input/TouchSticks';
 import { makeReticle, placeReticle, type Reticle } from '../reticle';
 import { readKeyboard, type KeyState } from '../input/keyboard';
+import { settings, withAutoAim } from '../settings';
 import { roomTiles } from '../room';
 import { drawBackdrop } from '../backdrop';
 import { drawPillars } from '../arena';
@@ -195,7 +196,8 @@ export class SoloScene extends Phaser.Scene {
     if (this.phase !== 'fight') return;
     const ticks = this.stepper(delta);
     for (let i = 0; i < ticks && !this.sim.over; i++) {
-      const mine = this.touch.active ? this.touch.read() : readKeyboard(this.keys);
+      const me = this.sim.players[0], rival = this.sim.players[1];
+      const mine = withAutoAim(this.touch.active ? this.touch.read() : readKeyboard(this.keys), me, rival.hp > 0 ? [rival] : [], settings().autoAim, this.touch.active);
       this.command = mine;
       const before = this.sim.bullets.length;
       stepDuel(this.sim, { [ME]: mine, [BOT]: this.practice ? IDLE : botInput(this.bot, this.sim, BOT) });

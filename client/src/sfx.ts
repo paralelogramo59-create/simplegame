@@ -1,3 +1,4 @@
+import { settings } from './settings';
 /**
  * Small synthesized sound effects (Web Audio, no files). Each sound is one or more
  * tones: a waveform (or noise) sliding from one frequency to another with a quick
@@ -148,7 +149,7 @@ export function unlockAudio(): void {
 }
 
 export function play(name: SoundName): void {
-  if (muted || !ctx || ctx.state !== 'running') return;
+  if (muted || settings().sfx <= 0 || !ctx || ctx.state !== 'running') return;
   const now = performance.now();
   if (!shouldPlay(name, now, lastPlayed.get(name))) return;
   lastPlayed.set(name, now);
@@ -160,7 +161,7 @@ function playTone(audio: AudioContext, t: Tone): void {
   const end = start + t.dur;
   const gain = audio.createGain();
   gain.gain.setValueAtTime(0.0001, start);
-  gain.gain.exponentialRampToValueAtTime(t.vol, start + 0.005);
+  gain.gain.exponentialRampToValueAtTime(Math.max(0.0002, t.vol * settings().sfx), start + 0.005);
   gain.gain.exponentialRampToValueAtTime(0.0001, end);
   gain.connect(audio.destination);
   if (t.wave === 'noise') {

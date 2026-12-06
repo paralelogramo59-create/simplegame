@@ -59,3 +59,20 @@ describe('the computer opponent', () => {
     }
   });
 });
+
+describe('bot levels', () => {
+  it('Normal plays exactly as before', async () => {
+    const fixture = (await import('./fixtures/bot-normal.json')).default as Input[];
+    const sim = createDuel([{ id: 'bot', stats: DEFAULT_STATS }, { id: 'p', stats: { ...DEFAULT_STATS, maxHp: 99 } }], ARENAS[1]);
+    const bot = createBot(5, 'normal');
+    expect(bot.level).toBe('normal');
+    for (let t = 0; t < 300; t++) {
+      const a = (t / 30) * 1.3;
+      const rival: Input = { moveX: Math.cos(a), moveY: Math.sin(a), aimX: t % 40 < 20 ? 1 : 0, aimY: 0 };
+      const input = botInput(bot, sim, 'bot');
+      const got = { moveX: +input.moveX.toFixed(9), moveY: +input.moveY.toFixed(9), aimX: +input.aimX.toFixed(9), aimY: +input.aimY.toFixed(9) };
+      expect(got, `tick ${t}`).toEqual(fixture[t]);
+      stepDuel(sim, { bot: input, p: rival });
+    }
+  });
+});

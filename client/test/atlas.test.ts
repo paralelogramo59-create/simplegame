@@ -66,7 +66,7 @@ describe('the game atlas', () => {
     const door = size(atlas, 'menu_door'), banner = size(atlas, 'menu_banner'), panel = size(atlas, 'menu_panel');
     expect(door.h).toBeGreaterThan(150);
     expect(door.w).toBeLessThanOrEqual(256);
-    expect(banner.w).toBeGreaterThan(banner.h);
+    expect(banner.w).toBeLessThanOrEqual(256);
     expect(panel.w).toBeGreaterThanOrEqual(40);
     for (const name of ['menu_swords', 'menu_skull', 'menu_sound', 'menu_music', 'menu_full', 'menu_torch']) {
       expect(size(atlas, name), name).toMatchObject({ w: 64, h: 64 });

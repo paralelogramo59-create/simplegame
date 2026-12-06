@@ -36,6 +36,11 @@ export const ENEMY: Record<EnemyKind, { hp: number; radius: number; speed: numbe
   tinySlug: { hp: 1, radius: 4, speed: 75 },
   drowned: { hp: 6, radius: 6, speed: 28 },
   brute: { hp: 12, radius: 7, speed: 22 },
+  mud: { hp: 4, radius: 6, speed: 40 },
+  shaman: { hp: 5, radius: 6, speed: 30 },
+  chort: { hp: 4, radius: 6, speed: 0 },
+  wogol: { hp: 8, radius: 7, speed: 0 },
+  doc: { hp: 5, radius: 6, speed: 0 },
   demon: { hp: 50, radius: 12, speed: 24 },
   ogre: { hp: 55, radius: 12, speed: 20 },
   bigZombie: { hp: 60, radius: 12, speed: 14 },
@@ -119,6 +124,31 @@ export const DROWNED_LUNGE_TICKS = 6;
 export const DROWNED_REST = 40;
 /** Orc Brutamontes: turns toward the player at BRUTE_TURN rad/s; its shield stops bullets coming from within 70 degrees of its facing. */
 export const BRUTE_TURN = 1.2;
+/** Monte de Lama: under the floor (untouchable) for MUD_SUBMERGED ticks, up for MUD_UP, a ring of MUD_SHOTS when it pops up. */
+export const MUD_SUBMERGED = 60;
+export const MUD_UP = 40;
+export const MUD_SHOTS = 4;
+/** Xamã Orc: every SHAMAN_EVERY ticks it blinks for SHAMAN_WARN, teleports at least SHAMAN_FAR px from the player and fires a slow shot that homes. */
+export const SHAMAN_EVERY = 90;
+export const SHAMAN_WARN = 20;
+export const SHAMAN_FAR = 60;
+export const SHAMAN_SHOT_SPEED = 45;
+export const SHAMAN_HOMING = 1.2;
+/** Capetinha: rests CHORT_REST ticks, hops for CHORT_HOP to CHORT_LAND px from the player, fires two shots CHORT_SHOT_GAP ticks apart. */
+export const CHORT_REST = 50;
+export const CHORT_HOP = 18;
+export const CHORT_LAND = 28;
+export const CHORT_SHOT_GAP = 6;
+/** Bicho-Papão: waits for the player to share its row or column (within WOGOL_LANE px), winds up, rushes up to WOGOL_RUSH ticks, rests. */
+export const WOGOL_LANE = 8;
+export const WOGOL_WINDUP = 14;
+export const WOGOL_SPEED = 170;
+export const WOGOL_RUSH = 40;
+export const WOGOL_REST = 50;
+/** Doutor da Peste: a flask every DOC_THROW ticks, FLASK_WARN ticks of warning, FLASK_RADIUS px, leaving a burning puddle. */
+export const DOC_THROW = 100;
+export const FLASK_WARN = 25;
+export const FLASK_RADIUS = 12;
 export const BRUTE_SHIELD = Math.cos((70 * Math.PI) / 180);
 
 /** speed and shotSpeed in px/s, fireDelay in ticks, range in px. */

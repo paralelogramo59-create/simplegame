@@ -188,7 +188,7 @@ describe('enemies and blocks', () => {
         for (let t = 0; t < 300; t++) {
           step(f.room, idle, f.stats);
           for (const e of f.room.enemies) {
-            if (e.kind !== 'bat' && insideBlock(f.room, e, ENEMY[e.kind].radius)) bad.push(`seed ${seed} room ${r.id} tick ${t} ${e.kind}`);
+            if (e.kind !== 'bat' && !e.air && insideBlock(f.room, e, ENEMY[e.kind].radius)) bad.push(`seed ${seed} room ${r.id} tick ${t} ${e.kind}`);
           }
         }
       }

@@ -22,6 +22,26 @@ import {
   DROWNED_NEAR,
   DROWNED_REST,
   DROWNED_WINDUP,
+  DOC_THROW,
+  CHORT_HOP,
+  CHORT_LAND,
+  CHORT_REST,
+  CHORT_SHOT_GAP,
+  FLASK_RADIUS,
+  FLASK_WARN,
+  MUD_SHOTS,
+  MUD_SUBMERGED,
+  MUD_UP,
+  SHAMAN_EVERY,
+  SHAMAN_FAR,
+  SHAMAN_HOMING,
+  SHAMAN_SHOT_SPEED,
+  SHAMAN_WARN,
+  WOGOL_LANE,
+  WOGOL_REST,
+  WOGOL_RUSH,
+  WOGOL_SPEED,
+  WOGOL_WINDUP,
   DEMON_RING_EVERY,
   DT,
   ENEMY,
@@ -79,7 +99,7 @@ import {
   VAMPIRE_HITS,
   isBoss,
 } from './constants';
-import { blastBlocks, blocksShots, flowField, hitBlock, onSpikes, pushOut, tileRect, turretFires, walkObstacles, waypoint } from './blocks';
+import { blastBlocks, blocksShots, clearLine, flowField, hitBlock, onSpikes, pushOut, tileRect, turretFires, walkObstacles, waypoint } from './blocks';
 import { BOOMERANG_RETURN, CHARGE_TICKS, explode, fireBeam, steerBoomerangs, stepBeams, type Beam, type ShotWorld } from './shots';
 import { createRng, rand } from './rng';
 import type { Bullet, Dir, Enemy, EnemyKind, Hazard, Input, Obstacle, Player, RoomState, Stats } from './types';
@@ -145,6 +165,13 @@ export function spawnEnemy(state: RoomState, kind: EnemyKind, x: number, y: numb
     e.count = 0;
   }
   if (kind === 'slug') e.timer = SLUG_TRAIL_EVERY;
+  if (kind === 'mud') {
+    e.air = true;
+    e.timer = MUD_SUBMERGED;
+  }
+  if (kind === 'shaman') e.timer = SHAMAN_EVERY;
+  if (kind === 'chort') e.timer = CHORT_REST;
+  if (kind === 'doc') e.timer = DOC_THROW / 2;
   if (kind === 'skeleton') {
     e.timer = SKELETON_FIRE;
     e.timer2 = SKELETON_TURN;
@@ -192,6 +219,8 @@ export function step(state: RoomState, input: Input, stats: Stats): void {
     separate(state, nav);
   }
   if (!state.trapsOff) fireDarts(state);
+  // Enemy shots that home (the shaman's) turn toward the player.
+  steerBullets(state.enemyBullets, () => [state.player]);
   state.enemyBullets = moveBullets(state.enemyBullets, shotRects);
   if (p.invuln > 0) p.invuln--;
   // Telegraphed area hits resolve first: they are the big ones the player was warned about.
@@ -513,9 +542,9 @@ export function stepHazards(state: RoomState, stats: Stats): void {
     }
     if (h.damage > 0 && Math.hypot(h.x - p.x, h.y - p.y) < h.radius + PLAYER_RADIUS) hurt(p, h.damage, stats);
     if (--h.ttl > 0) return true;
-    // A spit blob leaves a puddle where it lands.
-    if (h.kind === 'spit') {
-      landed.push({ id: state.nextId++, kind: 'puddle', x: h.x, y: h.y, radius: h.radius, warn: 0, ttl: h.puddleTtl ?? PUDDLE_TTL, damage: 1 });
+    // A spit blob leaves a puddle where it lands; a flask, a burning one that lasts until the room is cleared.
+    if (h.kind === 'spit' || h.kind === 'flask') {
+      landed.push({ id: state.nextId++, kind: h.kind === 'spit' ? 'puddle' : 'trail', x: h.x, y: h.y, radius: h.radius, warn: 0, ttl: h.puddleTtl ?? PUDDLE_TTL, damage: 1 });
     }
     return false;
   });
@@ -552,6 +581,11 @@ function actEnemies(state: RoomState, nav: Nav | null): void {
     else if (e.kind === 'slug') slug(state, e, nav);
     else if (e.kind === 'drowned') drowned(state, e, nav);
     else if (e.kind === 'brute') brute(state, e, nav);
+    else if (e.kind === 'mud') mud(state, e, nav);
+    else if (e.kind === 'shaman') shaman(state, e, nav);
+    else if (e.kind === 'chort') chort(state, e, nav);
+    else if (e.kind === 'wogol') wogol(state, e, nav);
+    else if (e.kind === 'doc') doc(state, e);
     else if (e.kind === 'orc') chase(state, e, e.enraged ? ENEMY.orc.speed * 2 : ENEMY.orc.speed, nav);
     else if (isBoss(e.kind)) boss(state, e);
   }
@@ -560,7 +594,7 @@ function actEnemies(state: RoomState, nav: Nav | null): void {
 /** Ground enemies that get pushed apart. Shooters stand their ground; bats fly over everything. */
 const PUSHABLE: ReadonlySet<EnemyKind> = new Set<EnemyKind>([
   'chaser', 'charger', 'skeleton', 'tinyZombie', 'orc', 'pumpkin', 'demon', 'ogre', 'bigZombie',
-  'slug', 'tinySlug', 'drowned', 'brute',
+  'slug', 'tinySlug', 'drowned', 'brute', 'mud', 'shaman', 'chort', 'wogol',
 ]);
 /** How far a pushed enemy may sink into the player: enough to touch (and hurt), never enough to cover them. */
 const CONTACT_DEPTH = 1;
@@ -831,6 +865,147 @@ function brute(state: RoomState, e: Enemy, nav: Nav | null): void {
   chase(state, e, ENEMY.brute.speed, nav);
 }
 
+/**
+ * Monte de Lama: under the floor (air: untouchable and harmless) it creeps at the player
+ * like a walker for MUD_SUBMERGED ticks, then pops up for MUD_UP ticks firing a ring of
+ * MUD_SHOTS, and sinks again.
+ */
+function mud(state: RoomState, e: Enemy, nav: Nav | null): void {
+  if (e.phase === 0) {
+    chase(state, e, ENEMY.mud.speed, nav);
+    if (--e.timer > 0) return;
+    e.phase = 1;
+    e.air = false;
+    e.timer = MUD_UP;
+    if (nav) pushOut(e, radiusOf(e), nav.obstacles);
+    const base = Math.atan2(state.player.y - e.y, state.player.x - e.x);
+    for (let i = 0; i < MUD_SHOTS; i++) enemyShot(state, e, base + (i * 2 * Math.PI) / MUD_SHOTS, ENEMY_SHOT_SPEED);
+    return;
+  }
+  if (--e.timer > 0) return;
+  e.phase = 0;
+  e.air = true;
+  e.timer = MUD_SUBMERGED;
+}
+
+/** True when a body of `r` at (x, y) overlaps none of the obstacles. */
+function freeAt(x: number, y: number, r: number, obstacles: Obstacle[]): boolean {
+  return !obstacles.some((o) => x + r > o.x && x - r < o.x + o.w && y + r > o.y && y - r < o.y + o.h);
+}
+
+/**
+ * Xamã Orc. Phase 0 keeps its distance from the player; every SHAMAN_EVERY ticks it blinks
+ * (phase 1, SHAMAN_WARN ticks), teleports to a free spot at least SHAMAN_FAR px from the
+ * player and fires a slow shot that homes.
+ */
+function shaman(state: RoomState, e: Enemy, nav: Nav | null): void {
+  const p = state.player;
+  const r = radiusOf(e);
+  if (e.phase === 0) {
+    const dx = p.x - e.x, dy = p.y - e.y, d = Math.hypot(dx, dy) || 1;
+    const step = ENEMY.shaman.speed * DT;
+    if (d < 70) moveBody(e, (-dx / d) * step, (-dy / d) * step, r, nav?.obstacles);
+    else if (d > 110) chase(state, e, ENEMY.shaman.speed, nav);
+    if (--e.timer > 0) return;
+    e.phase = 1;
+    e.timer = SHAMAN_WARN;
+    return;
+  }
+  if (--e.timer > 0) return;
+  for (let tries = 0; tries < 12; tries++) {
+    const x = TILE + r + rand(state) * (ROOM_W - 2 * (TILE + r));
+    const y = TILE + r + rand(state) * (ROOM_H - 2 * (TILE + r));
+    if (Math.hypot(x - p.x, y - p.y) < SHAMAN_FAR || !freeAt(x, y, r, nav?.obstacles ?? [])) continue;
+    e.x = x;
+    e.y = y;
+    break;
+  }
+  enemyShot(state, e, Math.atan2(p.y - e.y, p.x - e.x), SHAMAN_SHOT_SPEED).homing = SHAMAN_HOMING;
+  e.phase = 0;
+  e.timer = SHAMAN_EVERY;
+}
+
+/**
+ * Capetinha. Phase 0 rests; phase 1 hops (airborne: untouchable and harmless) to a spot
+ * CHORT_LAND px from the player and fires a shot as it lands; phase 2 fires the second
+ * shot CHORT_SHOT_GAP ticks later.
+ */
+function chort(state: RoomState, e: Enemy, nav: Nav | null): void {
+  const p = state.player;
+  const r = radiusOf(e);
+  if (e.phase === 0) {
+    if (--e.timer > 0) return;
+    const dx = e.x - p.x, dy = e.y - p.y, d = Math.hypot(dx, dy) || 1;
+    // The landing spot (kept in vx, vy): on the line from the player to the chort.
+    e.vx = clamp(p.x + (dx / d) * CHORT_LAND, TILE + r, ROOM_W - TILE - r);
+    e.vy = clamp(p.y + (dy / d) * CHORT_LAND, TILE + r, ROOM_H - TILE - r);
+    e.phase = 1;
+    e.air = true;
+    e.timer = CHORT_HOP;
+    return;
+  }
+  if (e.phase === 1) {
+    const left = Math.max(1, e.timer);
+    e.x += (e.vx - e.x) / left;
+    e.y += (e.vy - e.y) / left;
+    if (--e.timer > 0) return;
+    e.air = false;
+    if (nav) pushOut(e, r, nav.obstacles);
+    enemyShot(state, e, Math.atan2(p.y - e.y, p.x - e.x), ENEMY_SHOT_SPEED);
+    e.phase = 2;
+    e.timer = CHORT_SHOT_GAP;
+    return;
+  }
+  if (--e.timer > 0) return;
+  enemyShot(state, e, Math.atan2(p.y - e.y, p.x - e.x), ENEMY_SHOT_SPEED);
+  e.phase = 0;
+  e.timer = CHORT_REST;
+}
+
+/**
+ * Bicho-Papão. Phase 0 waits until the player shares its row or column with nothing in
+ * between; phase 1 winds up (aimed along that axis); phase 2 rushes until it hits something
+ * or WOGOL_RUSH ticks pass; phase 3 rests.
+ */
+function wogol(state: RoomState, e: Enemy, nav: Nav | null): void {
+  const p = state.player;
+  if (e.phase === 0) {
+    const sameRow = Math.abs(p.y - e.y) < WOGOL_LANE, sameCol = Math.abs(p.x - e.x) < WOGOL_LANE;
+    if (!sameRow && !sameCol) return;
+    if (nav && !clearLine(nav.obstacles, e, p, radiusOf(e))) return;
+    e.vx = sameRow ? Math.sign(p.x - e.x) : 0;
+    e.vy = sameRow ? 0 : Math.sign(p.y - e.y);
+    e.phase = 1;
+    e.timer = WOGOL_WINDUP;
+    return;
+  }
+  if (e.phase === 1) {
+    if (--e.timer > 0) return;
+    e.phase = 2;
+    e.timer = WOGOL_RUSH;
+    return;
+  }
+  if (e.phase === 2) {
+    const blocked = dash(e, WOGOL_SPEED * DT, nav);
+    if (--e.timer <= 0 || blocked) {
+      e.phase = 3;
+      e.timer = WOGOL_REST;
+    }
+    return;
+  }
+  if (--e.timer <= 0) e.phase = 0;
+}
+
+/** Doutor da Peste: stands still and throws a flask at the player every DOC_THROW ticks (a warned circle, then a burning puddle). */
+function doc(state: RoomState, e: Enemy): void {
+  if (--e.timer > 0) return;
+  e.timer = DOC_THROW;
+  const p = state.player;
+  state.hazards.push({
+    id: state.nextId++, kind: 'flask', x: p.x, y: p.y, radius: FLASK_RADIUS, warn: FLASK_WARN, ttl: 1, damage: 1, puddleTtl: TRAIL_TTL,
+  });
+}
+
 /** A bullet coming from within the brute's shield cone is stopped. */
 function shielded(e: Enemy, b: Bullet): boolean {
   const speed = Math.hypot(b.vx, b.vy);
@@ -943,8 +1118,8 @@ function shoot(state: RoomState, e: Enemy): void {
   e.timer = SHOOTER_DELAY;
 }
 
-function enemyShot(state: RoomState, e: Enemy, angle: number, speed: number): void {
-  state.enemyBullets.push({
+function enemyShot(state: RoomState, e: Enemy, angle: number, speed: number): Bullet {
+  const bullet: Bullet = {
     id: state.nextId++,
     x: e.x,
     y: e.y,
@@ -955,7 +1130,9 @@ function enemyShot(state: RoomState, e: Enemy, angle: number, speed: number): vo
     damage: 1,
     pierce: 0,
     hits: [],
-  });
+  };
+  state.enemyBullets.push(bullet);
+  return bullet;
 }
 
 /** An enemy bullet touching the player is used up; it hurts only when the player is not invulnerable. */

@@ -64,7 +64,8 @@ export interface Player {
 export type EnemyKind =
   | 'chaser' | 'bat' | 'shooter' | 'charger' | 'skeleton' | 'tinyZombie' | 'orc' | 'pumpkin'
   | 'demon' | 'ogre' | 'bigZombie'
-  | 'slug' | 'tinySlug' | 'drowned' | 'brute';
+  | 'slug' | 'tinySlug' | 'drowned' | 'brute'
+  | 'mud' | 'shaman' | 'chort' | 'wogol' | 'doc';
 
 export interface Enemy {
   id: number;

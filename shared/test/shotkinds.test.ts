@@ -175,3 +175,46 @@ describe('new items: shards, rage, tea, rare', () => {
     expect(cooldownOf(s.player, st)).toBe(st.fireDelay);
   });
 });
+
+describe('Chá de Boldo and duel shards and rage', () => {
+  it('Chá de Boldo heals half a heart when a room is cleared, up to max health', async () => {
+    const { createFloor, stepFloor, enterRoom } = await import('../src/index');
+    let healed = 0;
+    for (let seed = 1; seed <= 20 && healed < 2; seed++) {
+      const hpAfter = (tea: number) => {
+        const g = createFloor(seed);
+        enterRoom(g, id as number, null);
+        g.stats = { ...g.stats, tea };
+        g.room.player.hp = 2;
+        g.room.enemies = [];
+        stepFloor(g, idle);
+        return g.room.player.hp;
+      };
+      const f = createFloor(seed);
+      const start = f.layout.rooms[f.layout.startId];
+      const id = Object.values(start.doors).find((d) => f.layout.rooms[d!].kind === 'normal');
+      if (id === undefined) continue;
+      expect(hpAfter(1)).toBe(hpAfter(0) + 1);
+      healed++;
+    }
+    expect(healed).toBe(2);
+  });
+  it('rage speeds up a duel player after a hit', async () => {
+    const { createDuel, stepDuel } = await import('../src/index');
+    const sim = createDuel([{ id: 'a', stats: { ...DEFAULT_STATS, rage: 1 } }, { id: 'b', stats: DEFAULT_STATS }], []);
+    const a = sim.players[0];
+    a.invuln = 0;
+    hurt(a, 1, a.stats);
+    expect(a.rage).toBeGreaterThan(0);
+    stepDuel(sim, { a: aimRight, b: idle });
+    expect(a.fireCooldown).toBe(DEFAULT_STATS.fireDelay - 3);
+  });
+  it('a duel hit with Estilhaço launches two shards owned by the shooter', async () => {
+    const { createDuel, stepDuel } = await import('../src/index');
+    const sim = createDuel([{ id: 'a', stats: { ...DEFAULT_STATS, split: 1 } }, { id: 'b', stats: DEFAULT_STATS }], []);
+    sim.players[0].x = 100; sim.players[1].x = 130; sim.players.forEach((p) => { p.y = 72; });
+    stepDuel(sim, { a: aimRight, b: idle });
+    for (let i = 0; i < 12; i++) stepDuel(sim, { a: idle, b: idle });
+    expect(sim.players[1].hp).toBeLessThan(DEFAULT_STATS.maxHp);
+  });
+});

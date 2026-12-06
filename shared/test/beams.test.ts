@@ -70,6 +70,13 @@ describe('bolt', () => {
     expect(s.beams[0].x2).toBeCloseTo(120 + 0.6 * DEFAULT_STATS.range, 0);
   });
 
+  it('a bolt does not jump to an enemy behind a rock', () => {
+    const s = room([8, 9, 10].map((col) => ({ col, row: 5, kind: 'rock' as const })));
+    const first = dummy(s, 150, 72), behind = dummy(s, 150, 104);
+    step(s, aimRight, statsFor('raio'));
+    expect([first.hp, behind.hp]).toEqual([HP - 1, HP]);
+  });
+
   it('a bolt does not lock onto an enemy behind a rock', () => {
     const s = room([{ col: 8, row: 4, kind: 'rock' }]);
     const behind = dummy(s, 160, 72);

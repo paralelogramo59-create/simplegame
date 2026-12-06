@@ -102,7 +102,7 @@ export function stepDuel(sim: DuelSim, inputs: Record<string, Input | undefined>
   sim.bullets = steerBoomerangs(sim.bullets, ownerOf) as DuelBullet[];
   sim.bullets = moveBullets(sim.bullets, sim.obstacles, undefined, (b) => {
     const shooter = ownerOf(b);
-    if (b.kind === 'bomba' && shooter) explode(b, worldFor(sim, shooter), sim.beams, nextId);
+    if (b.kind === 'bomba' && shooter) explode(b, worldFor(sim, shooter), sim.beams, nextId, shooter.id);
   }) as DuelBullet[];
   for (const p of sim.players) if (p.invuln > 0) p.invuln--;
   sim.bullets = sim.bullets.filter((b) => {
@@ -112,7 +112,7 @@ export function stepDuel(sim: DuelSim, inputs: Record<string, Input | undefined>
     if (!target) return true;
     const shooter = ownerOf(b);
     if (b.kind === 'bomba') {
-      if (shooter) explode(b, worldFor(sim, shooter), sim.beams, nextId);
+      if (shooter) explode(b, worldFor(sim, shooter), sim.beams, nextId, shooter.id);
       return false;
     }
     if (hurt(target, b.damage, target.stats) && shooter) landedHit(shooter, shooter.stats);

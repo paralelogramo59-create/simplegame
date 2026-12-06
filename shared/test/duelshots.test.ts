@@ -34,11 +34,15 @@ describe('shot items in duels', () => {
 
   it('a firecracker hurts the rival but never its shooter and never breaks a pillar', () => {
     const sim = duel('bomba', 100, 126, [pillar]);
-    run(sim, 10, { a: aimRight, b: idle });
+    let blast: { owner: string } | undefined;
+    for (let i = 0; i < 10 && !sim.over; i++) {
+      stepDuel(sim, { a: aimRight, b: idle });
+      blast ??= sim.beams.find((x) => x.kind === 'blast');
+    }
     expect(b(sim).hp).toBe(DEFAULT_STATS.maxHp - 1);
     expect(a(sim).hp).toBe(DEFAULT_STATS.maxHp);
     expect(sim.obstacles).toEqual([pillar]);
-    expect(sim.beams.some((x) => x.kind === 'blast') || sim.bullets.length === 0).toBe(true);
+    expect(blast?.owner).toBe('a');
   });
 
   it('a ghost shot flies through a pillar', () => {

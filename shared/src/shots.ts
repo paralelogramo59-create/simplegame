@@ -54,13 +54,16 @@ export interface Beam {
   owner?: string;
 }
 
-/** A firecracker goes off: every target in reach takes its damage once, breakables break, a blast shows. */
-export function explode(b: Bullet, world: ShotWorld, beams: Beam[], nextId: () => number): void {
+/** A firecracker goes off: every target in reach takes its damage once, breakables break, a blast shows (owned by its shooter in duels). */
+export function explode(b: Bullet, world: ShotWorld, beams: Beam[], nextId: () => number, owner?: string): void {
   for (const t of world.targets) {
     if (Math.hypot(t.x - b.x, t.y - b.y) < BLAST_RADIUS + t.r) world.hit(t.key, b.damage);
   }
   world.blast?.(b.x, b.y, BLAST_RADIUS);
-  beams.push({ id: nextId(), kind: 'blast', x1: b.x, y1: b.y, x2: b.x, y2: b.y, width: BLAST_RADIUS * 2, ttl: BLAST_TICKS, damage: 0, hits: [] });
+  beams.push({
+    id: nextId(), kind: 'blast', x1: b.x, y1: b.y, x2: b.x, y2: b.y, width: BLAST_RADIUS * 2, ttl: BLAST_TICKS, damage: 0, hits: [],
+    ...(owner !== undefined ? { owner } : {}),
+  });
 }
 
 /**
@@ -207,7 +210,7 @@ export function fireBeam(
     at = target;
     const here: ShotTarget = target;
     target = world.targets
-      .filter((t) => !struck.includes(t.key) && Math.hypot(t.x - here.x, t.y - here.y) <= RAIO_JUMP)
+      .filter((t) => !struck.includes(t.key) && Math.hypot(t.x - here.x, t.y - here.y) <= RAIO_JUMP && clear(here, t))
       .sort((a, b) => Math.hypot(a.x - here.x, a.y - here.y) - Math.hypot(b.x - here.x, b.y - here.y))[0];
   }
 }

@@ -154,6 +154,8 @@ export function stepFloor(f: FloorState, input: Input): void {
     // Shots still in flight die with the room; a cleared room can no longer hurt.
     room.enemyBullets = [];
     dropRewards(f);
+    // Chá de Boldo: a cleared room heals half a heart.
+    if (f.stats.tea > 0) room.player.hp = Math.min(f.stats.maxHp, room.player.hp + 1);
   }
   pressButton(f);
   collectPickups(f);

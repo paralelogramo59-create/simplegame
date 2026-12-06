@@ -45,9 +45,9 @@ describe('shot kind', () => {
 });
 
 describe('ITEMS', () => {
-  it('has twenty-four items, each changing at least one stat or the shot, with a name and a text', () => {
+  it('has thirty items, each changing at least one stat or the shot, with a name and a text', () => {
     const ids = Object.keys(ITEMS) as ItemId[];
-    expect(ids).toHaveLength(24);
+    expect(ids).toHaveLength(30);
     for (const id of ids) {
       const item = ITEMS[id];
       expect(item.id).toBe(id);
@@ -99,12 +99,30 @@ describe('items with personality (spec 2026-11-30)', () => {
     bumerangue: ['Chinelo da Mãe', 'O tiro vai e volta, acertando na ida e na volta'],
     botijao: ['Botijão de Gás', 'Segure a mira para carregar; solte para um jato que fica na tela e queima quem ficar nele'],
     lencol: ['Lençol de Fantasma', 'Tiros atravessam pedras, caixotes e pilares'],
+    estilhaco: ['Estilhaço de Vidro', 'Cada tiro que acerta racha em dois estilhaços (com Uva, Chiclete ou Olho de Vidro, eles herdam o efeito)'],
+    cebola: ['Casca de Cebola', 'Depois de levar dano, atira bem mais rápido por 5 segundos'],
+    boldo: ['Chá de Boldo', 'Limpar uma sala cura meio coração'],
+    coroa: ['Coroa de Lata', 'Um coração a mais, tiros mais fortes e mais longos'],
+    estrela: ['Estrela Cadente', 'Um tiro a mais por vez e tiros 25% mais fortes'],
+    relogio: ['Relógio Parado', 'Atira bem mais rápido e anda um pouco mais rápido'],
+
   };
   it('every item has its new name and text', () => {
     expect(Object.keys(ITEMS).sort()).toEqual(Object.keys(TABLE).sort());
     for (const [id, [name, text]] of Object.entries(TABLE)) {
       expect(ITEMS[id as keyof typeof ITEMS].name, id).toBe(name);
       expect(ITEMS[id as keyof typeof ITEMS].text, id).toBe(text);
+    }
+  });
+});
+
+describe('rare items', () => {
+  it('every floor pool puts a rare item third (the boss reward) and none in the other floor slots', () => {
+    for (let seed = 1; seed <= 100; seed++) {
+      const pool = floorItemPool(seed);
+      expect(ITEMS[pool[2]].rare, `seed ${seed}`).toBe(true);
+      for (const slot of [0, 1, 3]) expect(ITEMS[pool[slot]].rare ?? false, `seed ${seed} slot ${slot}`).toBe(false);
+      expect(new Set(pool).size).toBe(pool.length);
     }
   });
 });

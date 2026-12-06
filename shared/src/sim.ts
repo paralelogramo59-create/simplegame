@@ -10,6 +10,11 @@ import {
   DART_SPEED,
   DEMON_RAIN_EVERY,
   KING_FAN_EVERY,
+  RAGE_FIRE,
+  RAGE_TICKS,
+  SHARD_ANGLE,
+  SHARD_DAMAGE,
+  SHARD_TTL,
   DOC_THROW,
   CHORTB_REST,
   NECRO_RING_EVERY,
@@ -289,7 +294,7 @@ export function fireShots(
     p.charge = 0;
     if (!full || p.fireCooldown > 0) return;
     fan(Math.atan2(p.chargeY ?? 0, p.chargeX ?? 1), (angle) => fireBeam('botijao', p, angle, stats, world, beams, nextId, owner));
-    p.fireCooldown = stats.fireDelay;
+    p.fireCooldown = cooldownOf(p, stats);
     return;
   }
   // A charge left from another shot item (swapped while holding the aim) is dropped.
@@ -299,7 +304,7 @@ export function fireShots(
   if ((stats.shot === 'laser' || stats.shot === 'raio') && beams && world) {
     const kind = stats.shot;
     fan(base, (angle) => fireBeam(kind, p, angle, stats, world, beams, nextId, owner));
-    p.fireCooldown = stats.fireDelay;
+    p.fireCooldown = cooldownOf(p, stats);
     return;
   }
   const ttl = Math.round((stats.range / stats.shotSpeed) * TICK_RATE);
@@ -324,7 +329,7 @@ export function fireShots(
       ...(stats.homing > 0 && !slipper ? { homing: HOMING_TURN } : {}),
     });
   }
-  p.fireCooldown = stats.fireDelay;
+  p.fireCooldown = cooldownOf(p, stats);
 }
 
 /**
@@ -429,6 +434,7 @@ export function steerBullets(bullets: Bullet[], targetsFor: (b: Bullet) => { x: 
  * with pierce it keeps flying and never hits the same enemy twice.
  */
 function hitEnemies(state: RoomState, stats: Stats, world: ShotWorld): void {
+  const shards: Bullet[] = [];
   state.bullets = state.bullets.filter((b) => {
     const target = state.enemies.find((e) =>
       !e.air && !b.hits.includes(e.id) && Math.hypot(e.x - b.x, e.y - b.y) < b.radius + radiusOf(e));
@@ -445,10 +451,12 @@ function hitEnemies(state: RoomState, stats: Stats, world: ShotWorld): void {
     }
     target.hp -= b.damage;
     landedHit(state.player, stats);
+    if (stats.split > 0) shards.push(...shardsOf(b, () => state.nextId++, target.id));
     if (b.pierce <= 0) return false;
     b.hits.push(target.id);
     return true;
   });
+  state.bullets.push(...shards);
   // A pumpkin bursts into a ring of shots as it dies.
   for (const e of state.enemies) {
     if (e.hp <= 0 && e.kind === 'pumpkin') {
@@ -481,7 +489,31 @@ export function hurt(p: Player, damage: number, stats: Stats): boolean {
     return false;
   }
   p.hp = Math.max(0, p.hp - damage);
+  if (stats.rage > 0) p.rage = RAGE_TICKS;
   return true;
+}
+
+/** Ticks between shots: the item-built delay, shorter while Casca de Cebola's rage lasts (never under 4). */
+export function cooldownOf(p: Player, stats: Stats): number {
+  return (p.rage ?? 0) > 0 ? Math.max(4, stats.fireDelay - RAGE_FIRE) : stats.fireDelay;
+}
+
+/** A landed shot splits into two shards off its line (Estilhaço de Vidro); shards never split again. */
+export function shardsOf(b: Bullet, nextId: () => number, targetId: number | string): Bullet[] {
+  if (b.shard || b.kind) return [];
+  const speed = Math.hypot(b.vx, b.vy), base = Math.atan2(b.vy, b.vx);
+  return [-1, 1].map((side) => ({
+    ...b,
+    id: nextId(),
+    vx: Math.cos(base + side * SHARD_ANGLE) * speed,
+    vy: Math.sin(base + side * SHARD_ANGLE) * speed,
+    ttl: SHARD_TTL,
+    radius: b.radius * 0.7,
+    damage: b.damage * SHARD_DAMAGE,
+    pierce: 0,
+    hits: [targetId],
+    shard: true,
+  }));
 }
 
 /** Escudo: raises the shield as soon as the item is in the build, and again after a quiet spell. */
@@ -510,6 +542,7 @@ export function landedHit(p: Player, stats: Stats): void {
 
 export function tickVampire(p: Player): void {
   if ((p.healCooldown ?? 0) > 0) p.healCooldown = (p.healCooldown ?? 0) - 1;
+  if ((p.rage ?? 0) > 0) p.rage = (p.rage ?? 0) - 1;
 }
 
 /** Warnings count down; active hazards hurt a player inside them; spent ones are removed. */

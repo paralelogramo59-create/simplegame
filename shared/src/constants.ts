@@ -214,8 +214,19 @@ export const DEFAULT_STATS: Stats = {
   homing: 0,
   shield: 0,
   vampire: 0,
+  split: 0,
+  rage: 0,
+  tea: 0,
   shot: 'bullet',
 };
+
+/** Estilhaço de Vidro: a landed shot splits into two shards this far off its line, living SHARD_TTL ticks with this share of the damage. */
+export const SHARD_ANGLE = (50 * Math.PI) / 180;
+export const SHARD_TTL = 10;
+export const SHARD_DAMAGE = 0.5;
+/** Casca de Cebola: fire this much faster (ticks of delay) for RAGE_TICKS after being hurt. */
+export const RAGE_FIRE = 3;
+export const RAGE_TICKS = 150;
 
 /** Teleguiado: turn rate (rad/s) and how far a shot looks for a target. */
 export const HOMING_TURN = 2.5;

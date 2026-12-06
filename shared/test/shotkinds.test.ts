@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  createRoom, spawnEnemy, step, DEFAULT_STATS, ENEMY,
+  createRoom, spawnEnemy, step, DEFAULT_STATS, ENEMY, hurt, cooldownOf,
   type Block, type Input, type RoomState, type ShotKind, type Stats,
 } from '../src/index';
 
@@ -123,5 +123,55 @@ describe('review leftovers', () => {
     s.player.charge = 20;
     step(s, { moveX: 0, moveY: 0, aimX: 1, aimY: 0 }, { ...DEFAULT_STATS, shot: 'laser' });
     expect(s.player.charge).toBe(0);
+  });
+});
+
+describe('new items: shards, rage, tea, rare', () => {
+  const stats = (extra: Partial<Stats>): Stats => ({ ...DEFAULT_STATS, ...extra });
+  const aimRight: Input = { moveX: 0, moveY: 0, aimX: 1, aimY: 0 };
+  const idle: Input = { moveX: 0, moveY: 0, aimX: 0, aimY: 0 };
+
+  it('a landed shot splits into two weaker shards that do not split again', () => {
+    const s = createRoom(1, DEFAULT_STATS);
+    s.enemies = [];
+    const e = spawnEnemy(s, 'shooter', 160, 72);
+    e.hp = 100;
+    const st = stats({ split: 1 });
+    step(s, aimRight, st);
+    let most = 0;
+    for (let i = 0; i < 12; i++) {
+      step(s, idle, st);
+      most = Math.max(most, s.bullets.filter((b) => b.shard).length);
+    }
+    expect(most, 'two shards flew').toBe(2);
+    expect(e.hp).toBeLessThan(100);
+  });
+
+  it('without the item nothing splits', () => {
+    const s = createRoom(1, DEFAULT_STATS);
+    s.enemies = [];
+    spawnEnemy(s, 'shooter', 160, 72).hp = 100;
+    step(s, aimRight, DEFAULT_STATS);
+    for (let i = 0; i < 12; i++) step(s, idle, DEFAULT_STATS);
+    expect(s.bullets.some((b) => b.shard)).toBe(false);
+  });
+
+  it('after being hurt, Casca de Cebola fires faster for a while and then stops', () => {
+    const s = createRoom(1, DEFAULT_STATS);
+    s.enemies = [];
+    const st = stats({ rage: 1 });
+    s.player.hp = 6;
+    s.player.rage = 0;
+    step(s, aimRight, st);
+    const calm = s.player.fireCooldown;
+    const hurtTo = (hp: number) => { s.player.hp = hp; };
+    hurtTo(6);
+    // the hit itself is applied by hurt(); mimic it through the sim API
+    s.player.invuln = 0;
+    hurt(s.player, 1, st);
+    expect(cooldownOf(s.player, st)).toBe(st.fireDelay - 3);
+    expect(calm).toBe(st.fireDelay);
+    for (let i = 0; i < 160; i++) step(s, idle, st);
+    expect(cooldownOf(s.player, st)).toBe(st.fireDelay);
   });
 });

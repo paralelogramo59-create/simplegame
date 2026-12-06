@@ -10,6 +10,8 @@ export interface ItemMod {
 
 export interface ItemDef {
   id: ItemId;
+  /** A rare item: only a boss's reward (and the sacrifice room) gives it. */
+  rare?: boolean;
   name: string;
   text: string;
   mods: ItemMod[];
@@ -75,6 +77,30 @@ export const ITEMS: Record<ItemId, ItemDef> = {
     id: 'lencol', name: 'Lençol de Fantasma', text: 'Tiros atravessam pedras, caixotes e pilares',
     mods: [], shot: 'lencol',
   },
+  estilhaco: {
+    id: 'estilhaco', name: 'Estilhaço de Vidro', text: 'Cada tiro que acerta racha em dois estilhaços (com Uva, Chiclete ou Olho de Vidro, eles herdam o efeito)',
+    mods: [add('split', 1)],
+  },
+  cebola: {
+    id: 'cebola', name: 'Casca de Cebola', text: 'Depois de levar dano, atira bem mais rápido por 5 segundos',
+    mods: [add('rage', 1)],
+  },
+  boldo: {
+    id: 'boldo', name: 'Chá de Boldo', text: 'Limpar uma sala cura meio coração',
+    mods: [add('tea', 1)],
+  },
+  coroa: {
+    id: 'coroa', name: 'Coroa de Lata', rare: true, text: 'Um coração a mais, tiros mais fortes e mais longos',
+    mods: [add('maxHp', 2), add('damage', 0.5), add('range', 20)],
+  },
+  estrela: {
+    id: 'estrela', name: 'Estrela Cadente', rare: true, text: 'Um tiro a mais por vez e tiros 25% mais fortes',
+    mods: [add('shotCount', 1), mul('damage', 1.25)],
+  },
+  relogio: {
+    id: 'relogio', name: 'Relógio Parado', rare: true, text: 'Atira bem mais rápido e anda um pouco mais rápido',
+    mods: [add('fireDelay', -3), add('speed', 10)],
+  },
 };
 
 export const STAT_CAPS: Record<NumericStat, [number, number]> = {
@@ -91,6 +117,9 @@ export const STAT_CAPS: Record<NumericStat, [number, number]> = {
   homing: [0, 1],
   shield: [0, 1],
   vampire: [0, 1],
+  split: [0, 1],
+  rage: [0, 1],
+  tea: [0, 1],
 };
 
 /**
@@ -119,6 +148,14 @@ export function floorItemPool(seed: number): ItemId[] {
   for (let i = pool.length - 1; i > 0; i--) {
     const j = Math.floor(rng() * (i + 1));
     [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  // The boss's reward (third) is a rare one; the two before it and the chest after are not.
+  const rare = pool.findIndex((id) => ITEMS[id].rare);
+  [pool[2], pool[rare]] = [pool[rare], pool[2]];
+  for (const slot of [0, 1, 3]) {
+    if (!ITEMS[pool[slot]].rare) continue;
+    const common = pool.findIndex((id, i) => i > 3 && !ITEMS[id].rare);
+    [pool[slot], pool[common]] = [pool[common], pool[slot]];
   }
   return pool;
 }

@@ -54,6 +54,7 @@ const phaseAssets = (phase: number, theme: string, pit: string): Asset[] => [
 /** Phase 2 (Esgoto) and phase 3 (Fornalha): the room look, redrawn by Codex. */
 export const PHASE_ASSETS: Asset[] = [
   ...phaseAssets(2, 'a wet green-grey sewer: damp stone slabs and bricks with slimy moss, green streaks and murky green water stains', 'a round pond of murky dark-green sewage water with little ripples, set in a floor of the same green-grey slimy mossy sewer stone as the rest of the room (the whole square is green-grey stone, no brown anywhere), with a rim of wet green-grey stone'),
+  ...phaseAssets(4, 'a haunted library: dark blue-purple wooden floorboards and stone, walls like tall bookshelves full of old crooked books, dusty purple rugs and cobwebs', 'a round pit of swirling black ink with a few floating torn pages, set in a floor of the same dark blue-purple library wood as the rest of the room (the whole square is dark blue-purple wood, no grey anywhere), with a rim of dark wood'),
   ...phaseAssets(3, 'a furnace: scorched dark red-black stone slabs and bricks, cracked, with thin glowing orange ember cracks and soot', 'a round pool of glowing bright orange lava, set in a floor of the same scorched dark red-black stone as the rest of the room (the whole square is dark red-black stone, no grey anywhere), with a rim of scorched dark red-black stone'),
 ];
 
@@ -99,6 +100,13 @@ export const MONSTER_ASSETS: Asset[] = [
   mon('queenSlug', anim('slug_anim_f'), 'a boss: an enormous slug queen with a crown of bones on her slimy body, oozing goo, twice the size of a normal enemy', BIG),
   mon('chortBoss', anim('chort_run_anim_f'), 'a boss: a gigantic red horned devil with burning hooves and flames on its back, twice the size of a normal enemy', BIG),
   mon('kingBoss', anim('skelet_run_anim_f'), 'the final boss: a gigantic armored skeleton king, a bone-white skull face with glowing red eyes under a tall golden crown, dark iron shoulder plates, a ragged dark purple cape and a jagged black scepter, much bigger and more menacing than a normal skeleton, twice the size of a normal enemy', BIG),
+  mon('escriba', anim('wizzard_f_run_anim_f'), 'a small ghostly scribe in a faded purple robe holding a dripping inkwell and a long feather quill, ink stains on its face'),
+  mon('traca', anim('goblin_run_anim_f'), 'a living book with a leather cover, two tiny legs, a snapping page-mouth with paper teeth and a bookmark tongue'),
+  mon('ratKing', anim('dwarf_m_run_anim_f'), 'a boss: a gigantic grey rat king with a tiny bent crown, a fat scarred body, long yellow teeth and a pink tail, twice the size of a normal enemy', BIG),
+  mon('crocodilo', anim('lizard_m_run_anim_f'), 'a boss: a gigantic green sewer crocodile standing up, with a huge toothy snout, yellow glowing eyes and slimy scales, twice the size of a normal enemy', BIG),
+  mon('forjador', anim('masked_orc_run_anim_f'), 'a boss: a gigantic charred demonic blacksmith with a glowing red-hot hammer, a leather apron, soot and orange ember cracks, twice the size of a normal enemy', BIG),
+  mon('bibliotecario', anim('knight_m_run_anim_f'), 'a boss: a gigantic undead librarian in a long dark coat, glowing round spectacles, a pale bony face and a stack of heavy books in its arms, twice the size of a normal enemy', BIG),
+  mon('golemLivros', anim('orc_warrior_run_anim_f'), 'a boss: a gigantic golem made of stacked old books held by glowing blue runes, with two red eyes between the pages, twice the size of a normal enemy', BIG),
 ];
 
 export const ASSETS: Asset[] = [
@@ -194,6 +202,18 @@ export const ICON_ASSETS: Asset[] = [
     ],
   },
   {
+    id: 'items-5', kind: 'icons', size: 64, subject: 'game item icons', frames: ['estilhaco', 'cebola', 'boldo', 'coroa', 'estrela', 'relogio'].map(item),
+    icons: [
+      'a jagged shard of broken window glass with a bright cyan glint and a sharp point',
+      'a dry brown onion with its papery skin peeling off and one green sprout, a little teary',
+      'a steaming white mug of green herbal tea with a floating boldo leaf',
+      'a crown made of a crushed tin can with a pull tab, rough edges and a tiny red bottle-cap jewel, golden glow',
+      'a small shooting star with a bright yellow head and a streaking tail, golden glow',
+      'a cracked old wall clock stuck on midnight, with a pink glow around it',
+    ],
+  },
+
+  {
     id: 'shots-3', kind: 'icons', size: 28, subject: 'tiny flying projectile sprites seen from above', frames: ['firecracker', 'slipper', 'ghost'].map(shot),
     icons: [
       'a small red firecracker with a sparking fuse, pointing to the right',
@@ -237,6 +257,15 @@ export const BLOCK_ASSETS: Asset[] = [
   {
     id: 'dart', kind: 'icons', size: 28, subject: 'tiny flying projectile sprites seen from above', frames: ['shot_dart'],
     icons: ['a small wooden dart with a sharp metal tip and red feathers, pointing to the right'],
+  },
+  {
+    id: 'blocks-3', kind: 'icons', size: 64, subject: 'dungeon room pieces seen from the front, each filling its square', frames: ['crack', 'hatch', 'altar', 'stall'],
+    icons: [
+      'a big grey dungeon boulder split by a bright glowing white crack, a little loose gravel at its base',
+      'a round wooden trapdoor hatch lying flat in a stone floor, with an iron ring handle and iron bands, seen from above',
+      'a dark stone sacrificial altar with a red-stained bowl on top and a small skull, grim',
+      'a small wooden market table with a striped red awning and a few coins on it, seen from the front',
+    ],
   },
   {
     id: 'debris', kind: 'icons', size: 64, subject: 'debris lying on a dungeon floor', frames: ['crate_broken'],

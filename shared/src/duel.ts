@@ -1,5 +1,5 @@
 import { INVULN_TICKS, PLAYER_RADIUS } from './constants';
-import { applyMove, fireShots, hurt, landedHit, moveBullets, steerBullets, tickShield, tickVampire } from './sim';
+import { applyMove, fireShots, hurt, landedHit, moveBullets, shardsOf, steerBullets, tickShield, tickVampire } from './sim';
 import { explode, steerBoomerangs, stepBeams, type Beam, type ShotWorld } from './shots';
 import type { Bullet, Input, Obstacle, Player, Stats } from './types';
 
@@ -107,6 +107,7 @@ export function stepDuel(sim: DuelSim, inputs: Record<string, Input | undefined>
     if (b.kind === 'bomba' && shooter) explode(b, worldFor(sim, shooter), sim.beams, nextId, shooter.id);
   }) as DuelBullet[];
   for (const p of sim.players) if (p.invuln > 0) p.invuln--;
+  const shards: DuelBullet[] = [];
   sim.bullets = sim.bullets.filter((b) => {
     const target = sim.players.find((p) =>
       p.id !== b.owner && p.hp > 0 && !b.hits.includes(p.id)
@@ -117,7 +118,9 @@ export function stepDuel(sim: DuelSim, inputs: Record<string, Input | undefined>
       if (shooter) explode(b, worldFor(sim, shooter), sim.beams, nextId, shooter.id);
       return false;
     }
-    if (hurt(target, b.damage, target.stats) && shooter) landedHit(shooter, shooter.stats);
+    const landed = hurt(target, b.damage, target.stats);
+    if (landed && shooter) landedHit(shooter, shooter.stats);
+    if (landed && shooter && shooter.stats.split > 0) shards.push(...shardsOf(b, nextId, target.id).map((s) => ({ ...s, owner: b.owner }) as DuelBullet));
     // A slipper flies on and can hit again on its way back.
     if (b.kind === 'bumerangue') {
       b.hits.push(target.id);
@@ -125,6 +128,7 @@ export function stepDuel(sim: DuelSim, inputs: Record<string, Input | undefined>
     }
     return false;
   });
+  sim.bullets.push(...shards);
   // Gas beams burn whoever walks into them, each with its own shooter's reach.
   sim.beams = sim.players.flatMap((p) =>
     stepBeams(sim.beams.filter((x) => x.owner === p.id), worldFor(sim, p)) as (Beam & { owner: string })[]);

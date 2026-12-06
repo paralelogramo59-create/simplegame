@@ -29,6 +29,12 @@ export interface Stats {
   shield: number;
   /** 1 = every few landed hits heal half a heart (Vampiro). */
   vampire: number;
+  /** 1 = a landed shot splits into two shards (Estilhaço de Vidro). */
+  split: number;
+  /** 1 = after being hurt, fires faster for a while (Casca de Cebola). */
+  rage: number;
+  /** 1 = clearing a room heals half a heart (Chá de Boldo). */
+  tea: number;
   /** What a shot is: the newest shot item's kind, or plain bullets. */
   shot: ShotKind;
 }
@@ -40,7 +46,8 @@ export type ItemId =
   | 'cafe' | 'bota' | 'luneta' | 'pimenta' | 'coracao'
   | 'estilingue' | 'trevo' | 'agulha' | 'bigorna' | 'lupa'
   | 'ricochete' | 'teleguiado' | 'escudo' | 'vampiro' | 'martelo' | 'arco' | 'pocaoAzul' | 'pocaoVerde'
-  | 'laser' | 'raio' | 'bomba' | 'bumerangue' | 'botijao' | 'lencol';
+  | 'laser' | 'raio' | 'bomba' | 'bumerangue' | 'botijao' | 'lencol'
+  | 'estilhaco' | 'cebola' | 'boldo' | 'coroa' | 'estrela' | 'relogio';
 
 export interface Player {
   x: number;
@@ -60,6 +67,8 @@ export interface Player {
   charge?: number;
   chargeX?: number;
   chargeY?: number;
+  /** Casca de Cebola: ticks left of the faster fire after a hit. */
+  rage?: number;
 }
 
 export type EnemyKind =
@@ -137,6 +146,8 @@ export interface Bullet {
   kind?: 'bomba' | 'bumerangue' | 'lencol';
   /** A slipper on its way back. */
   back?: boolean;
+  /** A shard of a split shot: it does not split again. */
+  shard?: boolean;
 }
 
 /** A solid block in a duel arena, in world px (tile-aligned). */

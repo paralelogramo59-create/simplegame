@@ -4,7 +4,7 @@ import { buzz } from '../vibe';
 import {
   arenaFor, botBuild, botInput, computeStats, createBot, createDuel, createStepper, duelHp, stepDuel,
   DEFAULT_STATS, PLAYER_RADIUS, ROOM_COLS, ROOM_ROWS, TILE,
-  type Bot, type DuelSim, type Input, type ItemId,
+  type Bot, type BotLevel, type DuelSim, type Input, type ItemId,
 } from '@simplegame/shared';
 import { ANIM, FRAME, TEX } from './BootScene';
 import { artScale } from '../art';
@@ -59,6 +59,8 @@ interface Body {
 export class SoloScene extends Phaser.Scene {
   private items: ItemId[] = [];
   private died = false;
+  /** How hard the computer plays this duel (the dummy in practice ignores it). */
+  private level: BotLevel = 'normal';
   private sim!: DuelSim;
   private bot!: Bot;
   private botItems: ItemId[] = [];
@@ -89,7 +91,8 @@ export class SoloScene extends Phaser.Scene {
     super('SoloScene');
   }
 
-  init(data: { items?: ItemId[]; died?: boolean; practice?: { seed: number } }) {
+  init(data: { items?: ItemId[]; died?: boolean; level?: BotLevel; practice?: { seed: number } }) {
+    this.level = data.level ?? 'normal';
     this.items = data.items ?? [];
     this.died = data.died === true;
     this.practice = data.practice ?? null;
@@ -120,7 +123,7 @@ export class SoloScene extends Phaser.Scene {
       { id: BOT, stats: this.practice ? { ...DEFAULT_STATS, maxHp: DUMMY_HP } : computeStats(DEFAULT_STATS, this.botItems) },
     ], arena);
     if (!this.practice) this.sim.players[0].hp = duelHp(myStats.maxHp, this.died);
-    this.bot = createBot(seed);
+    this.bot = createBot(seed, this.level);
 
     this.world = this.add.layer();
     this.ui = this.add.layer();

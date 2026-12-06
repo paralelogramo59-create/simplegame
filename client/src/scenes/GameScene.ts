@@ -3,6 +3,7 @@ import { setMood } from '../music';
 import { buzz } from '../vibe';
 import {
   clearedRooms,
+  BOT_LEVELS,
   createFloor,
   turretWarning,
   createStepper,
@@ -29,6 +30,8 @@ import { play } from '../sfx';
 import { puff } from '../fx';
 import { onTap } from '../press';
 import { createTapConfirm } from '../match';
+import { LEVEL_LABEL, readBotLevel, saveBotLevel } from '../botLevel';
+import { localStore } from '../record';
 import { ANIM, FRAME, ITEM_FRAME, TEX } from './BootScene';
 import { artScale } from '../art';
 import { destroyShot, makeShot, placeShot, type ShotView } from '../shotView';
@@ -318,18 +321,28 @@ export class GameScene extends Phaser.Scene {
     // floor ended must not press one. Solo mode goes on to a duel against the computer.
     this.time.delayedCall(RESTART_DELAY_MS, () => {
       const items = [...f.items];
-      this.endButton(VIEW_W / 2 - 170, VIEW_H / 2 + 120, 'Duelar', () => this.scene.start('SoloScene', { items, died: dead }));
-      this.endButton(VIEW_W / 2 + 170, VIEW_H / 2 + 120, 'Menu', () => this.scene.start('MenuScene'));
+      // Duel the computer at a level of your choice; the last one picked is highlighted.
+      const remembered = readBotLevel(localStore());
+      this.ui.add(this.add.text(VIEW_W / 2, VIEW_H / 2 + 70, 'Duelar contra o computador:', uiText(28, '#cfc6b8')).setOrigin(0.5).setDepth(91));
+      BOT_LEVELS.forEach((level, i) => {
+        const b = this.endButton(VIEW_W / 2 + (i - 1) * 230, VIEW_H / 2 + 130, LEVEL_LABEL[level], () => {
+          saveBotLevel(localStore(), level);
+          this.scene.start('SoloScene', { items, died: dead, level });
+        });
+        if (level === remembered) b.setBackgroundColor('#7a5a2a');
+      });
+      this.endButton(VIEW_W / 2, VIEW_H / 2 + 215, 'Menu', () => this.scene.start('MenuScene'));
     });
   }
 
-  private endButton(x: number, y: number, label: string, handler: () => void) {
+  private endButton(x: number, y: number, label: string, handler: () => void): Phaser.GameObjects.Text {
     const b = this.toUi(this.add.text(x, y, label, uiText(34, '#ffe08a')).setOrigin(0.5).setDepth(92)
       .setPadding(24, 12).setBackgroundColor('#3b2a3a').setInteractive({ useHandCursor: true }));
     onTap(b, () => {
       play('click');
       handler();
     });
+    return b;
   }
 
   /** Replaces the tiles, doors and every room object on screen with the current room's. */

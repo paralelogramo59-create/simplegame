@@ -1,14 +1,17 @@
-import { DEFAULT_STATS, DOOR_POINT, PLAYER_RADIUS, ROOM_H, ROOM_W, TILE } from './constants';
+import { DEFAULT_STATS, DOOR_POINT, PLAYER_RADIUS, ROOM_H, ROOM_W, TILE, isBoss } from './constants';
 import { freeSpot } from './blocks';
 import { DIRS, OPPOSITE, generateFloor } from './floor';
 import { computeStats } from './items';
-import type { Phase } from './phase';
+import { PHASE_HP, type Phase } from './phase';
 import { rand } from './rng';
 import { rushLayout } from './rush';
 import { spawnEnemy, step } from './sim';
 import type { Block, Dir, FloorLayout, Input, ItemId, Pickup, Player, RoomState, Stats } from './types';
 
 export const ENTER_GRACE = 15;
+/** A challenge reward lies on show this long (ticks) before it can be taken. */
+const CHEST_REVEAL_TICKS = 24;
+
 /** Half-width of a door opening, in px from the door's centre line. */
 export const DOOR_REACH = 8;
 /** Centre distance at which the player takes a pickup. */
@@ -115,7 +118,11 @@ function buildRoom(f: FloorState, roomId: number, player: Player, tick: number):
   };
   room.pickups = f.saved[roomId].map((p) => ({ ...p, id: room.nextId++ }));
   if (!f.cleared[roomId]) {
-    for (const s of f.layout.rooms[roomId].spawns) spawnEnemy(room, s.kind, s.x, s.y);
+    const hpScale = PHASE_HP[f.layout.phase];
+    for (const s of f.layout.rooms[roomId].spawns) {
+      const e = spawnEnemy(room, s.kind, s.x, s.y);
+      if (!isBoss(s.kind) && hpScale !== 1) e.hp = Math.round(e.hp * hpScale);
+    }
   }
   room.cleared = room.enemies.length === 0;
   if (room.cleared) f.cleared[roomId] = true;
@@ -192,7 +199,7 @@ function pressButton(f: FloorState): void {
   room.enemyBullets = room.enemyBullets.filter((b) => b.look !== 'dart');
   const chest = room.blocks.find((b) => b.kind === 'chest');
   const spot = chest ? freeSpot(room.blocks, chest.col * TILE + TILE / 2, chest.row * TILE + TILE / 2) : { x: p.x, y: p.y };
-  room.pickups.push({ id: room.nextId++, kind: 'item', item: f.layout.items[3], ...spot });
+  room.pickups.push({ id: room.nextId++, kind: 'item', item: f.layout.items[3], ...spot, until: room.tick + CHEST_REVEAL_TICKS });
 }
 
 /**
@@ -207,7 +214,7 @@ function collectPickups(f: FloorState): void {
   const takenChoices = new Set<number>();
   let advance = false;
   f.room.pickups = f.room.pickups.filter((pick) => {
-    if (Math.hypot(pick.x - p.x, pick.y - p.y) > PICKUP_REACH) return true;
+    if (Math.hypot(pick.x - p.x, pick.y - p.y) > PICKUP_REACH || (pick.until ?? 0) > f.room.tick) return true;
     if (pick.kind === 'item' && pick.item) {
       const oldMax = f.stats.maxHp;
       f.items.push(pick.item);

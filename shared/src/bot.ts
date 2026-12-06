@@ -17,7 +17,7 @@ export const LEVEL_PARAMS: Record<BotLevel, { reaction: number; aimError: number
   facil: { reaction: 12, aimError: 0.35 },
   normal: { reaction: 6, aimError: 0.12 },
   // Difícil aims from the rival's position as of this tick; it watches DIFICIL_WATCH ticks of it to read its pace.
-  dificil: { reaction: 0, aimError: 0.04 },
+  dificil: { reaction: 0, aimError: 0.08 },
 };
 export const DIFICIL_WATCH = 10;
 

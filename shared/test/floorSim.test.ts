@@ -266,6 +266,22 @@ describe('edge cases', () => {
     expect(f.room.pickups.map(({ kind, item, x, y }) => ({ kind, item, x, y }))).toEqual([{ kind: 'item', item: f.layout.items[3], x: spot.x, y: spot.y }]);
   });
 
+  it('the reward waits a moment before it can be taken, even standing on it', () => {
+    const f = createFloor(5);
+    enterRoom(f, f.layout.challengeId, null);
+    const button = f.room.blocks.find((b) => b.kind === 'button')!;
+    f.room.player.x = button.col * 16 + 8;
+    f.room.player.y = button.row * 16 + 8;
+    stepFloor(f, idle);
+    const reward = f.room.pickups[0];
+    f.room.player.x = reward.x;
+    f.room.player.y = reward.y;
+    for (let i = 0; i < 10; i++) stepFloor(f, idle);
+    expect(f.items).toEqual([]);
+    for (let i = 0; i < 30; i++) stepFloor(f, idle);
+    expect(f.items).toEqual([f.layout.items[3]]);
+  });
+
   it('the room stays solved and gives nothing more after leaving and coming back', () => {
     const f = createFloor(5);
     const id = f.layout.challengeId;
@@ -277,7 +293,7 @@ describe('edge cases', () => {
     const reward = f.room.pickups[0];
     f.room.player.x = reward.x;
     f.room.player.y = reward.y;
-    stepFloor(f, idle);
+    for (let i = 0; i < 30; i++) stepFloor(f, idle);
     expect(f.items).toEqual([f.layout.items[3]]);
     enterRoom(f, f.layout.startId, null);
     enterRoom(f, id, null);

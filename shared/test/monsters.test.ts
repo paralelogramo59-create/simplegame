@@ -80,12 +80,14 @@ describe('brute', () => {
     a.vy = 0;
     run(front, aimRight, 30);
     expect(a.hp).toBe(ENEMY.brute.hp);
+    expect(a.blockedAt, 'the block is marked for a clang').toBeGreaterThan(0);
     const behind = room(180);
     const b = add(behind, 'brute', 150);
     b.vx = -1;
     b.vy = 0;
     run(behind, aimLeft, 6);
     expect(b.hp).toBeLessThan(ENEMY.brute.hp);
+    expect(b.blockedAt).toBeUndefined();
   });
 
   it('still takes laser and blast damage from the front', () => {

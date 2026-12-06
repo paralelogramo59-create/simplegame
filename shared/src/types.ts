@@ -82,6 +82,8 @@ export interface Enemy {
   phase: number;
   /** Second phase: set once when health first drops to half (bosses, the masked orc). */
   enraged?: boolean;
+  /** Brute: the tick its shield last stopped a shot (for a clang). */
+  blockedAt?: number;
   /** Off the ground: bullets pass through it and touching it does not hurt. */
   air?: boolean;
   /** A second behaviour timer: a boss's signature attack. */
@@ -206,6 +208,8 @@ export interface Pickup {
   item?: ItemId;
   /** Pickups with the same choice are alternatives: taking one removes the others. */
   choice?: number;
+  /** Room tick from which it can be taken (a reward needs a moment to show). */
+  until?: number;
 }
 
 export interface RoomState {

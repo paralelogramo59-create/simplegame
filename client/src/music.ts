@@ -5,7 +5,7 @@
  */
 import { audioContext, isMuted } from './sfx';
 
-export type Mood = 'calm' | 'duel';
+export type Mood = 'calm' | 'duel' | 'sewer' | 'forge';
 
 export interface Voice {
   wave: OscillatorType;
@@ -38,6 +38,36 @@ export const TRACKS: Record<Mood, Track> = {
       {
         wave: 'triangle', vol: 0.018, gate: 0.6,
         notes: [69, _, 72, 76, _, 72, 69, _, 65, _, 69, 72, _, 69, 65, _, 67, _, 72, 76, _, 72, 67, _, 67, _, 71, 74, _, 71, 67, _],
+      },
+    ],
+  },
+  // Esgoto: slow and dripping, D minor with wide rests.
+  sewer: {
+    bpm: 76,
+    stepsPerBeat: 2,
+    voices: [
+      {
+        wave: 'triangle', vol: 0.025, gate: 0.95,
+        notes: [38, _, _, _, _, _, 45, _, 46, _, _, _, _, _, 41, _, 36, _, _, _, _, _, 43, _, 45, _, _, _, _, _, 40, _],
+      },
+      {
+        wave: 'sine', vol: 0.015, gate: 0.5,
+        notes: [_, _, 74, _, _, _, _, _, _, _, 70, _, _, 69, _, _, _, _, 72, _, _, _, _, _, _, _, 69, _, _, 65, _, _],
+      },
+    ],
+  },
+  // Fornalha: heavy and pressing, C minor, a stomping bass under a rising line.
+  forge: {
+    bpm: 112,
+    stepsPerBeat: 2,
+    voices: [
+      {
+        wave: 'sawtooth', vol: 0.02, gate: 0.4,
+        notes: [36, _, 36, _, 48, _, 36, _, 46, _, 46, _, 46, _, 46, _, 44, _, 44, _, 44, _, 44, _, 43, _, 43, _, 43, _, 38, _],
+      },
+      {
+        wave: 'square', vol: 0.014, gate: 0.3,
+        notes: [60, _, _, 63, _, 67, _, _, 58, _, _, 62, _, 65, _, _, 56, _, _, 60, _, 63, _, _, 55, _, 59, _, 62, _, 67, _],
       },
     ],
   },

@@ -1,7 +1,7 @@
 import { FLOOR_GRID, FLOOR_ROOMS, ROOM_H, ROOM_W, TILE } from './constants';
 import { floorItemPool } from './items';
 import { CHALLENGE_LAYOUTS, ITEM_ROOM_GRID, LAYOUTS, SWARM_OFFSETS, challengeGrid, mirrorGrid, parseGrid } from './layouts';
-import { PHASE_BOSSES, PHASE_ROLE_POOL, BASE_ROLE_POOL, type Phase } from './phase';
+import { PHASE_BOSSES, PHASE_ROLE_POOL, BASE_ROLE_POOL, MIN_TIER, type Phase } from './phase';
 import { createRng } from './rng';
 import type { Dir, EnemyKind, FloorLayout, Role, RoomSpec } from './types';
 
@@ -137,7 +137,7 @@ function fillFromLayout(room: RoomSpec, used: Set<number>, rng: () => number, ph
   room.blocks = blocks;
   for (const slot of slots) {
     // Two slots in three go to the phase's own monsters when the role has some.
-    const base = BASE_ROLE_POOL[slot.role], own = PHASE_ROLE_POOL[phase][slot.role] ?? [];
+    const base = BASE_ROLE_POOL[slot.role], own = (PHASE_ROLE_POOL[phase][slot.role] ?? []).filter((k) => (MIN_TIER[k] ?? 1) <= tier);
     const u = rng();
     const kind = own.length > 0 && u < 2 / 3 ? own[Math.floor(u * 1.5 * own.length)] : base[Math.floor((own.length > 0 ? (u - 2 / 3) * 3 : u) * base.length)];
     const x = slot.col * TILE + TILE / 2, y = slot.row * TILE + TILE / 2;

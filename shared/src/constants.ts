@@ -33,7 +33,7 @@ export const ENEMY: Record<EnemyKind, { hp: number; radius: number; speed: numbe
   orc: { hp: 6, radius: 7, speed: 25 },
   pumpkin: { hp: 3, radius: 6, speed: 30 },
   slug: { hp: 5, radius: 7, speed: 18 },
-  tinySlug: { hp: 1, radius: 4, speed: 75 },
+  tinySlug: { hp: 1, radius: 4, speed: 55 },
   drowned: { hp: 6, radius: 6, speed: 28 },
   brute: { hp: 12, radius: 7, speed: 22 },
   mud: { hp: 4, radius: 6, speed: 40 },
@@ -235,7 +235,7 @@ export const FLOOR_GRID = 7;
 export const FLOOR_ROOMS = 9;
 
 /** Bumped whenever client and server must change together; a mismatched client is refused. */
-export const PROTOCOL_VERSION = 7;
+export const PROTOCOL_VERSION = 8;
 /** Error code a room answers a client of another version with. */
 export const VERSION_MISMATCH = 4100;
 

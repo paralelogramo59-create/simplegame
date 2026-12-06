@@ -1,8 +1,9 @@
 import Phaser from 'phaser';
-import { setMood } from '../music';
+import { setMood, type Mood } from '../music';
 import { buzz } from '../vibe';
 import {
   clearedRooms,
+  isBoss,
   BOT_LEVELS,
   CHORT_HOP,
   createRushFloor,
@@ -60,6 +61,8 @@ const FLASH_FRAMES = 3;
 const RESTART_DELAY_MS = 500;
 const ROOM_FADE_MS = 150;
 const ORB_RADIUS = 3.5;
+const MOOD_OF_PHASE: Record<Phase, Mood> = { 1: 'calm', 2: 'sewer', 3: 'forge' };
+const DIR_VEC: Record<Dir, [number, number]> = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 const IDLE: Input = { moveX: 0, moveY: 0, aimX: 0, aimY: 0 };
 
 const BANNER_MS = 2500;
@@ -139,6 +142,10 @@ export class GameScene extends Phaser.Scene {
   /** Whether the room on screen was already cleared at the last frame (for the door sound). */
   private roomWasCleared = true;
   private chargerWindup = new Set<number>();
+  /** The tick of each brute's last shield block already heard. */
+  private blockedSeen = new Map<number, number>();
+  /** Ids of the bosses seen alive, so their death gets a bigger moment. */
+  private bossIds = new Set<number>();
   private facingLeft = false;
   private ended = false;
   private online = false;
@@ -169,6 +176,8 @@ export class GameScene extends Phaser.Scene {
     this.sawInput = false;
     this.roomWasCleared = true;
     this.chargerWindup = new Set();
+    this.blockedSeen = new Map();
+    this.bossIds = new Set();
     this.stepper = createStepper();
     this.roomView = [];
     this.blockViews = [];
@@ -186,7 +195,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   create() {
-    setMood('calm');
+    setMood(this.rush ? 'forge' : MOOD_OF_PHASE[this.phase]);
     this.setUpCameras();
     this.keys = this.input.keyboard!.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT') as KeyState;
     this.player = {
@@ -283,7 +292,8 @@ export class GameScene extends Phaser.Scene {
       }
       hv.warn = h.warn;
       if (h.kind === 'puddle') {
-        hv.view.setFillStyle(0x6ad04a, 0.45).setStrokeStyle(1, 0x3f8f2a, 0.8);
+        if (this.currentPhase === 3) hv.view.setFillStyle(0xe0701c, 0.45).setStrokeStyle(1, 0x9a3a10, 0.8);
+        else hv.view.setFillStyle(0x6ad04a, 0.45).setStrokeStyle(1, 0x3f8f2a, 0.8);
       } else if (h.kind === 'spit') {
         hv.view.setFillStyle(0x6ad04a, 0.12).setStrokeStyle(1, 0x6ad04a, 0.9);
       } else if (h.kind === 'trail') {
@@ -455,6 +465,14 @@ export class GameScene extends Phaser.Scene {
     this.tweens.add({ targets: card, alpha: 0, delay: 1600, duration: 400, onComplete: () => card.destroy() });
   }
 
+  /** A small arrow on the dart trap's side that shoots, so the line of fire can be read before it fires. */
+  private drawDartArrow(b: Block) {
+    const [dx, dy] = DIR_VEC[b.dir!];
+    const cx = ROOM_OFFSET_X + b.col * TILE + TILE / 2 + dx * (TILE / 2 + 1), cy = b.row * TILE + TILE / 2 + dy * (TILE / 2 + 1);
+    const tri = this.add.triangle(cx, cy, 0, -3, 0, 3, 4, 0, 0xff6a50, 0.9).setRotation(Math.atan2(dy, dx)).setDepth(100 + b.row * TILE + TILE);
+    this.roomView.push(this.toWorld(tri));
+  }
+
   /** A block's sprite: flat ones on the floor, standing ones sorted with bodies by their bottom edge. */
   private drawBlock(b: Block) {
     const { frame, flat } = blockView(b.kind, this.currentPhase);
@@ -463,6 +481,7 @@ export class GameScene extends Phaser.Scene {
       ? this.add.image(x, top, TEX.atlas, frame).setOrigin(0).setDepth(0.5)
       : this.add.image(x, top + TILE, TEX.atlas, frame).setOrigin(0, 1).setDepth(100 + top + TILE);
     this.roomView.push(this.toWorld(img.setScale(artScale())));
+    if (b.kind === 'turret' && b.dir) this.drawDartArrow(b);
     return { kind: b.kind, hp: b.hp, img };
   }
 
@@ -523,10 +542,9 @@ export class GameScene extends Phaser.Scene {
     const s = f.room;
     const p = s.player;
     if (f.roomId === this.shownRoomId) this.syncBlocks();
-    const centre = (b: Block) => ({ x: b.col * TILE + TILE / 2, y: b.row * TILE + TILE / 2 });
-    this.minimap.setAlpha(minimapAlpha([p, ...s.enemies, ...s.pickups, ...s.blocks.filter((b) => b.kind !== 'pit').map(centre)]));
+    this.minimap.setAlpha(minimapAlpha([p, ...s.enemies, ...s.pickups]));
     for (const door of this.closedDoors) door.setVisible(!f.cleared[f.roomId]);
-    if (f.cleared[f.roomId] && !this.roomWasCleared && f.roomId === this.shownRoomId) play('door');
+    if (f.cleared[f.roomId] && !this.roomWasCleared && f.roomId === this.shownRoomId) play(this.rush ? 'charged' : 'door');
     this.roomWasCleared = f.cleared[f.roomId];
 
     if (p.hp < this.lastPlayerHp) {
@@ -567,6 +585,11 @@ export class GameScene extends Phaser.Scene {
         this.flashes.set(e.id, FLASH_FRAMES);
         play('hit');
       }
+      if (e.blockedAt !== undefined && this.blockedSeen.get(e.id) !== e.blockedAt) {
+        this.blockedSeen.set(e.id, e.blockedAt);
+        play('clang');
+      }
+      if (isBoss(e.kind)) this.bossIds.add(e.id);
       const windingUp = WINDUP_PHASE[e.kind] === e.phase;
       if (e.kind === 'charger' || e.kind === 'ogre' || e.kind === 'wogol' || e.kind === 'drowned') {
         if (windingUp && !this.chargerWindup.has(e.id)) play('dash');
@@ -683,6 +706,12 @@ export class GameScene extends Phaser.Scene {
       if (this.enemyHp.has(id)) {
         play('enemyDie');
         puff(this, this.world, body.sprite.x, body.sprite.y - 6, 0xc8f5b0);
+        if (this.bossIds.has(id)) {
+          // A boss falls with a flash, a long shake and a burst of its own colour.
+          this.cameras.main.flash(140, 255, 245, 220).shake(380, 0.012);
+          puff(this, this.world, body.sprite.x, body.sprite.y - 8, 0xffe08a, 26, 34);
+          play('boom');
+        }
       }
       // A shot goes with its outline (a leftover purple outline would read as a live threat).
       if (body.shot) destroyShot(body.shot);

@@ -2,3 +2,5 @@ node_modules
 dist
 .netlify
 art/raw/
+
+graphify-out/

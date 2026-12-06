@@ -115,3 +115,13 @@ describe('ghost shot', () => {
     expect(s.blocks[1]).toEqual({ col: 10, row: 4, kind: 'crate', hp: 3 });
   });
 });
+
+describe('review leftovers', () => {
+  it('a charge left from the gas beam is dropped when the shot item changes', () => {
+    const s = createRoom(1, DEFAULT_STATS);
+    s.enemies = [];
+    s.player.charge = 20;
+    step(s, { moveX: 0, moveY: 0, aimX: 1, aimY: 0 }, { ...DEFAULT_STATS, shot: 'laser' });
+    expect(s.player.charge).toBe(0);
+  });
+});

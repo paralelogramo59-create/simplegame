@@ -354,6 +354,8 @@ export function fireShots(
     p.fireCooldown = stats.fireDelay;
     return;
   }
+  // A charge left from another shot item (swapped while holding the aim) is dropped.
+  if (p.charge) p.charge = 0;
   if (len === 0 || p.fireCooldown > 0) return;
   const base = Math.atan2(aim.y, aim.x);
   if ((stats.shot === 'laser' || stats.shot === 'raio') && beams && world) {
@@ -499,7 +501,10 @@ function hitEnemies(state: RoomState, stats: Stats, world: ShotWorld): void {
       return false;
     }
     // A brute's shield eats the bullet (lasers, bolts and blasts are not stopped by it).
-    if (target.kind === 'brute' && shielded(target, b)) return false;
+    if (target.kind === 'brute' && shielded(target, b)) {
+      target.blockedAt = state.tick;
+      return false;
+    }
     target.hp -= b.damage;
     landedHit(state.player, stats);
     if (b.pierce <= 0) return false;

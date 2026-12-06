@@ -36,3 +36,9 @@ export const PHASE_BOSSES: Record<Phase, EnemyKind[]> = {
   2: ['bigZombie', 'queenSlug'],
   3: ['demon', 'chortBoss'],
 };
+
+/** The first room tier (depth, capped at 3) a tough phase monster may appear in: the first rooms stay gentle. */
+export const MIN_TIER: Partial<Record<EnemyKind, number>> = { brute: 2, wogol: 2, doc: 2, chort: 2, drowned: 2 };
+
+/** Health of a phase's ordinary monsters, times this (bosses keep theirs): the deeper the place, the tougher. */
+export const PHASE_HP: Record<Phase, number> = { 1: 1, 2: 1.15, 3: 1.3 };

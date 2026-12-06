@@ -7,7 +7,7 @@
 export type SoundName =
   | 'shoot' | 'enemyShoot' | 'hit' | 'enemyDie' | 'hurt' | 'pickup' | 'heart'
   | 'door' | 'bossBurst' | 'dash' | 'beep' | 'go' | 'win' | 'lose' | 'click'
-  | 'enrage' | 'shield' | 'slam' | 'splat' | 'crack' | 'zap' | 'boom' | 'flame' | 'charged';
+  | 'enrage' | 'shield' | 'slam' | 'splat' | 'crack' | 'zap' | 'boom' | 'flame' | 'charged' | 'clang';
 
 export interface Tone {
   wave: OscillatorType | 'noise';
@@ -87,6 +87,10 @@ export const SOUNDS: Record<SoundName, Tone[]> = {
   flame: [{ wave: 'noise', from: 500, to: 2500, dur: 0.4, vol: 0.12 }],
   /** The gas charge is full. */
   charged: [{ wave: 'triangle', from: 700, to: 1400, dur: 0.12, vol: 0.08 }],
+  clang: [
+    { wave: 'square', from: 1500, to: 1100, dur: 0.05, vol: 0.08 },
+    { wave: 'noise', from: 3200, to: 1200, dur: 0.05, vol: 0.1 },
+  ],
   /** A crate breaking: a dry crack and a short wooden knock. */
   crack: [
     { wave: 'noise', from: 1600, to: 300, dur: 0.12, vol: 0.16 },

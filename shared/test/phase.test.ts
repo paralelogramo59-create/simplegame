@@ -73,3 +73,31 @@ describe('a floor of a phase', () => {
     expect(createFloor(5).layout.phase).toBe(1);
   });
 });
+
+describe('difficulty by depth and phase', () => {
+  it('tough phase monsters stay out of the first rooms', async () => {
+    const { generateFloor } = await import('../src/floor');
+    const { MIN_TIER } = await import('../src/phase');
+    const bad: string[] = [];
+    for (let seed = 1; seed <= 60; seed++) {
+      for (const phase of [1, 2, 3] as const) {
+        const l = generateFloor(seed, phase);
+        for (const r of l.rooms.filter((x) => x.kind === 'normal')) {
+          for (const s of r.spawns) if ((MIN_TIER[s.kind] ?? 1) > Math.min(3, r.depth)) bad.push(`${seed}/${phase} depth ${r.depth} ${s.kind}`);
+        }
+      }
+    }
+    expect(bad.slice(0, 5)).toEqual([]);
+  });
+
+  it('ordinary monsters have more health deeper down, bosses keep theirs', async () => {
+    const { createFloor, enterRoom } = await import('../src/index');
+    const hp = (phase: 1 | 2 | 3) => {
+      const f = createFloor(3, phase);
+      const r = f.layout.rooms.find((x) => x.kind === 'normal' && x.spawns.some((s) => s.kind === 'orc' || s.kind === 'charger'))!;
+      enterRoom(f, r.id, null);
+      return f.room.enemies.filter((e) => e.kind === 'orc' || e.kind === 'charger').map((e) => e.hp);
+    };
+    expect(Math.max(...hp(3))).toBeGreaterThan(Math.max(...hp(1)));
+  });
+});

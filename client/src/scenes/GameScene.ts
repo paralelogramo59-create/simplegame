@@ -21,6 +21,7 @@ import {
   type Block,
   type BlockKind,
   type Dir,
+  type EnemyKind,
   type FloorState,
   type Input,
   type ItemId,
@@ -30,6 +31,7 @@ import { play } from '../sfx';
 import { puff } from '../fx';
 import { onTap } from '../press';
 import { createTapConfirm } from '../match';
+import { BOSS_NAME, WINDUP_PHASE } from '../names';
 import { LEVEL_LABEL, readBotLevel, saveBotLevel } from '../botLevel';
 import { localStore } from '../record';
 import { ANIM, FRAME, ITEM_FRAME, TEX } from './BootScene';
@@ -260,6 +262,10 @@ export class GameScene extends Phaser.Scene {
         hv.view.setFillStyle(0x6ad04a, 0.45).setStrokeStyle(1, 0x3f8f2a, 0.8);
       } else if (h.kind === 'spit') {
         hv.view.setFillStyle(0x6ad04a, 0.12).setStrokeStyle(1, 0x6ad04a, 0.9);
+      } else if (h.kind === 'trail') {
+        hv.view.setFillStyle(0x7a9a3a, 0.45).setStrokeStyle(1, 0x4f6a22, 0.8);
+      } else if (h.kind === 'flask') {
+        hv.view.setFillStyle(0xffa020, 0.2 + 0.25 * Math.abs(Math.sin(tick / 3))).setStrokeStyle(1, 0xffc060, 0.9);
       } else {
         const pulse = 0.2 + 0.25 * Math.abs(Math.sin(tick / 3));
         hv.view.setFillStyle(0xff4030, pulse).setStrokeStyle(1, 0xff7050, 0.9);
@@ -268,7 +274,7 @@ export class GameScene extends Phaser.Scene {
     for (const [id, hv] of this.hazardViews) {
       if (seen.has(id)) continue;
       if (hv.warn <= 1 && hv.kind === 'fire') this.blast(hv.x, hv.y, 0xff8040);
-      if (hv.warn <= 1 && hv.kind === 'spit') play('splat');
+      if (hv.warn <= 1 && (hv.kind === 'spit' || hv.kind === 'flask')) play('splat');
       hv.view.destroy();
       this.hazardViews.delete(id);
     }
@@ -385,6 +391,15 @@ export class GameScene extends Phaser.Scene {
     this.trapsWereOff = f.room.trapsOff === true;
     this.beamsShown = new Set();
     this.shownRoomId = f.roomId;
+    if (spec.kind === 'boss') this.showBossName(spec.spawns[0]?.kind);
+  }
+
+  /** The boss's name over the room for a couple of seconds as you walk in. */
+  private showBossName(kind: EnemyKind | undefined) {
+    const name = kind ? BOSS_NAME[kind] : undefined;
+    if (!name) return;
+    const card = this.toUi(this.add.text(VIEW_W / 2, 150, name, uiText(64)).setOrigin(0.5).setDepth(85));
+    this.tweens.add({ targets: card, alpha: 0, delay: 1600, duration: 400, onComplete: () => card.destroy() });
   }
 
   /** A block's sprite: flat ones on the floor, standing ones sorted with bodies by their bottom edge. */
@@ -498,8 +513,8 @@ export class GameScene extends Phaser.Scene {
         this.flashes.set(e.id, FLASH_FRAMES);
         play('hit');
       }
-      const windingUp = (e.kind === 'charger' || e.kind === 'ogre') && e.phase === 1;
-      if (e.kind === 'charger' || e.kind === 'ogre') {
+      const windingUp = WINDUP_PHASE[e.kind] === e.phase;
+      if (e.kind === 'charger' || e.kind === 'ogre' || e.kind === 'wogol' || e.kind === 'drowned') {
         if (windingUp && !this.chargerWindup.has(e.id)) play('dash');
         if (windingUp) this.chargerWindup.add(e.id);
         else this.chargerWindup.delete(e.id);
@@ -511,27 +526,39 @@ export class GameScene extends Phaser.Scene {
         this.cameras.main.shake(220, 0.008);
         play('enrage');
       }
-      if (this.airIds.has(e.id) && !e.air) this.blast(e.x, e.y, 0xb08060);
-      if (e.air) this.airIds.add(e.id);
+      // Only the big leapers (the ogre, Capetão) have a landing ring; a mud heap under the floor or a
+      // hopping chort is just see-through or a little off the ground.
+      const leaps = e.air === true && (e.kind === 'ogre' || e.kind === 'chortBoss');
+      if (this.airIds.has(e.id) && !leaps) this.blast(e.x, e.y, 0xb08060);
+      if (leaps) this.airIds.add(e.id);
       else this.airIds.delete(e.id);
       // The real landing area of Salto Esmagador, pulsing like the fire circles.
       let ring = this.slamRings.get(e.id);
-      if (e.air && !ring) {
+      if (leaps && !ring) {
         ring = this.toWorld(this.add.circle(0, 0, SLAM_RADIUS).setDepth(3));
         this.slamRings.set(e.id, ring);
       }
-      if (e.air && ring) {
+      if (leaps && ring) {
         ring.setPosition(ROOM_OFFSET_X + e.x, e.y)
           .setFillStyle(0xff4030, 0.2 + 0.25 * Math.abs(Math.sin(s.tick / 3))).setStrokeStyle(1, 0xff7050, 0.9);
       } else if (ring) {
         ring.destroy();
         this.slamRings.delete(e.id);
       }
-      if (e.air) {
+      if (leaps) {
         // Salto Esmagador: the ogre is up in the air; its shadow (the landing spot) grows as it falls.
         const left = Math.max(0, e.timer) / OGRE_AIR;
         body.sprite.setY(body.sprite.y - 40 * Math.sin(Math.PI * left)).setAlpha(0.35);
         body.shadow?.setScale(1.6 - 0.6 * left).setAlpha(0.6);
+      } else if (e.air && e.kind === 'mud') {
+        // Under the floor: only a faint shape moving.
+        body.sprite.setAlpha(0.3);
+        body.shadow?.setAlpha(0.2);
+      } else if (e.air) {
+        // A chort's hop: a short arc off the ground.
+        const progress = 1 - Math.max(0, e.timer) / 18;
+        body.sprite.setY(body.sprite.y - 14 * Math.sin(Math.PI * progress));
+        body.shadow?.setScale(1).setAlpha(1);
       } else {
         body.sprite.setAlpha(1);
         body.shadow?.setScale(1).setAlpha(1);

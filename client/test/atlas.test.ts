@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import { ITEMS } from '@simplegame/shared';
-import { BLOCK_FRAME, BUTTON_DOWN, CHEST_OPEN, FRAME, GAME_FRAMES, ITEM_FRAME, SHOT_FRAME, SPIKE_FRAMES } from '../src/frames';
+import { BLOCK_FRAME, BUTTON_DOWN, CHEST_OPEN, ENEMY_ANIMS, FRAME, GAME_FRAMES, ITEM_FRAME, MONSTER_SIZE, SHOT_FRAME, SPIKE_FRAMES } from '../src/frames';
 import { SHOT_LOOKS, shotFrame } from '../src/shots';
 
 interface Atlas { frames: Record<string, { frame: { w: number; h: number } }>; meta: { size: { w: number; h: number } } }
@@ -44,6 +44,13 @@ describe('the game atlas', () => {
     expect(size(atlas, shotFrame('dart'))).toMatchObject({ w: 28, h: 28 });
     for (const name of [BLOCK_FRAME.button, BUTTON_DOWN, ...CHEST_OPEN]) expect(GAME_FRAMES, name).toContain(name);
     expect(CHEST_OPEN[0]).toBe(BLOCK_FRAME.chest);
+  });
+  it('has every new monster at 4 times the size of the sprite it replaces the look of', () => {
+    for (const [kind, [w, h]] of Object.entries(MONSTER_SIZE)) {
+      expect(ENEMY_ANIMS[kind as keyof typeof ENEMY_ANIMS][0], kind).toBe(`m_${kind}_f`);
+      for (let i = 0; i < 4; i++) expect(size(atlas, `m_${kind}_f${i}`), `${kind} frame ${i}`).toMatchObject({ w: w * 4, h: h * 4 });
+    }
+    expect(Object.keys(MONSTER_SIZE)).toHaveLength(12);
   });
   it('fits in 2048 x 2048, so low-end phones can load it', () => {
     expect(atlas.meta.size.w).toBeLessThanOrEqual(2048);

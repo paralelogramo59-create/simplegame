@@ -99,7 +99,11 @@ export const BLOCK_FRAME: Record<BlockKind, string> = {
   turret: 'dart_trap',
   button: 'button_red_up',
   chest: 'chest_full_open_anim_f0',
+  crack: 'crack',
 };
+
+/** A coin on the floor (0x72's first coin frame). */
+export const COIN_FRAME = 'coin_anim_f0';
 
 /** The challenge room's button once pressed. */
 export const BUTTON_DOWN = 'button_red_down';
@@ -113,5 +117,5 @@ export const GAME_FRAMES: string[] = [
   FRAME.playerHit, FRAME.rivalHit, FRAME.heartFull, FRAME.heartHalf, FRAME.heartEmpty, FRAME.exit,
   ...TILE_FRAMES,
   BLOCK_FRAME.crate, BLOCK_FRAME.pit, ...SPIKE_FRAMES,
-  BLOCK_FRAME.button, BUTTON_DOWN, ...CHEST_OPEN,
+  BLOCK_FRAME.button, BUTTON_DOWN, ...CHEST_OPEN, COIN_FRAME,
 ];

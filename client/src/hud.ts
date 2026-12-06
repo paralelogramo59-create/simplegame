@@ -14,7 +14,8 @@ export function minimapCells(f: FloorState): MinimapCell[] {
   for (const room of f.layout.rooms) {
     if (!f.visited[room.id]) continue;
     shown.add(room.id);
-    for (const id of Object.values(room.doors)) shown.add(id!);
+    // A secret room stays off the map until it has been found.
+    for (const id of Object.values(room.doors)) if (id !== f.layout.secretId || f.visited[id!]) shown.add(id!);
   }
   return [...shown].sort((a, b) => a - b).map((id) => {
     const room = f.layout.rooms[id];

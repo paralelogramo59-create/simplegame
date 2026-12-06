@@ -43,6 +43,7 @@ import { LEVEL_LABEL, readBotLevel, saveBotLevel } from '../botLevel';
 import { localStore } from '../record';
 import { formatTime, readBest, saveIfBest } from '../rush';
 import { ANIM, FRAME, ITEM_FRAME, TEX } from './BootScene';
+import { COIN_FRAME } from '../frames';
 import { artScale } from '../art';
 import { destroyShot, makeShot, placeShot, type ShotView } from '../shotView';
 import { shotLook } from '../shots';
@@ -78,6 +79,7 @@ const MAP_CELL_H = 16;
 const MAP_GAP = 4;
 const MAP_COLOUR: Record<string, number> = {
   start: 0xcfc6b8, normal: 0xcfc6b8, item: 0xf2c14e, boss: 0xd04848, challenge: 0xb070e0, rush: 0xd04848,
+  shop: 0x5fc88a, secret: 0x60a8e0, sacrifice: 0xd06090,
 };
 
 const itemsLine = (items: ItemId[]) =>
@@ -131,6 +133,8 @@ export class GameScene extends Phaser.Scene {
   private rotateNotice!: Phaser.GameObjects.Container;
   private hearts: Phaser.GameObjects.Image[] = [];
   private minimap!: Phaser.GameObjects.Graphics;
+  /** Coins picked up, under the minimap (floors only). */
+  private coinText!: Phaser.GameObjects.Text;
   private banner?: Phaser.GameObjects.Container;
   private shownItems = 0;
   private enemyHp = new Map<number, number>();
@@ -234,6 +238,7 @@ export class GameScene extends Phaser.Scene {
       onTap(menu, () => this.scene.start('MenuScene'));
     }
     this.minimap = this.toUi(this.add.graphics().setDepth(60).setAlpha(0.85));
+    this.coinText = this.toUi(this.add.text(VIEW_W - 16, 52 + FLOOR_GRID * (MAP_CELL_H + MAP_GAP) + 4, '', uiText(26, '#ffe08a')).setOrigin(1, 0).setDepth(60).setVisible(!this.rush));
     // Which place this floor is, for a moment.
     const title = this.toUi(this.add.text(VIEW_W / 2, VIEW_H / 2 - 40, this.rush ? `Boss rush · ${RUSH_LEVELS[this.level].name}` : `Fase ${this.phase} · ${PHASE_NAME[this.phase]}`, uiText(72)).setOrigin(0.5).setDepth(88));
     this.tweens.add({ targets: title, alpha: 0, delay: 1400, duration: 500, onComplete: () => title.destroy() });
@@ -577,6 +582,7 @@ export class GameScene extends Phaser.Scene {
     this.place(this.player, p.x, p.y, PLAYER_RADIUS);
     this.player.sprite.setFlipX(this.facingLeft).setAlpha(p.hp <= 0 ? 0.7 : blinkOff ? 0.25 : 1);
     this.syncHearts(p.hp, f.stats.maxHp);
+    this.coinText.setText(`Moedas: ${f.coins}`);
     const shieldUp = p.shield === 1;
     this.shieldView.setPosition(ROOM_OFFSET_X + p.x, p.y - 2).setVisible(shieldUp && p.hp > 0);
     if (this.lastShield === 1 && !shieldUp) play('shield');
@@ -700,12 +706,21 @@ export class GameScene extends Phaser.Scene {
       live.add(pick.id);
       const body = this.bodyFor(pick.id, () => {
         if (pick.kind === 'exit') return { sprite: this.toWorld(this.add.image(0, 0, TEX.atlas, FRAME.exit).setScale(artScale()).setDepth(2)) };
-        const frame = pick.kind === 'heart' ? FRAME.heartFull : ITEM_FRAME[pick.item!];
+        const frame = pick.kind === 'coin' ? COIN_FRAME : pick.kind === 'heart' ? FRAME.heartFull : ITEM_FRAME[pick.item!];
         const body: Body = { shadow: this.makeShadow(10), sprite: this.toWorld(this.add.image(0, 0, TEX.atlas, frame).setScale(artScale())) };
         // A choice shows what it does before the player commits to it.
         if (pick.kind === 'item' && pick.choice !== undefined) {
           const item = ITEMS[pick.item!];
           body.label = this.toUi(this.add.text((ROOM_OFFSET_X + pick.x) * ZOOM, (pick.y + 14) * ZOOM, `${item.name}\n${item.text}`, uiText(22, '#ffffff'))
+            .setOrigin(0.5, 0).setAlign('center').setWordWrapWidth(300).setDepth(65));
+        }
+        // A shop or sacrifice price shows under the thing for sale, in what it costs.
+        if (pick.price !== undefined) {
+          const cost = pick.pay === 'hp' ? `${pick.price / 2} coração de vida` : `${pick.price} moedas`;
+          const name = pick.item ? `${ITEMS[pick.item].name}
+${ITEMS[pick.item].text}
+` : '';
+          body.label = this.toUi(this.add.text((ROOM_OFFSET_X + pick.x) * ZOOM, (pick.y + 14) * ZOOM, `${name}${cost}`, uiText(pick.item ? 20 : 24, pick.pay === 'hp' ? '#ff9f8a' : '#ffe08a'))
             .setOrigin(0.5, 0).setAlign('center').setWordWrapWidth(300).setDepth(65));
         }
         return body;

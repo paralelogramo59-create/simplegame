@@ -425,6 +425,7 @@ export class GameScene extends Phaser.Scene {
     }
     this.bodies.clear();
     this.enemyHp.clear();
+    this.bossIds.clear();
     this.flashes.clear();
     const f = this.floor;
     const spec = f.layout.rooms[f.roomId];

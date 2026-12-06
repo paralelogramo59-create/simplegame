@@ -95,9 +95,29 @@ describe('difficulty by depth and phase', () => {
     const hp = (phase: 1 | 2 | 3) => {
       const f = createFloor(3, phase);
       const r = f.layout.rooms.find((x) => x.kind === 'normal' && x.spawns.some((s) => s.kind === 'orc' || s.kind === 'charger'))!;
-      enterRoom(f, r.id, null);
+      enterRoom(f, r!.id, null);
       return f.room.enemies.filter((e) => e.kind === 'orc' || e.kind === 'charger').map((e) => e.hp);
     };
     expect(Math.max(...hp(3))).toBeGreaterThan(Math.max(...hp(1)));
+  });
+});
+
+describe('review fixes', () => {
+  it('a scaled orc enrages at half of its own health', async () => {
+    const { createFloor, enterRoom, step, DEFAULT_STATS } = await import('../src/index');
+    let f = createFloor(1, 3);
+    const hasOrc = (fl: typeof f) => fl.layout.rooms.find((x) => x.kind === 'normal' && x.spawns.some((s) => s.kind === 'orc'));
+    for (let seed = 1; !hasOrc(f) && seed < 200; seed++) f = createFloor(seed, 3);
+    const r = hasOrc(f);
+    expect(r, 'some phase 3 floor has an orc room').toBeDefined();
+    enterRoom(f, r!.id, null);
+    const orc = f.room.enemies.find((e) => e.kind === 'orc')!;
+    expect(orc.maxHp).toBe(8);
+    orc.hp = 4.5;
+    step(f.room, { moveX: 0, moveY: 0, aimX: 0, aimY: 0 }, DEFAULT_STATS);
+    expect(orc.enraged).not.toBe(true);
+    orc.hp = 4;
+    step(f.room, { moveX: 0, moveY: 0, aimX: 0, aimY: 0 }, DEFAULT_STATS);
+    expect(orc.enraged).toBe(true);
   });
 });

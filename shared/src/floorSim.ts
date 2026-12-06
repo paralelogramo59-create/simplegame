@@ -121,7 +121,10 @@ function buildRoom(f: FloorState, roomId: number, player: Player, tick: number):
     const hpScale = PHASE_HP[f.layout.phase];
     for (const s of f.layout.rooms[roomId].spawns) {
       const e = spawnEnemy(room, s.kind, s.x, s.y);
-      if (!isBoss(s.kind) && hpScale !== 1) e.hp = Math.round(e.hp * hpScale);
+      if (!isBoss(s.kind) && hpScale !== 1) {
+        e.hp = Math.round(e.hp * hpScale);
+        e.maxHp = e.hp;
+      }
     }
   }
   room.cleared = room.enemies.length === 0;

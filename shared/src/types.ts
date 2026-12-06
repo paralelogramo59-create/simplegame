@@ -84,6 +84,8 @@ export interface Enemy {
   enraged?: boolean;
   /** Brute: the tick its shield last stopped a shot (for a clang). */
   blockedAt?: number;
+  /** Health it spawned with when a phase scaled it (else the kind's base): the second phase starts at half of this. */
+  maxHp?: number;
   /** Off the ground: bullets pass through it and touching it does not hurt. */
   air?: boolean;
   /** A second behaviour timer: a boss's signature attack. */

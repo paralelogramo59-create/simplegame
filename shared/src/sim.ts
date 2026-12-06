@@ -461,7 +461,7 @@ export const radiusOf = (e: Enemy) => ENEMY[e.kind].radius;
 /** Bosses enter their second phase once, the tick their health first drops to half. */
 function enrage(state: RoomState): void {
   for (const e of state.enemies) {
-    if (!e.enraged && (isBoss(e.kind) || e.kind === 'orc') && e.hp <= ENEMY[e.kind].hp / 2) e.enraged = true;
+    if (!e.enraged && (isBoss(e.kind) || e.kind === 'orc') && e.hp <= (e.maxHp ?? ENEMY[e.kind].hp) / 2) e.enraged = true;
   }
 }
 

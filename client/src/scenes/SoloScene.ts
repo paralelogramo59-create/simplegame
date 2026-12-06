@@ -197,7 +197,7 @@ export class SoloScene extends Phaser.Scene {
     const ticks = this.stepper(delta);
     for (let i = 0; i < ticks && !this.sim.over; i++) {
       const me = this.sim.players[0], rival = this.sim.players[1];
-      const mine = withAutoAim(this.touch.active ? this.touch.read() : readKeyboard(this.keys), me, rival.hp > 0 ? [rival] : [], settings().autoAim, this.touch.active);
+      const mine = withAutoAim(this.touch.active ? this.touch.read() : readKeyboard(this.keys), me, rival.hp > 0 ? [rival] : [], settings().autoAim && me.stats.shot !== 'botijao', this.touch.active);
       this.command = mine;
       const before = this.sim.bullets.length;
       stepDuel(this.sim, { [ME]: mine, [BOT]: this.practice ? IDLE : botInput(this.bot, this.sim, BOT) });

@@ -205,6 +205,13 @@ export function step(state: RoomState, input: Input, stats: Stats): void {
   // A pierced enemy is no longer a target: the shot goes on to the next one.
   steerBullets(state.bullets, (b) => state.enemies.filter((e) => !e.air && !b.hits.includes(e.id)));
   state.bullets = steerBoomerangs(state.bullets, () => p);
+  // A ghost shot flies through blocks but still chips a cracked one it passes over.
+  for (const b of state.bullets) {
+    if (b.kind !== 'lencol') continue;
+    for (const k of state.blocks) {
+      if (k.kind === 'crack' && b.x > k.col * TILE && b.x < (k.col + 1) * TILE && b.y > k.row * TILE && b.y < (k.row + 1) * TILE) hitBlock(k, b.damage);
+    }
+  }
   state.bullets = moveBullets(state.bullets, shotRects, (i, b) => { if (b.kind !== 'bomba') hitBlock(solid[i], b.damage); },
     (b) => { if (b.kind === 'bomba') explode(b, world, state.beams, nextId); });
   hitEnemies(state, stats, world);
@@ -277,6 +284,11 @@ function floorWorld(state: RoomState, stats: Stats, blockers: Obstacle[]): ShotW
       landedHit(state.player, stats);
     },
     blast: (x, y, r) => blastBlocks(state.blocks, x, y, r),
+    crack: (x, y, damage) => {
+      for (const b of state.blocks) {
+        if (b.kind === 'crack' && x > b.col * TILE - 3 && x < (b.col + 1) * TILE + 3 && y > b.row * TILE - 3 && y < (b.row + 1) * TILE + 3) hitBlock(b, damage);
+      }
+    },
     home: state.player,
   };
 }

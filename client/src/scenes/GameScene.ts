@@ -76,6 +76,8 @@ const BANNER_MS = 2500;
 const PROGRESS_MS = 2000;
 /** Window for the second tap that confirms leaving a match. */
 const LEAVE_CONFIRM_MS = 3000;
+/** Bosses that leap (untouchable in the air, a slam on landing): drawn with the landing ring and the dash cue. */
+const LEAPERS: ReadonlySet<EnemyKind> = new Set<EnemyKind>(['ogre', 'crocodilo', 'forjador']);
 const MAP_CELL_W = 24;
 const MAP_CELL_H = 16;
 const MAP_GAP = 4;
@@ -169,6 +171,9 @@ export class GameScene extends Phaser.Scene {
   private sawInput = false;
   /** Health when the king's room was entered (an achievement for winning it with none lost). */
   private kingHp?: number;
+  /** Health last frame, and whether any was lost in the king's room. */
+  private lastHp = 0;
+  private kingHurt = false;
   /** Achievements this run earned, listed on the end screen. */
   private newAchievements: string[] = [];
   private rivalText?: Phaser.GameObjects.Text;
@@ -264,7 +269,8 @@ export class GameScene extends Phaser.Scene {
   getInput(): Input {
     const input = this.touch.active ? this.touch.read() : readKeyboard(this.keys);
     const room = this.floor.room;
-    return withAutoAim(input, room.player, room.enemies.filter((e) => !e.air), settings().autoAim, this.touch.active);
+    // The gas beam fires when the aim is let go, so it never gets auto-aim (the aim would never drop).
+    return withAutoAim(input, room.player, room.enemies.filter((e) => !e.air), settings().autoAim && this.floor.stats.shot !== 'botijao', this.touch.active);
   }
 
   update(_time: number, delta: number) {
@@ -275,6 +281,9 @@ export class GameScene extends Phaser.Scene {
     this.netText?.setText(String(this.registry.get('netNotice') ?? ''));
     if (portrait || this.ended) return;
     const input = this.getInput();
+    const hpNow = this.floor.room.player.hp;
+    if (this.kingHp !== undefined && hpNow < this.lastHp) this.kingHurt = true;
+    this.lastHp = hpNow;
     if (isMoving(input) || input.aimX !== 0 || input.aimY !== 0) this.sawInput = true;
     const ticks = this.stepper(delta);
     for (let i = 0; i < ticks; i++) stepFloor(this.floor, input);
@@ -427,7 +436,7 @@ export class GameScene extends Phaser.Scene {
       shopBought: l.shopId !== undefined ? f.items.filter((i) => i === shopA || i === shopB).length : 0,
       shopOffers,
       sacrificed: l.sacrificeId !== undefined && f.items.includes(sacrifice),
-      kingNoHit: this.kingHp !== undefined && !dead && p.hp >= this.kingHp,
+      kingNoHit: this.kingHp !== undefined && !dead && !this.kingHurt,
     };
   }
 
@@ -506,7 +515,7 @@ export class GameScene extends Phaser.Scene {
     this.beamsShown = new Set();
     this.shownRoomId = f.roomId;
     if ((spec.kind === 'boss' || spec.kind === 'rush') && !f.cleared[f.roomId]) this.showBossName(spec.spawns[0]?.kind);
-    if (spec.spawns[0]?.kind === 'kingBoss' && !f.cleared[f.roomId]) this.kingHp = f.room.player.hp;
+    if (spec.spawns[0]?.kind === 'kingBoss' && !f.cleared[f.roomId]) { this.kingHp = f.room.player.hp; this.kingHurt = false; }
   }
 
   /** The boss's name over the room for a couple of seconds as you walk in. */
@@ -645,7 +654,7 @@ export class GameScene extends Phaser.Scene {
       }
       if (isBoss(e.kind)) this.bossIds.add(e.id);
       const windingUp = WINDUP_PHASE[e.kind] === e.phase;
-      if (e.kind === 'charger' || e.kind === 'ogre' || e.kind === 'wogol' || e.kind === 'drowned') {
+      if (e.kind === 'charger' || LEAPERS.has(e.kind) || e.kind === 'wogol' || e.kind === 'drowned') {
         if (windingUp && !this.chargerWindup.has(e.id)) play('dash');
         if (windingUp) this.chargerWindup.add(e.id);
         else this.chargerWindup.delete(e.id);
@@ -666,7 +675,7 @@ export class GameScene extends Phaser.Scene {
       }
       // Only the big leapers (the ogre, Capetão) have a landing ring; a mud heap under the floor or a
       // hopping chort is just see-through or a little off the ground.
-      const leaps = e.air === true && (e.kind === 'ogre' || e.kind === 'chortBoss');
+      const leaps = e.air === true && (LEAPERS.has(e.kind) || e.kind === 'chortBoss');
       if (this.airIds.has(e.id) && !leaps) this.blast(e.x, e.y, 0xb08060);
       if (leaps) this.airIds.add(e.id);
       else this.airIds.delete(e.id);

@@ -413,3 +413,14 @@ describe('the Biblioteca monsters and new bosses', () => {
     }
   });
 });
+
+describe('bookworms', () => {
+  it('are pushed apart like other swarms', () => {
+    const s = createRoom(3, DEFAULT_STATS);
+    s.enemies = [];
+    s.player.invuln = 1e6;
+    for (const [x, y] of [[60, 60], [62, 62], [64, 60]]) spawnEnemy(s, 'traca', x, y);
+    for (let i = 0; i < 200; i++) step(s, idle, DEFAULT_STATS);
+    for (const a of s.enemies) for (const b of s.enemies) if (a !== b) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(7);
+  });
+});

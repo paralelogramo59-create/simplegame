@@ -439,3 +439,24 @@ describe('the secret room', () => {
     expect(crack.kind).toBe('debris');
   });
 });
+
+describe('the cracked block against every kind of shot', () => {
+  for (const shot of ['bullet', 'laser', 'raio', 'botijao', 'lencol'] as const) {
+    it(`breaks under a ${shot} shot`, () => {
+      const { f, id } = floorWith('secretId');
+      const parentId = Object.values(f.layout.rooms[id].doors)[0]!;
+      enterRoom(f, parentId, null);
+      f.room.enemies = [];
+      f.stats = { ...f.stats, shot };
+      const crack = f.room.blocks.find((b) => b.kind === 'crack')!;
+      // Stand two tiles from the crack, on its row or column, and fire at it.
+      const cx = crack.col * 16 + 8, cy = crack.row * 16 + 8;
+      const ax = crack.col === 1 ? 1 : crack.col === 13 ? -1 : 0, ay = crack.row === 1 ? 1 : crack.row === 7 ? -1 : 0;
+      f.room.player.x = cx + ax * 48;
+      f.room.player.y = cy + ay * 48;
+      const aim = { moveX: 0, moveY: 0, aimX: -ax, aimY: -ay };
+      for (let i = 0; i < 600 && crack.kind === 'crack'; i++) stepFloor(f, shot === 'botijao' ? { ...aim, aimX: i % 40 < 32 ? -ax : 0, aimY: i % 40 < 32 ? -ay : 0 } : aim);
+      expect(crack.kind).toBe('debris');
+    });
+  }
+});

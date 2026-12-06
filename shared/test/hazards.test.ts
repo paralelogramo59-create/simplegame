@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   createRoom, step, hurt, stepHazards, spawnEnemy, isBoss, generateFloor,
-  BOSS_KINDS, DEFAULT_STATS, ENEMY, INVULN_TICKS, PLAYER_RADIUS,
+  BOSS_KINDS, DEFAULT_STATS, LAST_STAND_EVERY, LAST_STAND_RING, ENEMY, INVULN_TICKS, PLAYER_RADIUS,
   type Hazard, type RoomState,
 } from '../src/index';
 
@@ -109,16 +109,17 @@ describe('the third stage', () => {
     expect(b.boss.lastStand).toBe(true);
     expect(b.s.enemyBullets.length - before).toBeGreaterThanOrEqual(12);
   });
-  it('keeps ringing the room with shots every so often afterwards', () => {
-    const { s } = stage(0.2);
+  it('keeps ringing the room with exactly one ring of shots each time its timer runs out', () => {
+    const { s, boss } = stage(0.2);
+    boss.timer = 1e6;
+    boss.timer2 = 1e6;
+    boss.timer3 = 1e6;
     step(s, idle, DEFAULT_STATS);
+    expect(boss.lastStand).toBe(true);
     s.enemyBullets = [];
-    let rings = 0, last = 0;
-    for (let i = 0; i < 400; i++) {
-      step(s, idle, DEFAULT_STATS);
-      if (s.enemyBullets.length > last + 7) rings++;
-      last = s.enemyBullets.length;
-    }
-    expect(rings).toBeGreaterThanOrEqual(2);
+    boss.stand = 1;
+    step(s, idle, DEFAULT_STATS);
+    expect(s.enemyBullets).toHaveLength(LAST_STAND_RING);
+    expect(boss.stand).toBe(LAST_STAND_EVERY);
   });
 });

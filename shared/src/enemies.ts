@@ -191,7 +191,7 @@ export function lastStand(state: RoomState, e: Enemy): void {
 /** Ground enemies that get pushed apart. Shooters stand their ground; bats fly over everything. */
 export const PUSHABLE: ReadonlySet<EnemyKind> = new Set<EnemyKind>([
   'chaser', 'charger', 'skeleton', 'tinyZombie', 'orc', 'pumpkin', 'demon', 'ogre', 'bigZombie',
-  'slug', 'tinySlug', 'drowned', 'brute', 'mud', 'shaman', 'chort', 'wogol', 'necroBoss', 'queenSlug', 'chortBoss', 'kingBoss',
+  'slug', 'tinySlug', 'drowned', 'brute', 'mud', 'shaman', 'chort', 'wogol', 'necroBoss', 'queenSlug', 'chortBoss', 'kingBoss', 'traca',
   'ratKing', 'crocodilo', 'forjador', 'bibliotecario', 'golemLivros',
 ]);
 /** How far a pushed enemy may sink into the player: enough to touch (and hurt), never enough to cover them. */

@@ -99,7 +99,7 @@ describe('items with personality (spec 2026-11-30)', () => {
     bumerangue: ['Chinelo da Mãe', 'O tiro vai e volta, acertando na ida e na volta'],
     botijao: ['Botijão de Gás', 'Segure a mira para carregar; solte para um jato que fica na tela e queima quem ficar nele'],
     lencol: ['Lençol de Fantasma', 'Tiros atravessam pedras, caixotes e pilares'],
-    estilhaco: ['Estilhaço de Vidro', 'Cada tiro que acerta racha em dois estilhaços (com Uva, Chiclete ou Olho de Vidro, eles herdam o efeito)'],
+    estilhaco: ['Estilhaço de Vidro', 'Cada tiro que acerta racha em dois estilhaços (com Chiclete ou Olho de Vidro, eles herdam o efeito)'],
     cebola: ['Casca de Cebola', 'Depois de levar dano, atira bem mais rápido por 5 segundos'],
     boldo: ['Chá de Boldo', 'Limpar uma sala cura meio coração'],
     coroa: ['Coroa de Lata', 'Um coração a mais, tiros mais fortes e mais longos'],

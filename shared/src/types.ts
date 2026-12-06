@@ -163,7 +163,7 @@ export interface Block {
 
 /** What an enemy slot in a room layout asks for; the floor fills it with a kind of that role. */
 export type Role = 'walker' | 'shooter' | 'flyer' | 'heavy' | 'swarm';
-export type RoomKind = 'start' | 'normal' | 'item' | 'boss' | 'challenge';
+export type RoomKind = 'start' | 'normal' | 'item' | 'boss' | 'challenge' | 'rush';
 
 export interface RoomSpec {
   id: number;
@@ -178,6 +178,8 @@ export interface RoomSpec {
   spawns: { kind: EnemyKind; x: number; y: number }[];
   /** The room's obstacles, from its layout. */
   blocks: Block[];
+  /** A boss rush room: the phase it looks like (floors use their own phase). */
+  phase?: Phase;
 }
 
 export interface FloorLayout {
@@ -190,6 +192,8 @@ export interface FloorLayout {
   challengeId: number;
   /** The phase this floor is drawn for (monsters, bosses). */
   phase: Phase;
+  /** A boss rush: the six bosses one after the other (see rush.ts). */
+  rush?: boolean;
   /** Seeded item order: [0] and [1] are the item room's choice, [2] is dropped by the boss. */
   items: ItemId[];
 }

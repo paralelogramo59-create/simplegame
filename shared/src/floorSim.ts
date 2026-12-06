@@ -4,6 +4,7 @@ import { DIRS, OPPOSITE, generateFloor } from './floor';
 import { computeStats } from './items';
 import type { Phase } from './phase';
 import { rand } from './rng';
+import { rushLayout } from './rush';
 import { spawnEnemy, step } from './sim';
 import type { Block, Dir, FloorLayout, Input, ItemId, Pickup, Player, RoomState, Stats } from './types';
 
@@ -40,7 +41,15 @@ export interface FloorState {
 }
 
 export function createFloor(seed: number, phase: Phase = 1): FloorState {
-  const layout = generateFloor(seed, phase);
+  return floorFromLayout(generateFloor(seed, phase));
+}
+
+/** A boss rush run: the item room, then the six bosses (see rush.ts). */
+export function createRushFloor(seed: number): FloorState {
+  return floorFromLayout(rushLayout(seed));
+}
+
+function floorFromLayout(layout: FloorLayout): FloorState {
   const stats = computeStats(DEFAULT_STATS, []);
   const n = layout.rooms.length;
   const saved: FloorState['saved'] = layout.rooms.map(() => []);
@@ -151,6 +160,17 @@ function dropRewards(f: FloorState): void {
     drop({ kind: 'item', item: f.layout.items[2], x: ROOM_W / 2, y: 60 });
     drop({ kind: 'exit', x: ROOM_W / 2, y: 96 });
   }
+  if (kind === 'rush') {
+    // A heart, one of two items (not after the last boss) and the ladder to the next room.
+    const last = f.roomId === f.layout.rooms.length - 1;
+    drop({ kind: 'heart', x: ROOM_W / 2, y: ROOM_H / 2 });
+    if (!last) {
+      const first = 2 + 2 * (f.roomId - 1);
+      drop({ kind: 'item', item: f.layout.items[first], x: ROOM_W / 2 - ITEM_CHOICE_DX, y: ITEM_CHOICE_Y, choice: f.roomId + 1 });
+      drop({ kind: 'item', item: f.layout.items[first + 1], x: ROOM_W / 2 + ITEM_CHOICE_DX, y: ITEM_CHOICE_Y, choice: f.roomId + 1 });
+    }
+    drop({ kind: 'exit', x: ROOM_W / 2, y: ROOM_H - 40 });
+  }
 }
 
 /**
@@ -181,6 +201,7 @@ function collectPickups(f: FloorState): void {
   // ladder can never end the floor before the boss item is taken.
   const itemLeft = f.room.pickups.some((pick) => pick.kind === 'item');
   const takenChoices = new Set<number>();
+  let advance = false;
   f.room.pickups = f.room.pickups.filter((pick) => {
     if (Math.hypot(pick.x - p.x, pick.y - p.y) > PICKUP_REACH) return true;
     if (pick.kind === 'item' && pick.item) {
@@ -196,9 +217,18 @@ function collectPickups(f: FloorState): void {
       p.hp = Math.min(f.stats.maxHp, p.hp + HEART_HEAL);
       return false;
     }
-    if (!itemLeft) f.finished = true;
+    // In a boss rush the ladder leads to the next boss until the last one.
+    if (!itemLeft) {
+      if (f.layout.rush && f.roomId < f.layout.rooms.length - 1) advance = true;
+      else f.finished = true;
+    }
     return true;
   });
+  if (advance) {
+    enterRoom(f, f.roomId + 1, null);
+    f.room.player.x = ROOM_W / 2 - 60;
+    f.room.player.y = ROOM_H / 2;
+  }
   // The alternatives to a taken choice disappear with it.
   if (takenChoices.size > 0) f.room.pickups = f.room.pickups.filter((pick) => pick.choice === undefined || !takenChoices.has(pick.choice));
 }

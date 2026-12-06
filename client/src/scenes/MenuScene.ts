@@ -71,7 +71,7 @@ export class MenuScene extends Phaser.Scene {
     this.drawIcons();
     this.button(VIEW_W - 130, VIEW_H - 40, 'Como jogar', 24, () => this.showHelp()).setDepth(6);
     this.button(VIEW_W - 130, VIEW_H - 92, 'Opções', 24, () => this.showOptions()).setDepth(6);
-    this.button(VIEW_W - 290, VIEW_H - 40, 'Conquistas', 24, () => this.showAchievements()).setDepth(6);
+    this.button(VIEW_W - 320, VIEW_H - 40, 'Conquistas', 24, () => this.showAchievements()).setDepth(6);
 
     this.onlinePanel = this.buildOnlinePanel();
     this.soloPanel = this.buildSoloPanel();

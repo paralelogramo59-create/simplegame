@@ -719,6 +719,9 @@ export class GameScene extends Phaser.Scene {
         play('enemyDie');
         // Bigger monsters burst bigger.
         const h = body.sprite.displayHeight;
+        // The killing blow: the sim already removed the enemy, so show what health it had left (at least that much was dealt).
+        const left = this.enemyHp.get(id);
+        if (left !== undefined && left > 0) this.floatDamage(body.sprite.x - ROOM_OFFSET_X, body.sprite.y - h - 4, left, this.bossIds.has(id));
         puff(this, this.world, body.sprite.x, body.sprite.y - h / 2, 0xc8f5b0, 6 + Math.round(h / 4), 8 + h / 3);
         if (this.bossIds.has(id)) {
           // A boss falls with a flash, a long shake and a burst of its own colour.

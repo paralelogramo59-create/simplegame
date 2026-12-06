@@ -73,14 +73,15 @@ describe('shot items in duels', () => {
     expect(sim.bullets).toEqual([]);
   });
 
-  it('the gas beam hurts the rival once per beam', () => {
+  it('the gas beam hurts the rival once per pulse', () => {
     const sim = duel('botijao', 100, 150);
     run(sim, CHARGE_TICKS, { a: aimRight, b: idle });
     expect(b(sim).hp).toBe(DEFAULT_STATS.maxHp);
     run(sim, 1, { a: idle, b: idle });
     expect(b(sim).hp).toBe(DEFAULT_STATS.maxHp - GAS_DAMAGE);
+    // The next pulse comes 12 ticks after the first.
     run(sim, 20, { a: idle, b: idle });
-    expect(b(sim).hp).toBe(DEFAULT_STATS.maxHp - GAS_DAMAGE);
+    expect(b(sim).hp).toBe(DEFAULT_STATS.maxHp - 2 * GAS_DAMAGE);
   });
 
   it('the computer charges and fires the gas beam', () => {
@@ -92,5 +93,17 @@ describe('shot items in duels', () => {
       if (sim.beams.some((x) => x.kind === 'botijao')) fired = true;
     }
     expect(fired).toBe(true);
+  });
+});
+
+describe('gas pulses in a duel', () => {
+  it('a rival who stays in the gas is hurt by every pulse, not only the first', () => {
+    const sim = createDuel([{ id: 'a', stats: { ...DEFAULT_STATS, shot: 'botijao' } }, { id: 'b', stats: DEFAULT_STATS }], []);
+    const [a, b] = sim.players;
+    a.x = 60; a.y = 72; b.x = 110; b.y = 72;
+    for (let t = 0; t < CHARGE_TICKS; t++) stepDuel(sim, { a: { moveX: 0, moveY: 0, aimX: 1, aimY: 0 }, b: undefined });
+    stepDuel(sim, { a: { moveX: 0, moveY: 0, aimX: 0, aimY: 0 }, b: undefined });
+    for (let t = 0; t < 40; t++) stepDuel(sim, { a: { moveX: 0, moveY: 0, aimX: 0, aimY: 0 }, b: undefined });
+    expect(b.hp).toBeCloseTo(DEFAULT_STATS.maxHp - 3 * GAS_DAMAGE, 5);
   });
 });

@@ -179,3 +179,9 @@ describe('aimEnd (the sights)', () => {
     expect(aimEnd({ x: 40, y: 72 }, 1, 0, { range: 100, shot: 'botijao' }, [])!.x).toBeCloseTo(190, 3);
   });
 });
+
+describe('sights through a ghost sheet', () => {
+  it('a lencol shot is not stopped by a rock, only by the wall', () => {
+    expect(aimEnd({ x: 40, y: 72 }, 1, 0, { range: 100, shot: 'lencol' }, [{ x: 100, y: 64, w: 16, h: 16 }])!.x).toBeCloseTo(140, 3);
+  });
+});

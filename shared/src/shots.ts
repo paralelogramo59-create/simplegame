@@ -29,7 +29,8 @@ export interface ShotWorld {
   /** Shot-blocking rectangles (rocks, crates, dart traps, chests; duel pillars). */
   blockers: Obstacle[];
   targets: ShotTarget[];
-  hit(key: number | string, damage: number): void;
+  /** `repeat`: a lasting beam hitting again (a duel player is hurt through invulnerability). */
+  hit(key: number | string, damage: number, repeat?: boolean): void;
   /** A blast also breaks what it can break (floor rocks and crates). */
   blast?(x: number, y: number, r: number): void;
   home?: { x: number; y: number };
@@ -161,7 +162,8 @@ export function aimEnd(
   from: { x: number; y: number }, aimX: number, aimY: number, stats: Pick<Stats, 'range' | 'shot'>, blockers: Obstacle[],
 ): { x: number; y: number } | null {
   if (!Number.isFinite(aimX) || !Number.isFinite(aimY) || (aimX === 0 && aimY === 0)) return null;
-  return rayEnd(from.x, from.y, Math.atan2(aimY, aimX), stats.range * shotReach(stats.shot), blockers);
+  // A ghost sheet goes through rocks and pillars; only the walls stop it.
+  return rayEnd(from.x, from.y, Math.atan2(aimY, aimX), stats.range * shotReach(stats.shot), stats.shot === 'lencol' ? [] : blockers);
 }
 
 const angleGap = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
@@ -242,7 +244,7 @@ export function stepBeams(beams: Beam[], world?: ShotWorld): Beam[] {
       for (const t of world.targets) {
         if (b.hits.includes(t.key) || !segmentHits(t, b)) continue;
         b.hits.push(t.key);
-        world.hit(t.key, b.damage);
+        world.hit(t.key, b.damage, true);
       }
     }
     return --b.ttl > 0;

@@ -62,8 +62,10 @@ function worldFor(sim: DuelSim, shooter: DuelPlayer): ShotWorld {
   return {
     blockers: sim.obstacles,
     targets: sim.players.filter((p) => p.id !== shooter.id && p.hp > 0).map((p) => ({ key: p.id, x: p.x, y: p.y, r: PLAYER_RADIUS })),
-    hit: (key, damage) => {
+    hit: (key, damage, repeat) => {
       const target = sim.players.find((p) => p.id === key);
+      // A lasting beam's later pulses hurt through the invulnerability of the first.
+      if (target && repeat) target.invuln = 0;
       if (target && hurt(target, damage, target.stats)) landedHit(shooter, shooter.stats);
     },
     home: shooter,

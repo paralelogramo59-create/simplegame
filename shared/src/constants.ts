@@ -145,8 +145,8 @@ export const KING_FAN_SHOTS = 5;
 export const KING_FAN_SHOTS_ENRAGED = 7;
 /** The skeletons a necromancer raises have one hit point: the boss raises them often. */
 export const NECRO_SKELETON_HP = 1;
-/** Boss rush: each boss has this much more health than the one before (a fraction of its base). */
-export const RUSH_HP_STEP = 0.1;
+/** Boss rush: the health of the boss in room 1, 2, ... 7, whatever the kind (the shuffle must never make a boss weaker than the one before). */
+export const RUSH_BOSS_HP: readonly number[] = [55, 62, 68, 75, 81, 88, 160];
 export const NECRO_CAP_ENRAGED = 4;
 export const NECRO_TELE_DAMAGE = 12;
 export const NECRO_TELE_ENRAGED = 8;

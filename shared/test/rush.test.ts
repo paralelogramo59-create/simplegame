@@ -148,23 +148,25 @@ describe('the rush order and its growing bosses', () => {
     expect(firsts.size).toBeGreaterThan(2);
   });
 
-  it('each boss has more health than the one before, scaled from its own base, and the king is last', () => {
-    const f = createRushFloor(5);
-    enterFirstBoss(f);
-    const hps: number[] = [];
-    for (let id = 1; id <= 7; id++) {
-      const boss = f.room.enemies[0];
-      hps.push(boss.hp / ENEMY[boss.kind].hp);
-      expect(boss.maxHp).toBe(boss.hp);
-      if (id === 7) expect(boss.kind).toBe('kingBoss');
-      f.room.enemies = [];
-      stepFloor(f, idle);
-      if (id < 7) {
-        take(f, 'item');
-        take(f, 'exit');
+  it('each boss has more health than the one before whatever the shuffle, the king is last, and the necromancer teleports at its own scale', () => {
+    for (const seed of [0, 5, 11, 23]) {
+      const f = createRushFloor(seed);
+      enterFirstBoss(f);
+      const hps: number[] = [];
+      for (let id = 1; id <= 7; id++) {
+        const boss = f.room.enemies[0];
+        hps.push(boss.hp);
+        expect(boss.maxHp).toBe(boss.hp);
+        if (boss.kind === 'necroBoss') expect(boss.count).toBe(boss.hp);
+        if (id === 7) expect(boss.kind).toBe('kingBoss');
+        f.room.enemies = [];
+        stepFloor(f, idle);
+        if (id < 7) {
+          take(f, 'item');
+          take(f, 'exit');
+        }
       }
+      for (let i = 1; i < hps.length; i++) expect(hps[i], `seed ${seed} room ${i + 1}`).toBeGreaterThan(hps[i - 1]);
     }
-    for (let i = 1; i < hps.length; i++) expect(hps[i]).toBeGreaterThan(hps[i - 1] - 1e-9);
-    expect(hps[6]).toBeGreaterThan(hps[0] * 1.4);
   });
 });

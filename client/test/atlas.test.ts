@@ -62,6 +62,16 @@ describe('the game atlas', () => {
       }
     }
   });
+  it('has the title screen pieces: doors, banner, button frame and six icons', () => {
+    const door = size(atlas, 'menu_door'), banner = size(atlas, 'menu_banner'), panel = size(atlas, 'menu_panel');
+    expect(door.h).toBeGreaterThan(150);
+    expect(door.w).toBeLessThanOrEqual(256);
+    expect(banner.w).toBeGreaterThan(banner.h);
+    expect(panel.w).toBeGreaterThanOrEqual(40);
+    for (const name of ['menu_swords', 'menu_skull', 'menu_sound', 'menu_music', 'menu_full', 'menu_torch']) {
+      expect(size(atlas, name), name).toMatchObject({ w: 64, h: 64 });
+    }
+  });
   it('fits in 2048 x 2048, so low-end phones can load it', () => {
     expect(atlas.meta.size.w).toBeLessThanOrEqual(2048);
     expect(atlas.meta.size.h).toBeLessThanOrEqual(2048);

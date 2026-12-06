@@ -57,6 +57,33 @@ export const PHASE_ASSETS: Asset[] = [
   ...phaseAssets(3, 'a furnace: scorched dark red-black stone slabs and bricks, cracked, with thin glowing orange ember cracks and soot', 'a round pool of glowing bright orange lava, set in a floor of the same scorched dark red-black stone as the rest of the room (the whole square is dark red-black stone, no grey anywhere), with a rim of scorched dark red-black stone'),
 ];
 
+/** The title screen: the doors, the logo banner, a button frame and the icons. */
+export const MENU_ASSETS: Asset[] = [
+  {
+    id: 'menu-door', kind: 'icons', size: 256, subject: 'title screen pieces', frames: ['menu_door'],
+    icons: ['a pair of heavy arched wooden dungeon double doors with dark iron bands, studs and one big iron ring handle, set in a thick grey stone arch with mossy stones, seen straight from the front, filling its square'],
+  },
+  {
+    id: 'menu-banner', kind: 'icons', size: 256, subject: 'title screen pieces', frames: ['menu_banner'],
+    icons: ['a long hanging torn dark-red cloth banner with a rope and two iron hooks at the top corners, completely empty with no text or symbols, much wider than tall'],
+  },
+  {
+    id: 'menu-panel', kind: 'icons', size: 64, subject: 'title screen pieces', frames: ['menu_panel'],
+    icons: ['a small empty rectangular stone slab panel: a dark purple inside and a thick chiseled grey stone frame with a little moss at the corners, no text, a frame for a button, almost square and filling its square'],
+  },
+  {
+    id: 'menu-icons', kind: 'icons', size: 64, subject: 'small title screen icons', frames: ['menu_swords', 'menu_skull', 'menu_sound', 'menu_music', 'menu_full', 'menu_torch'],
+    icons: [
+      'two crossed steel swords with orange hilts',
+      'a cream-coloured skull',
+      'a speaker with two sound waves, in pale yellow',
+      'a musical eighth note, in pale yellow',
+      'four arrows pointing to the corners (a fullscreen icon), in pale yellow',
+      'a wall torch with an orange flame on a dark iron bracket',
+    ],
+  },
+];
+
 /** The nine new enemies and three new bosses, each redrawn from a sprite the game did not use. */
 export const MONSTER_ASSETS: Asset[] = [
   mon('slug', anim('slug_anim_f'), 'a fat slimy slug creature with a shell-less glistening body and two eye stalks, leaving a wet trail'),
@@ -246,7 +273,7 @@ export function tilePrompt(a: Asset): string {
 }
 
 export function assetById(id: string): Asset {
-  const all = [...ASSETS, ...ICON_ASSETS, ...BLOCK_ASSETS, ...MONSTER_ASSETS, ...PHASE_ASSETS];
+  const all = [...ASSETS, ...ICON_ASSETS, ...BLOCK_ASSETS, ...MONSTER_ASSETS, ...PHASE_ASSETS, ...MENU_ASSETS];
   const a = all.find((x) => x.id === id);
   if (!a) throw new Error(`no asset ${id}; known: ${all.map((x) => x.id).join(', ')}`);
   return a;

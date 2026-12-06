@@ -38,6 +38,8 @@ export class MenuScene extends Phaser.Scene {
   private notice?: string;
   private list!: Phaser.GameObjects.Container;
   private status!: Phaser.GameObjects.Text;
+  private onlinePanel!: Phaser.GameObjects.Container;
+  private soloPanel!: Phaser.GameObjects.Container;
   private stopLobby: () => void = () => {};
 
   constructor() {
@@ -56,47 +58,20 @@ export class MenuScene extends Phaser.Scene {
     // on the plain menu instead of trying again.
     if (invited) history.replaceState(null, '', location.pathname);
     fitCameras(this, null, this.cameras.main);
-    this.add.text(VIEW_W / 2, 52, 'Duelo na Masmorra', uiText(64)).setOrigin(0.5);
-    this.add.sprite(70, 470, TEX.atlas).setScale(artScale(4)).play(ANIM.playerIdle);
+    this.drawHall();
+    // The two big choices: a door each, with a sign (and an icon) above it.
+    this.door(270, 'Jogar online', 'menu_swords', () => this.openPanel(this.onlinePanel));
+    this.door(754, 'Jogar sozinho', 'menu_skull', () => this.openPanel(this.soloPanel));
+    this.add.sprite(VIEW_W / 2, 470, TEX.atlas).setScale(artScale(4)).play(ANIM.playerIdle).setDepth(5);
+    this.drawBanner();
+    this.drawCard();
+    this.drawIcons();
+    this.button(VIEW_W - 130, VIEW_H - 40, 'Como jogar', 24, () => this.showHelp()).setDepth(6);
 
-    const nickText = this.add.text(48, 110, `Você: ${this.nick}`, uiText(30, '#ffffff')).setOrigin(0, 0.5);
-    // Online results on this phone (solo matches don't count).
-    this.add.text(48, 150, recordLine(readRecord(localStore())), uiText(22, '#cfc6b8')).setOrigin(0, 0.5);
-    this.button(48 + nickText.width + 24, 110, 'trocar', 22, () => {
-      this.nick = saveNickname(makeNickname(Math.random));
-      nickText.setText(`Você: ${this.nick}`);
-    }, 0);
-
-    this.button(260, 195, 'Criar sala · 1 rodada', 26, () => this.startDuel({ mode: 'single' }));
-    this.button(260, 260, 'Criar sala · Melhor de 3', 26, () => this.startDuel({ mode: 'bo3' }));
-    this.button(260, 325, 'Convidar amigo', 26, () => this.showInvite());
-    this.button(260, 390, 'Treinar sozinho', 26, () => this.scene.start('GameScene', { online: false }));
-    this.button(260, 455, 'Boss rush', 26, () => this.scene.start('GameScene', { online: false, rush: true }));
-    this.button(260, 520, 'Como jogar', 26, () => this.showHelp());
-    if (this.sys.game.device.fullscreen.available) {
-      // Fullscreen hides the browser bars on Android; must start from a tap (pointerup).
-      this.button(VIEW_W - 48, 172, 'Tela cheia', 22, () => this.scale.toggleFullscreen(), 1);
-    }
-    // "Som" silences everything (music included); "Música" only the music.
-    const musicLabel = () => (isMusicOn() ? 'Música: ligada' : 'Música: desligada');
-    const music = this.button(VIEW_W - 48, 112, musicLabel(), 22, () => {
-      setMusicOn(!isMusicOn());
-      (music.list[1] as Phaser.GameObjects.Text).setText(musicLabel());
-    }, 1);
-    const soundLabel = () => (isMuted() ? 'Som: desligado' : 'Som: ligado');
-    const sound = this.button(VIEW_W - 48, 52, soundLabel(), 22, () => {
-      setMuted(!isMuted());
-      (sound.list[1] as Phaser.GameObjects.Text).setText(soundLabel());
-    }, 1);
-
-    this.add.text(520, 170, 'Salas abertas', uiText(36)).setOrigin(0, 0.5);
-    this.list = this.add.container(520, 220);
-    this.status = this.add.text(520, 220, SEARCHING, uiText(26, '#cfc6b8'));
-    this.time.delayedCall(SLOW_LOBBY_MS, () => {
-      if (this.status.text === SEARCHING) this.status.setText('Conectando ao servidor...\npode levar até 1 minuto');
-    });
+    this.onlinePanel = this.buildOnlinePanel();
+    this.soloPanel = this.buildSoloPanel();
     if (this.notice) {
-      this.add.text(VIEW_W / 2, VIEW_H - 36, this.notice, uiText(28, '#ff9f8a')).setOrigin(0.5);
+      this.add.text(VIEW_W / 2, 150, this.notice, uiText(26, '#ff9f8a')).setOrigin(0.5).setDepth(6);
     }
 
     this.connectLobby();
@@ -189,6 +164,121 @@ export class MenuScene extends Phaser.Scene {
 
   private startDuel(target: { mode: 'single' | 'bo3'; invite?: boolean } | { roomId: string }) {
     this.scene.start('DuelScene', { ...target, nick: this.nick });
+  }
+
+  /** The dim brick hall: walls, a stone floor, flickering torches and two monsters in the dark corners. */
+  private drawHall() {
+    const cols = VIEW_W / 64, rows = VIEW_H / 64;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        const floor = r >= rows - 2;
+        this.add.image(c * 64, r * 64, TEX.atlas, floor ? 'floor_1' : 'wall_mid').setOrigin(0).setTint(floor ? 0x8a7a88 : 0x6a5a68).setDepth(-2);
+      }
+    }
+    for (const x of [232, 792]) {
+      const glow = this.add.circle(x, 110, 80, 0xff9a30, 0.16).setDepth(-1);
+      this.tweens.add({ targets: glow, alpha: 0.28, scale: 1.12, duration: 380, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      const torch = this.add.image(x, 110, TEX.atlas, 'menu_torch').setDepth(1);
+      this.tweens.add({ targets: torch, scaleY: 1.05, duration: 260, yoyo: true, repeat: -1 });
+    }
+    // Two monsters waiting in the dark, in the corners.
+    this.add.sprite(66, 330, TEX.atlas).setScale(artScale(4)).setTint(0x9a8aa8).setAlpha(0.9).setDepth(0).play('skeleton');
+    this.add.sprite(VIEW_W - 66, 330, TEX.atlas).setScale(artScale(4)).setFlipX(true).setTint(0x9a8aa8).setAlpha(0.9).setDepth(0).play('pumpkin');
+  }
+
+  /** The hanging banner with the game's name. */
+  private drawBanner() {
+    const banner = this.add.image(VIEW_W / 2, 66, TEX.atlas, 'menu_banner').setDepth(3);
+    banner.setScale(440 / banner.width);
+    this.add.text(VIEW_W / 2, 58, 'Duelo na Masmorra', uiText(40)).setOrigin(0.5).setDepth(4);
+  }
+
+  /** A door with its sign: tap it to go through. */
+  private door(x: number, label: string, icon: string, onTap: () => void) {
+    const door = this.add.image(x, 352, TEX.atlas, 'menu_door').setDepth(2).setInteractive({ useHandCursor: true });
+    door.setScale(260 / door.width);
+    door.on('pointerdown', () => door.setTint(0xcccccc));
+    door.on('pointerout', () => door.clearTint());
+    door.on('pointerup', () => door.clearTint());
+    onPress(door, () => {
+      play('click');
+      onTap();
+    });
+    this.add.image(x, 160, TEX.atlas, icon).setScale(0.8).setDepth(3);
+    this.add.nineslice(x, 206, TEX.atlas, 'menu_panel', 290, 58, 20, 20, 20, 20).setDepth(3);
+    this.add.text(x, 206, label, uiText(30)).setOrigin(0.5).setDepth(4);
+  }
+
+  /** Who you are and how you are doing online (solo matches don't count). */
+  private drawCard() {
+    this.add.nineslice(20, VIEW_H - 94, TEX.atlas, 'menu_panel', 360, 84, 20, 20, 20, 20).setOrigin(0).setDepth(6);
+    const nickText = this.add.text(40, VIEW_H - 76, `Você: ${this.nick}`, uiText(26, '#ffffff')).setOrigin(0, 0.5).setDepth(7);
+    this.add.text(40, VIEW_H - 44, recordLine(readRecord(localStore())), uiText(20, '#cfc6b8')).setOrigin(0, 0.5).setDepth(7);
+    this.button(300, VIEW_H - 76, 'trocar', 20, () => {
+      this.nick = saveNickname(makeNickname(Math.random));
+      nickText.setText(`Você: ${this.nick}`);
+    }, 0.5).setDepth(8);
+  }
+
+  /** Sound, music and fullscreen as little square buttons in the top-right corner. */
+  private drawIcons() {
+    const make = (x: number, icon: string, isOff: () => boolean, onTap: () => void) => {
+      this.add.nineslice(x, 40, TEX.atlas, 'menu_panel', 60, 60, 20, 20, 20, 20).setDepth(6);
+      this.add.image(x, 40, TEX.atlas, icon).setScale(0.62).setDepth(7);
+      const slash = this.add.rectangle(x, 40, 52, 5, 0xe04a3a).setAngle(-45).setDepth(8).setVisible(isOff());
+      const hit = this.add.rectangle(x, 40, 60, 60, 0xffffff, 0).setDepth(9).setInteractive({ useHandCursor: true });
+      onPress(hit, () => {
+        play('click');
+        onTap();
+        slash.setVisible(isOff());
+      });
+    };
+    // "Som" silences everything (music included); "Música" only the music.
+    make(VIEW_W - 40, 'menu_sound', () => isMuted(), () => setMuted(!isMuted()));
+    make(VIEW_W - 108, 'menu_music', () => !isMusicOn(), () => setMusicOn(!isMusicOn()));
+    // Fullscreen hides the browser bars on Android; must start from a tap (pointerup).
+    if (this.sys.game.device.fullscreen.available) make(VIEW_W - 176, 'menu_full', () => false, () => this.scale.toggleFullscreen());
+  }
+
+  private openPanel(panel: Phaser.GameObjects.Container) {
+    panel.setVisible(true);
+  }
+
+  /** Dims the screen behind a panel and swallows taps. */
+  private shade(): Phaser.GameObjects.Rectangle {
+    return this.add.rectangle(-BLEED, -BLEED, VIEW_W + 2 * BLEED, VIEW_H + 2 * BLEED, 0x1b1420, 0.94).setOrigin(0).setInteractive();
+  }
+
+  /** "Jogar online": make a room, invite a friend, or join one from the live list of open rooms. */
+  private buildOnlinePanel(): Phaser.GameObjects.Container {
+    const panel = this.add.container(0, 0).setDepth(200).setVisible(false);
+    panel.add(this.shade());
+    panel.add(this.add.text(VIEW_W / 2, 56, 'Jogar online', uiText(52)).setOrigin(0.5));
+    panel.add(this.button(260, 170, 'Criar sala · 1 rodada', 26, () => this.startDuel({ mode: 'single' })));
+    panel.add(this.button(260, 245, 'Criar sala · Melhor de 3', 26, () => this.startDuel({ mode: 'bo3' })));
+    panel.add(this.button(260, 320, 'Convidar amigo', 26, () => this.showInvite()));
+    panel.add(this.add.text(520, 150, 'Salas abertas', uiText(36)).setOrigin(0, 0.5));
+    this.list = this.add.container(520, 200);
+    this.status = this.add.text(520, 200, SEARCHING, uiText(26, '#cfc6b8'));
+    panel.add([this.list, this.status]);
+    this.time.delayedCall(SLOW_LOBBY_MS, () => {
+      if (this.status.text === SEARCHING) this.status.setText('Conectando ao servidor...\npode levar até 1 minuto');
+    });
+    panel.add(this.button(VIEW_W / 2, VIEW_H - 60, 'Voltar', 28, () => panel.setVisible(false)));
+    return panel;
+  }
+
+  /** "Jogar sozinho": train on a floor, or run the six bosses. */
+  private buildSoloPanel(): Phaser.GameObjects.Container {
+    const panel = this.add.container(0, 0).setDepth(200).setVisible(false);
+    panel.add(this.shade());
+    panel.add(this.add.text(VIEW_W / 2, 70, 'Jogar sozinho', uiText(52)).setOrigin(0.5));
+    panel.add(this.button(VIEW_W / 2, 200, 'Treinar sozinho', 32, () => this.scene.start('GameScene', { online: false })));
+    panel.add(this.add.text(VIEW_W / 2, 252, 'Um andar, depois um duelo contra o computador', uiText(22, '#cfc6b8')).setOrigin(0.5));
+    panel.add(this.button(VIEW_W / 2, 330, 'Boss rush', 32, () => this.scene.start('GameScene', { online: false, rush: true })));
+    panel.add(this.add.text(VIEW_W / 2, 382, 'Os 6 chefes em sequência, com um item entre eles', uiText(22, '#cfc6b8')).setOrigin(0.5));
+    panel.add(this.button(VIEW_W / 2, VIEW_H - 60, 'Voltar', 28, () => panel.setVisible(false)));
+    return panel;
   }
 
   private showRooms(all: ListedRoom[]) {

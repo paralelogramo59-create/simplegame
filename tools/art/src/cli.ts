@@ -168,6 +168,17 @@ function process_(id: string, flag?: string) {
     const sheet = removeBackground(readPng(path.join(RAW, `${id}.png`)));
     let boxes = sliceStrip(sheet);
     if (boxes.length === 1 && a.frames.length > 1) boxes = splitEven(boxes[0], a.frames.length);
+    // An icon drawn in pieces (a speaker and its waves) comes back as several boxes: the
+    // closest neighbours are joined until there are as many as icons.
+    while (boxes.length > a.frames.length) {
+      let at = 0, gap = Infinity;
+      for (let i = 0; i + 1 < boxes.length; i++) {
+        const g = boxes[i + 1].x0 - boxes[i].x1;
+        if (g < gap) { gap = g; at = i; }
+      }
+      const [l, r] = [boxes[at], boxes[at + 1]];
+      boxes.splice(at, 2, { x0: l.x0, y0: Math.min(l.y0, r.y0), x1: r.x1, y1: Math.max(l.y1, r.y1) });
+    }
     if (boxes.length !== a.frames.length) throw new Error(`${id}: found ${boxes.length} icons, expected ${a.frames.length}`);
     const size = a.size ?? 64;
     a.frames.forEach((n, i) => writePng(path.join(FRAMES_DIR, `${n}.png`), fitIcon(sheet, boxes[i], size, size >= 64 ? 4 : 1)));

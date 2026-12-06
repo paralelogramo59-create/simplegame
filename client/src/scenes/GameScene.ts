@@ -216,6 +216,9 @@ export class GameScene extends Phaser.Scene {
     this.lastPlayerHp = this.floor.room.player.hp;
     this.facingLeft = false;
     this.ended = false;
+    this.kingHp = undefined;
+    this.kingHurt = false;
+    this.lastHp = this.floor.room.player.hp;
     this.banner = undefined;
     this.shownItems = 0;
   }
@@ -502,9 +505,7 @@ export class GameScene extends Phaser.Scene {
         this.add.image(ROOM_OFFSET_X + c * TILE, r * TILE, TEX.atlas, frame).setOrigin(0).setScale(artScale()).setDepth(0),
       ));
     }));
-    // A secret room's door stays out of sight while the cracked block is in front of it.
-    const hidden = f.room.blocks.some((b) => b.kind === 'crack');
-    this.closedDoors = (Object.keys(spec.doors) as Dir[]).filter((dir) => !(hidden && spec.doors[dir] === f.layout.secretId)).map((dir) => {
+    this.closedDoors = (Object.keys(spec.doors) as Dir[]).map((dir) => {
       const { col, row } = DOOR_TILE[dir];
       const angle = dir === 'left' ? -90 : dir === 'right' ? 90 : dir === 'down' ? 180 : 0;
       const door = this.toWorld(this.add.image(ROOM_OFFSET_X + col * TILE + 8, row * TILE + 8, TEX.atlas, FRAME.doorClosed)

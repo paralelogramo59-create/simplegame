@@ -460,3 +460,27 @@ describe('the cracked block against every kind of shot', () => {
     });
   }
 });
+
+describe('cracked block damage is exact', () => {
+  it('a ghost shot chips it once, and a beam that ends beside it does nothing', () => {
+    const { f, id } = floorWith('secretId');
+    enterRoom(f, Object.values(f.layout.rooms[id].doors)[0]!, null);
+    f.room.enemies = [];
+    const crack = f.room.blocks.find((b) => b.kind === 'crack')!;
+    const cx = crack.col * 16 + 8, cy = crack.row * 16 + 8;
+    const ax = crack.col === 1 ? 1 : crack.col === 13 ? -1 : 0, ay = crack.row === 1 ? 1 : crack.row === 7 ? -1 : 0;
+    f.stats = { ...f.stats, shot: 'lencol' };
+    f.room.player.x = cx + ax * 48;
+    f.room.player.y = cy + ay * 48;
+    stepFloor(f, { moveX: 0, moveY: 0, aimX: -ax, aimY: -ay });
+    for (let i = 0; i < 40; i++) stepFloor(f, idle);
+    expect(crack.hp).toBe(7);
+    // A laser along the neighbouring row/column ends on the wall, not on the crack.
+    f.stats = { ...f.stats, shot: 'laser' };
+    f.room.player.x = cx + ax * 48 + (ax === 0 ? 24 : 0);
+    f.room.player.y = cy + ay * 48 + (ay === 0 ? 24 : 0);
+    f.room.player.fireCooldown = 0;
+    stepFloor(f, { moveX: 0, moveY: 0, aimX: -ax, aimY: -ay });
+    expect(crack.hp).toBe(7);
+  });
+});

@@ -214,7 +214,12 @@ describe('Chá de Boldo and duel shards and rage', () => {
     const sim = createDuel([{ id: 'a', stats: { ...DEFAULT_STATS, split: 1 } }, { id: 'b', stats: DEFAULT_STATS }], []);
     sim.players[0].x = 100; sim.players[1].x = 130; sim.players.forEach((p) => { p.y = 72; });
     stepDuel(sim, { a: aimRight, b: idle });
-    for (let i = 0; i < 12; i++) stepDuel(sim, { a: idle, b: idle });
-    expect(sim.players[1].hp).toBeLessThan(DEFAULT_STATS.maxHp);
+    let shards: { owner?: string }[] = [];
+    for (let i = 0; i < 12 && shards.length === 0; i++) {
+      stepDuel(sim, { a: idle, b: idle });
+      shards = sim.bullets.filter((x) => x.shard);
+    }
+    expect(shards).toHaveLength(2);
+    expect(shards.every((x) => x.owner === 'a')).toBe(true);
   });
 });

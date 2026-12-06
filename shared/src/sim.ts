@@ -209,7 +209,9 @@ export function step(state: RoomState, input: Input, stats: Stats): void {
   for (const b of state.bullets) {
     if (b.kind !== 'lencol') continue;
     for (const k of state.blocks) {
-      if (k.kind === 'crack' && b.x > k.col * TILE && b.x < (k.col + 1) * TILE && b.y > k.row * TILE && b.y < (k.row + 1) * TILE) hitBlock(k, b.damage);
+      const inside = (x: number, y: number) => x > k.col * TILE && x < (k.col + 1) * TILE && y > k.row * TILE && y < (k.row + 1) * TILE;
+      // Once per shot: on the tick it enters the tile.
+      if (k.kind === 'crack' && inside(b.x, b.y) && !inside(b.x - b.vx * DT, b.y - b.vy * DT)) hitBlock(k, b.damage);
     }
   }
   state.bullets = moveBullets(state.bullets, shotRects, (i, b) => { if (b.kind !== 'bomba') hitBlock(solid[i], b.damage); },
@@ -286,7 +288,7 @@ function floorWorld(state: RoomState, stats: Stats, blockers: Obstacle[]): ShotW
     blast: (x, y, r) => blastBlocks(state.blocks, x, y, r),
     crack: (x, y, damage) => {
       for (const b of state.blocks) {
-        if (b.kind === 'crack' && x > b.col * TILE - 3 && x < (b.col + 1) * TILE + 3 && y > b.row * TILE - 3 && y < (b.row + 1) * TILE + 3) hitBlock(b, damage);
+        if (b.kind === 'crack' && x > b.col * TILE - 0.01 && x < (b.col + 1) * TILE + 0.01 && y > b.row * TILE - 0.01 && y < (b.row + 1) * TILE + 0.01) hitBlock(b, damage);
       }
     },
     home: state.player,

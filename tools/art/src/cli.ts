@@ -108,7 +108,7 @@ function seed() {
   };
   for (const name of GAME_FRAMES) put(name, upscale(originalFrame(o, name), 4));
   put(FRAME.doorClosed, centred(originalFrame(o, FRAME.doorClosed), 64));
-  for (const [id, frame] of Object.entries(ITEM_FRAME)) put(frame, centred(originalFrame(o, OLD_ITEM_FRAME[id]), 64));
+  for (const [id, frame] of Object.entries(ITEM_FRAME)) if (OLD_ITEM_FRAME[id]) put(frame, centred(originalFrame(o, OLD_ITEM_FRAME[id]), 64));
   put(SHOT_FRAME.default, upscale(orb([0xff, 0x9f, 0x43], [0xff, 0xe0, 0x8a]), 4));
   put(SHOT_FRAME.enemy, upscale(orb([0x9b, 0x59, 0xd0], [0xe0, 0xb0, 0xff]), 4));
   for (const [look, [body, core, long]] of Object.entries(PLACEHOLDER_SHOTS)) put(shotFrame(look as ShotLook), upscale(orb(body, core, long), 4));

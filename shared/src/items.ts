@@ -78,7 +78,7 @@ export const ITEMS: Record<ItemId, ItemDef> = {
     mods: [], shot: 'lencol',
   },
   estilhaco: {
-    id: 'estilhaco', name: 'Estilhaço de Vidro', text: 'Cada tiro que acerta racha em dois estilhaços (com Chiclete ou Olho de Vidro, eles herdam o efeito)',
+    id: 'estilhaco', name: 'Estilhaço de Vidro', text: 'Cada tiro que acerta racha em dois estilhaços contra os monstros (com Chiclete ou Olho de Vidro, eles herdam o efeito); não faz efeito no duelo',
     mods: [add('split', 1)],
   },
   cebola: {

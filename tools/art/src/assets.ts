@@ -1,3 +1,5 @@
+import { NEW_ITEM_ICONS } from './itemIcons.ts';
+
 /**
  * What gets redrawn. A strip asset is one animation (or one frame): its original 0x72 frames
  * go to Codex as the content reference, and the redrawn strip comes back as one image.
@@ -212,6 +214,11 @@ export const ICON_ASSETS: Asset[] = [
       'a cracked old wall clock stuck on midnight, with a pink glow around it',
     ],
   },
+
+  ...Array.from({ length: Math.ceil(NEW_ITEM_ICONS.length / 6) }, (_, i): Asset => {
+    const chunk = NEW_ITEM_ICONS.slice(i * 6, i * 6 + 6);
+    return { id: `items-${6 + i}`, kind: 'icons', size: 64, subject: 'game item icons', frames: chunk.map(([id]) => item(id)), icons: chunk.map(([, d]) => d) };
+  }),
 
   {
     id: 'shots-3', kind: 'icons', size: 28, subject: 'tiny flying projectile sprites seen from above', frames: ['firecracker', 'slipper', 'ghost'].map(shot),

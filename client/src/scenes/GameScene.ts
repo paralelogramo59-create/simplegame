@@ -4,6 +4,7 @@ import { buzz } from '../vibe';
 import {
   clearedRooms,
   isBoss,
+  ROOM_W,
   BOT_LEVELS,
   CHORT_HOP,
   createRushFloor,
@@ -66,7 +67,9 @@ const FLASH_FRAMES = 3;
 const RESTART_DELAY_MS = 500;
 const ROOM_FADE_MS = 150;
 const ORB_RADIUS = 3.5;
-const MOOD_OF_PHASE: Record<Phase, Mood> = { 1: 'calm', 2: 'sewer', 3: 'forge', 4: 'library' };
+const MOOD_OF_PHASE: Record<Phase, Mood> = { 1: 'cellar', 2: 'sewer', 3: 'forge', 4: 'library' };
+/** Where a sound sits left to right: the room's middle is 0, its walls about ±0.7. */
+const panAt = (x: number) => Math.max(-0.7, Math.min(0.7, (x / ROOM_W - 0.5) * 1.4));
 const DIR_VEC: Record<Dir, [number, number]> = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 const IDLE: Input = { moveX: 0, moveY: 0, aimX: 0, aimY: 0 };
 
@@ -156,6 +159,8 @@ export class GameScene extends Phaser.Scene {
   private slamRings = new Map<number, Phaser.GameObjects.Arc>();
   private flashes = new Map<number, number>();
   private lastPlayerHp = 0;
+  /** Coins last frame: more is a coin picked up, fewer a purchase. */
+  private lastCoins = 0;
   /** Whether the room on screen was already cleared at the last frame (for the door sound). */
   private roomWasCleared = true;
   private chargerWindup = new Set<number>();
@@ -218,7 +223,8 @@ export class GameScene extends Phaser.Scene {
   }
 
   create() {
-    setMood(this.rush ? 'forge' : MOOD_OF_PHASE[this.phase]);
+    this.lastCoins = this.floor.coins;
+    this.syncMood();
     this.setUpCameras();
     this.keys = this.input.keyboard!.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT') as KeyState;
     this.player = {
@@ -460,6 +466,14 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** Replaces the tiles, doors and every room object on screen with the current room's. */
+  /** The floor's music, or the boss theme while a boss room is still being fought. */
+  private syncMood() {
+    const f = this.floor;
+    const kind = f.layout.rooms[f.roomId].kind;
+    const fight = (kind === 'boss' || kind === 'rush') && !f.cleared[f.roomId];
+    setMood(fight ? 'boss' : this.rush ? 'forge' : MOOD_OF_PHASE[this.phase]);
+  }
+
   private showRoom() {
     for (const obj of this.roomView) obj.destroy();
     for (const hv of this.hazardViews.values()) hv.view.destroy();
@@ -598,7 +612,11 @@ export class GameScene extends Phaser.Scene {
     if (f.roomId === this.shownRoomId) this.syncBlocks();
     this.minimap.setAlpha(minimapAlpha([p, ...s.enemies, ...s.pickups]));
     for (const door of this.closedDoors) door.setVisible(!f.cleared[f.roomId]);
-    if (f.cleared[f.roomId] && !this.roomWasCleared && f.roomId === this.shownRoomId) play(this.rush ? 'charged' : 'door');
+    if (f.cleared[f.roomId] && !this.roomWasCleared && f.roomId === this.shownRoomId) play('clear');
+    this.syncMood();
+    if (f.coins > this.lastCoins) play('coin');
+    else if (f.coins < this.lastCoins) play('buy');
+    this.lastCoins = f.coins;
     this.roomWasCleared = f.cleared[f.roomId];
 
     if (p.hp < this.lastPlayerHp) {
@@ -638,7 +656,7 @@ export class GameScene extends Phaser.Scene {
       const before = this.enemyHp.get(e.id);
       if (before !== undefined && e.hp < before) {
         this.flashes.set(e.id, FLASH_FRAMES);
-        play('hit');
+        play('hit', panAt(e.x));
         this.floatDamage(e.x, e.y - radius - 14, before - e.hp, isBoss(e.kind));
       }
       if (e.blockedAt !== undefined && this.blockedSeen.get(e.id) !== e.blockedAt) {
@@ -664,7 +682,7 @@ export class GameScene extends Phaser.Scene {
         this.standIds.add(e.id);
         this.flashes.set(e.id, FLASH_FRAMES * 6);
         this.cameras.main.flash(120, 255, 90, 60).shake(320, 0.012);
-        play('enrage');
+        play('stage');
       }
       // Only the big leapers (the ogre, Capetão) have a landing ring; a mud heap under the floor or a
       // hopping chort is just see-through or a little off the ground.
@@ -778,7 +796,7 @@ ${ITEMS[pick.item].text}
     for (const [id, body] of this.bodies) {
       if (live.has(id)) continue;
       if (this.enemyHp.has(id)) {
-        play('enemyDie');
+        play('enemyDie', panAt(body.sprite.x - ROOM_OFFSET_X));
         // Bigger monsters burst bigger.
         const h = body.sprite.displayHeight;
         // The killing blow: the sim already removed the enemy, so show what health it had left (at least that much was dealt).
@@ -789,7 +807,7 @@ ${ITEMS[pick.item].text}
           // A boss falls with a flash, a long shake and a burst of its own colour.
           this.cameras.main.flash(140, 255, 245, 220).shake(380, 0.012);
           puff(this, this.world, body.sprite.x, body.sprite.y - 8, 0xffe08a, 26, 34);
-          play('boom');
+          play('bossDie');
         }
       }
       // A shot goes with its outline (a leftover purple outline would read as a live threat), and a spark where it ended.

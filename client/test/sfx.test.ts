@@ -1,11 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { SOUNDS, MIN_GAP_MS, shouldPlay, type SoundName } from '../src/sfx';
+import { SOUNDS, MIN_GAP_MS, PITCH_JITTER, pitchFor, renderSound, shouldPlay, type SoundName } from '../src/sfx';
 
 describe('SOUNDS', () => {
-  it('every sound has at least one audible, short, gentle tone', () => {
+  it('every sound has audible, short, gentle tones with sane shaping', () => {
     for (const name of Object.keys(SOUNDS) as SoundName[]) {
       const tones = SOUNDS[name];
-      expect(tones.length).toBeGreaterThan(0);
+      expect(tones.length, name).toBeGreaterThan(0);
       for (const t of tones) {
         expect(t.dur).toBeGreaterThan(0);
         expect(t.dur).toBeLessThanOrEqual(1.2);
@@ -14,8 +14,50 @@ describe('SOUNDS', () => {
         expect(t.from).toBeGreaterThan(0);
         expect(t.to).toBeGreaterThan(0);
         expect(t.delay ?? 0).toBeGreaterThanOrEqual(0);
+        expect(t.attack ?? 0).toBeLessThan(t.dur);
+        expect(t.rev ?? 0).toBeLessThanOrEqual(1);
+        for (const c of t.cut ?? []) expect(c).toBeGreaterThan(0);
       }
     }
+  });
+  it('has sounds for coins, purchases, a cleared room, a boss falling and its third stage', () => {
+    for (const name of ['coin', 'buy', 'clear', 'bossDie', 'stage', 'enrage', 'shield', 'slam', 'splat'] as const) {
+      expect(SOUNDS[name].length).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe('pitchFor', () => {
+  it('keeps tunes and signals in tune', () => {
+    for (const name of ['win', 'lose', 'pickup', 'coin', 'beep', 'go'] as const) {
+      expect(pitchFor(name, 0)).toBe(1);
+      expect(pitchFor(name, 1)).toBe(1);
+    }
+  });
+  it('moves other sounds a little, either way', () => {
+    expect(pitchFor('hit', 0)).toBeCloseTo(1 - PITCH_JITTER, 9);
+    expect(pitchFor('hit', 1)).toBeCloseTo(1 + PITCH_JITTER, 9);
+    expect(pitchFor('hit', 0.5)).toBeCloseTo(1, 9);
+  });
+});
+
+describe('renderSound', () => {
+  it('starts one source per tone (two for a thickened tone), each at its delay', () => {
+    const starts: number[] = [];
+    const param = () => ({ value: 1, setValueAtTime() {}, exponentialRampToValueAtTime() {}, linearRampToValueAtTime() {} });
+    const node = (extra: object = {}): any => ({ gain: param(), frequency: param(), Q: param(), detune: param(), pan: param(), threshold: param(), knee: param(), ratio: param(), attack: param(), release: param(), connect(t: any) { return t; }, disconnect() {}, stop() {}, ...extra });
+    const ctx: any = {
+      sampleRate: 1000, destination: node(),
+      createGain: () => node(), createBiquadFilter: () => node(), createWaveShaper: () => node(), createStereoPanner: () => node(),
+      createConvolver: () => node(), createDynamicsCompressor: () => node(),
+      createBuffer: (_c: number, len: number) => ({ getChannelData: () => new Float32Array(len) }),
+      createBufferSource: () => node({ start: (t: number) => starts.push(t) }),
+      createOscillator: () => node({ start: (t: number) => starts.push(t) }),
+    };
+    renderSound(ctx, ctx.destination, 'win', 10);
+    const win = SOUNDS.win;
+    const expected = win.flatMap((t) => [...Array((t.spread ? 2 : 1) + (t.vib ? (t.spread ? 2 : 1) : 0))].map(() => 10 + (t.delay ?? 0)));
+    expect(starts.sort()).toEqual(expected.sort());
   });
 });
 
@@ -30,13 +72,5 @@ describe('shouldPlay', () => {
   it('uses a small default gap for sounds without their own', () => {
     expect(shouldPlay('win', 1000, 990)).toBe(false);
     expect(shouldPlay('win', 1100, 990)).toBe(true);
-  });
-});
-
-describe('sounds for the new bosses and abilities', () => {
-  it('has a boss enraging, a shield breaking, a slam and a splat', () => {
-    for (const name of ['enrage', 'shield', 'slam', 'splat'] as const) {
-      expect(SOUNDS[name].length).toBeGreaterThan(0);
-    }
   });
 });

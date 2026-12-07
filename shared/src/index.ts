@@ -18,3 +18,4 @@ export * from './blocks';
 export * from './shots';
 export * from './combat';
 export * from './perks';
+export * from './floorperks';

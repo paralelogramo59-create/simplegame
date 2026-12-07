@@ -77,6 +77,7 @@ import {
   type ShotWorld,
 } from './shots';
 import { arcFrom, strikeEnemy, tickFx } from './combat';
+import { killEffects, orbitStep } from './floorperks';
 import { afterHurt, effDamage, isMoving, slowNear, speedOf, tickPlayer, THORNS_DAMAGE } from './perks';
 import { createRng, rand } from './rng';
 import { Bullet, Dir, Enemy, EnemyKind, Hazard, Input, Obstacle, Player, RoomState, Stats } from './types';
@@ -224,6 +225,7 @@ export function step(state: RoomState, input: Input, stats: Stats): void {
     });
   state.bullets.push(...popped);
   hitEnemies(state, stats, world);
+  orbitStep(state, stats);
   state.beams = stepBeams(state.beams, world);
   enrage(state);
   // Bosses' fire, blobs and puddles go with the boss; slug trails and thrown flasks stay until the room is cleared.
@@ -578,11 +580,13 @@ function hitEnemies(state: RoomState, stats: Stats, world: ShotWorld): void {
     return true;
   });
   state.bullets.push(...shards);
-  // A pumpkin bursts into a ring of shots as it dies.
+  // A pumpkin bursts into a ring of shots as it dies; every kill counts for the build's kill triggers.
   for (const e of state.enemies) {
-    if (e.hp <= 0 && e.kind === 'pumpkin') {
+    if (e.hp > 0) continue;
+    if (e.kind === 'pumpkin') {
       for (let i = 0; i < PUMPKIN_SHOTS; i++) enemyShot(state, e, (i * 2 * Math.PI) / PUMPKIN_SHOTS, ENEMY_SHOT_SPEED);
     }
+    killEffects(state, e, stats);
   }
   state.enemies = state.enemies.filter((e) => e.hp > 0);
 }

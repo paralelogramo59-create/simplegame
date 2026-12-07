@@ -118,6 +118,7 @@ import {
   isBoss,
 } from './constants';
 import { clearLine, flowField, pushOut, walkObstacles, waypoint } from './blocks';
+import { grazed, grazeReach } from './floorperks';
 import { rand } from './rng';
 import { Bullet, Enemy, EnemyKind, Obstacle, RoomState, Stats } from './types';
 import { clamp, spawnEnemy, moveBody, radiusOf, hurt } from './sim';
@@ -996,8 +997,17 @@ export function enemyShot(state: RoomState, e: Enemy, angle: number, speed: numb
 /** An enemy bullet touching the player is used up; it hurts only when the player is not invulnerable. */
 export function hitPlayer(state: RoomState, stats: Stats): void {
   const p = state.player;
+  const grazing = stats.grazeHeal > 0 || stats.grazeDmg > 0 || stats.grazeShock > 0;
   state.enemyBullets = state.enemyBullets.filter((b) => {
-    if (Math.hypot(b.x - p.x, b.y - p.y) >= b.radius + PLAYER_RADIUS) return true;
+    const d = Math.hypot(b.x - p.x, b.y - p.y);
+    if (d >= b.radius + PLAYER_RADIUS) {
+      // A close call: it passes near without touching (counted once per bullet).
+      if (grazing && !b.grazed && d < grazeReach(b.radius)) {
+        b.grazed = true;
+        grazed(state, stats);
+      }
+      return true;
+    }
     hurt(p, b.damage, stats, state);
     return false;
   });

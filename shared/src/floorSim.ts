@@ -18,6 +18,12 @@ export const DOOR_REACH = 8;
 /** Centre distance at which the player takes a pickup. */
 export const PICKUP_REACH = 10;
 export const HEART_DROP_CHANCE = 1 / 3;
+/** Each point of luck adds this to the chance a cleared room drops a heart or a coin; magnet adds this much reach (px) per point. */
+export const LUCK_STEP = 0.06;
+export const MAGNET_REACH = 8;
+
+/** What a priced pickup costs this build: the price less its discount, never under 1. */
+export const priceOf = (stats: Stats, price: number): number => Math.max(1, price - Math.round(stats.discount));
 export const HEART_HEAL = 2;
 /** Stick push toward a door needed to walk through it. */
 const PUSH_THRESHOLD = 0.3;
@@ -212,10 +218,11 @@ function dropRewards(f: FloorState): void {
   const room = f.room;
   const kind = f.layout.rooms[f.roomId].kind;
   const drop = (p: Omit<Pickup, 'id'>) => room.pickups.push({ ...p, id: room.nextId++ });
-  if (kind === 'normal' && rand(room) < HEART_DROP_CHANCE) drop({ kind: 'heart', ...freeSpot(room.blocks, ROOM_W / 2, ROOM_H / 2) });
-  if (kind === 'normal' && rand(room) < COIN_CHANCE) {
+  const luck = f.stats.luck * LUCK_STEP;
+  if (kind === 'normal' && rand(room) < HEART_DROP_CHANCE + luck) drop({ kind: 'heart', ...freeSpot(room.blocks, ROOM_W / 2, ROOM_H / 2) });
+  if (kind === 'normal' && rand(room) < COIN_CHANCE + luck) {
     drop({ kind: 'coin', ...freeSpot(room.blocks, ROOM_W / 2 - 20, ROOM_H / 2 + 12) });
-    if (rand(room) < COIN_EXTRA_CHANCE) drop({ kind: 'coin', ...freeSpot(room.blocks, ROOM_W / 2 + 20, ROOM_H / 2 + 12) });
+    if (rand(room) < COIN_EXTRA_CHANCE + luck) drop({ kind: 'coin', ...freeSpot(room.blocks, ROOM_W / 2 + 20, ROOM_H / 2 + 12) });
   }
   if (kind === 'boss') {
     drop({ kind: 'item', item: f.layout.items[2], x: ROOM_W / 2, y: 60 });
@@ -264,7 +271,9 @@ function collectPickups(f: FloorState): void {
   const takenChoices = new Set<number>();
   let advance = false;
   f.room.pickups = f.room.pickups.filter((pick) => {
-    if (Math.hypot(pick.x - p.x, pick.y - p.y) > PICKUP_REACH || (pick.until ?? 0) > f.room.tick) return true;
+    // A magnet pulls coins and hearts from further away; items still have to be walked up to.
+    const reach = PICKUP_REACH + (pick.kind === 'coin' || (pick.kind === 'heart' && pick.price === undefined) ? f.stats.magnet * MAGNET_REACH : 0);
+    if (Math.hypot(pick.x - p.x, pick.y - p.y) > reach || (pick.until ?? 0) > f.room.tick) return true;
     if (pick.kind === 'coin') {
       f.coins++;
       return false;
@@ -272,9 +281,10 @@ function collectPickups(f: FloorState): void {
     // A priced pickup: coins must cover it; a heart container's price must leave at least one heart.
     // (A sacrifice is paid by the item itself: baseStats takes the container off once it is in the build.)
     if (pick.price !== undefined) {
-      if (pick.pay === 'heart' ? f.stats.maxHp - pick.price < 2 : f.coins < pick.price) return true;
+      const price = pick.pay === 'coin' ? priceOf(f.stats, pick.price) : pick.price;
+      if (pick.pay === 'heart' ? f.stats.maxHp - pick.price < 2 : f.coins < price) return true;
       if (pick.kind === 'heart' && p.hp >= f.stats.maxHp) return true;
-      if (pick.pay === 'coin') f.coins -= pick.price;
+      if (pick.pay === 'coin') f.coins -= price;
     }
     if (pick.kind === 'item' && pick.item) {
       const oldMax = f.stats.maxHp, oldArmor = f.stats.armor;

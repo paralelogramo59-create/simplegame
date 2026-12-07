@@ -45,9 +45,9 @@ describe('shot kind', () => {
 });
 
 describe('ITEMS', () => {
-  it('has thirty items, each changing at least one stat or the shot, with a name and a text', () => {
+  it('has 130 items (30 refined, 100 new), each changing at least one stat or the shot, with a name and a text', () => {
     const ids = Object.keys(ITEMS) as ItemId[];
-    expect(ids).toHaveLength(30);
+    expect(ids).toHaveLength(130);
     for (const id of ids) {
       const item = ITEMS[id];
       expect(item.id).toBe(id);
@@ -107,12 +107,8 @@ describe('items with personality (spec 2026-11-30)', () => {
     relogio: ['Relógio Parado', 'Atira bem mais rápido e anda um pouco mais rápido'],
 
   };
-  it('every item has its new name and text', () => {
-    expect(Object.keys(ITEMS).sort()).toEqual(Object.keys(TABLE).sort());
-    for (const [id, [name, text]] of Object.entries(TABLE)) {
-      expect(ITEMS[id as keyof typeof ITEMS].name, id).toBe(name);
-      expect(ITEMS[id as keyof typeof ITEMS].text, id).toBe(text);
-    }
+  it('keeps the original thirty names', () => {
+    for (const [id, [name]] of Object.entries(TABLE)) expect(ITEMS[id as keyof typeof ITEMS].name, id).toBe(name);
   });
 });
 

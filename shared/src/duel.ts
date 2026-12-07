@@ -175,7 +175,7 @@ export function stepDuel(sim: DuelSim, inputs: Record<string, Input | undefined>
   sim.bullets.push(...shards);
   // Gas beams burn whoever walks into them, each with its own shooter's reach.
   sim.beams = sim.players.flatMap((p) =>
-    stepBeams(sim.beams.filter((x) => x.owner === p.id), worldFor(sim, p)) as (Beam & { owner: string })[]);
+    stepBeams(sim.beams.filter((x) => x.owner === p.id), worldFor(sim, p), nextId) as (Beam & { owner: string })[]);
 
   // A hit that landed sets off its victim's triggers (a ring of shots, wiped bullets, a come-back).
   for (const p of sim.players) {

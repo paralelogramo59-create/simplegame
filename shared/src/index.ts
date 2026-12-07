@@ -19,3 +19,6 @@ export * from './shots';
 export * from './combat';
 export * from './perks';
 export * from './floorperks';
+export * from './itemData';
+export * from './itemText';
+export * from './synergy';

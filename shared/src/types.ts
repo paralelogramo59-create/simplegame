@@ -1,3 +1,4 @@
+import type { ITEM_DATA } from './itemData';
 export interface Input {
   moveX: number;
   moveY: number;
@@ -128,12 +129,8 @@ export interface Fx {
   blaze?: boolean;
 }
 
-export type ItemId =
-  | 'cafe' | 'bota' | 'luneta' | 'pimenta' | 'coracao'
-  | 'estilingue' | 'trevo' | 'agulha' | 'bigorna' | 'lupa'
-  | 'ricochete' | 'teleguiado' | 'escudo' | 'vampiro' | 'martelo' | 'arco' | 'pocaoAzul' | 'pocaoVerde'
-  | 'laser' | 'raio' | 'bomba' | 'bumerangue' | 'botijao' | 'lencol'
-  | 'estilhaco' | 'cebola' | 'boldo' | 'coroa' | 'estrela' | 'relogio';
+/** Every item id, taken from the catalogue (itemData.ts). */
+export type ItemId = keyof typeof ITEM_DATA;
 
 export interface Player {
   x: number;

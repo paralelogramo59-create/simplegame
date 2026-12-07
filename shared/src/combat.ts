@@ -14,6 +14,8 @@ export interface HitExtra {
   /** An element this shot carries whatever the build's own (rainbow, chaos, a bolt's shock). */
   el?: Element;
   crit?: boolean;
+  /** Where a blast went off (to shove monsters away from it). */
+  at?: { x: number; y: number };
 }
 
 export const BURN_TICKS = 75;

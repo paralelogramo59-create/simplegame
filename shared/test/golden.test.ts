@@ -118,7 +118,7 @@ const parts: Record<string, (seed: number) => string[]> = {
   duel: duelRun,
 };
 
-describe('golden runs (original items only)', () => {
+describe('golden runs (the first thirty items, as refined)', () => {
   for (const [part, run] of Object.entries(parts)) {
     it(`${part} runs keep their exact behaviour`, () => {
       const got = Object.fromEntries(SEEDS.map((s) => [String(s), run(s)]));

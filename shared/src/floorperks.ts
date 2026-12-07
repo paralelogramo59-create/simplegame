@@ -12,6 +12,10 @@ export const KILL_BOOM_DAMAGE = 1.5;
 export const KILL_HEAL_EVERY = 8;
 /** Piñata: the chance a kill drops a coin. */
 export const KILL_COIN_CHANCE = 0.25;
+/** Each point of luck adds this to the chance a cleared room drops a heart or a coin, or a kill drops a coin. */
+export const LUCK_STEP = 0.06;
+/** Kill effects go round at most this many times: a blast that kills more monsters sets off their kill effects too. */
+export const KILL_CHAIN_PASSES = 6;
 /** Gripe: a dying monster passes its burn and poison to monsters this close (px). */
 export const CONTAGION_RANGE = 40;
 /** Circling bodies: how far from the player (px), how fast they go round (rad/tick), how big they are, what they do and how often they can hit the same monster. */
@@ -62,7 +66,7 @@ export function killEffects(state: RoomState, e: Enemy, stats: Stats): void {
     }
   }
   if (stats.killBoom > 0) blastAt(state, e.x, e.y, stats.damage * KILL_BOOM_DAMAGE, stats);
-  if (stats.killCoin > 0 && rand(state) < KILL_COIN_CHANCE) {
+  if (stats.killCoin > 0 && rand(state) < KILL_COIN_CHANCE + stats.luck * LUCK_STEP) {
     state.pickups.push({ id: state.nextId++, kind: 'coin', ...freeSpot(state.blocks, e.x, e.y) });
   }
 }

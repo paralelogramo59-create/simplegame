@@ -83,17 +83,31 @@ export interface Beam {
   owner?: string;
   /** A critical hit's beam: its damage is already doubled. */
   crit?: boolean;
+  /** A gas jet that blasts where it ends, with this damage (gas and fire or a spark). */
+  boom?: number;
 }
+
+/** The blast at the end of a gas jet that met fire or a spark: how much of the jet's damage it does. */
+export const GAS_BOOM = 0.8;
+/** A laser with mirrors bounces off walls at most this many times. */
+export const MIRROR_MAX = 2;
 
 /** A firecracker goes off: every target in reach takes its damage once, breakables break, a blast shows (owned by its shooter in duels). */
 export function explode(b: Bullet, world: ShotWorld, beams: Beam[], nextId: () => number, owner?: string): void {
-  const radius = b.kind === 'foguete' ? ROCKET_BLAST : BLAST_RADIUS;
+  blastPoint(b.x, b.y, b.kind === 'foguete' ? ROCKET_BLAST : BLAST_RADIUS, b.damage, b.crit, world, beams, nextId, owner);
+}
+
+/** A blast at a point: every target in reach takes `damage` once, breakables break, and it shows. */
+export function blastPoint(
+  x: number, y: number, radius: number, damage: number, crit: boolean | undefined,
+  world: ShotWorld, beams: Beam[], nextId: () => number, owner?: string,
+): void {
   for (const t of world.targets) {
-    if (Math.hypot(t.x - b.x, t.y - b.y) < radius + t.r) world.hit(t.key, b.damage, false, { via: 'blast', crit: b.crit });
+    if (Math.hypot(t.x - x, t.y - y) < radius + t.r) world.hit(t.key, damage, false, { via: 'blast', crit, at: { x, y } });
   }
-  world.blast?.(b.x, b.y, radius);
+  world.blast?.(x, y, radius);
   beams.push({
-    id: nextId(), kind: 'blast', x1: b.x, y1: b.y, x2: b.x, y2: b.y, width: radius * 2, ttl: BLAST_TICKS, damage: 0, hits: [],
+    id: nextId(), kind: 'blast', x1: x, y1: y, x2: x, y2: y, width: radius * 2, ttl: BLAST_TICKS, damage: 0, hits: [],
     ...(owner !== undefined ? { owner } : {}),
   });
 }
@@ -233,11 +247,30 @@ export function fireBeam(
   };
   if (kind === 'laser' || kind === 'botijao') {
     const gas = kind === 'botijao';
-    const end = rayEnd(from.x, from.y, angle, gas ? stats.range * GAS_RANGE : stats.range, world.blockers);
-    strike(add({
-      kind, x1: from.x, y1: from.y, x2: end.x, y2: end.y,
-      width: gas ? GAS_WIDTH : LASER_WIDTH, ttl: gas ? GAS_TICKS : LASER_TICKS, damage: gas ? base * GAS_DAMAGE : base,
-    }));
+    // Espelho: a laser meets a wall and carries on as far as its reach goes, at most as many times as it can bounce.
+    const mirrors = !gas && stats.syn.includes('espelho') ? Math.min(MIRROR_MAX, stats.bounce) : 0;
+    const boom = gas && (stats.syn.includes('vazamento') || stats.syn.includes('faiscaNoGas')) ? base * GAS_DAMAGE * GAS_BOOM : undefined;
+    let at = { x: from.x, y: from.y }, heading = angle, left = gas ? stats.range * GAS_RANGE : stats.range;
+    let hits: (number | string)[] = [];
+    for (let leg = 0; leg <= mirrors && left > 0.5; leg++) {
+      const end = rayEnd(at.x, at.y, heading, left, world.blockers);
+      const beam = add({
+        kind, x1: at.x, y1: at.y, x2: end.x, y2: end.y,
+        width: gas ? GAS_WIDTH : LASER_WIDTH, ttl: gas ? GAS_TICKS : LASER_TICKS, damage: gas ? base * GAS_DAMAGE : base,
+        ...(boom !== undefined ? { boom } : {}),
+      });
+      beam.hits = hits;
+      strike(beam);
+      hits = beam.hits;
+      left -= Math.hypot(end.x - at.x, end.y - at.y);
+      if (leg === mirrors) break;
+      const wallX = Math.abs(end.x - TILE) < 0.01 || Math.abs(end.x - (ROOM_W - TILE)) < 0.01;
+      const wallY = Math.abs(end.y - TILE) < 0.01 || Math.abs(end.y - (ROOM_H - TILE)) < 0.01;
+      if (!wallX && !wallY) break;
+      if (wallX) heading = Math.PI - heading;
+      if (wallY) heading = -heading;
+      at = end;
+    }
     return;
   }
   const reach = stats.range * RAIO_RANGE;
@@ -271,8 +304,9 @@ export function fireBeam(
 }
 
 /** A gas beam hurts everything on it again every GAS_PULSE ticks; every beam counts down and goes when spent. */
-export function stepBeams(beams: Beam[], world?: ShotWorld): Beam[] {
-  return beams.filter((b) => {
+export function stepBeams(beams: Beam[], world?: ShotWorld, nextId?: () => number): Beam[] {
+  const blasts: Beam[] = [];
+  const kept = beams.filter((b) => {
     if (b.kind === 'botijao' && world) {
       // A new pulse: whoever is still (or newly) on the beam is hit again.
       if (b.ttl < GAS_TICKS && b.ttl % GAS_PULSE === 0) b.hits = [];
@@ -282,6 +316,10 @@ export function stepBeams(beams: Beam[], world?: ShotWorld): Beam[] {
         world.hit(t.key, b.damage, true, { via: 'beam', crit: b.crit });
       }
     }
-    return --b.ttl > 0;
+    if (--b.ttl > 0) return true;
+    // A gas jet that met fire or a spark goes off where it ends.
+    if (b.boom !== undefined && world && nextId) blastPoint(b.x2, b.y2, BLAST_RADIUS, b.boom, b.crit, world, blasts, nextId, b.owner);
+    return false;
   });
+  return blasts.length > 0 ? [...kept, ...blasts] : kept;
 }

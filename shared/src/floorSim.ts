@@ -2,6 +2,7 @@ import { DEFAULT_STATS, DOOR_POINT, PLAYER_RADIUS, ROOM_H, ROOM_W, TILE, RUSH_BO
 import { freeSpot } from './blocks';
 import { DIRS, OPPOSITE, generateFloor } from './floor';
 import { computeStats } from './items';
+import { LUCK_STEP } from './floorperks';
 import { ARMOR_MAX, GROWTH_MAX } from './perks';
 import { PHASE_HP, type Phase } from './phase';
 import { rand } from './rng';
@@ -18,8 +19,7 @@ export const DOOR_REACH = 8;
 /** Centre distance at which the player takes a pickup. */
 export const PICKUP_REACH = 10;
 export const HEART_DROP_CHANCE = 1 / 3;
-/** Each point of luck adds this to the chance a cleared room drops a heart or a coin; magnet adds this much reach (px) per point. */
-export const LUCK_STEP = 0.06;
+/** Magnet adds this much pickup reach (px) per point. */
 export const MAGNET_REACH = 8;
 
 /** What a priced pickup costs this build: the price less its discount, never under 1. */

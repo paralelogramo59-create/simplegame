@@ -1,107 +1,26 @@
+import { ITEM_DATA, type FamilyId, type ItemMod, type ItemSpec } from './itemData';
+import { describeItem, FLOOR_ONLY } from './itemText';
 import { createRng } from './rng';
-import type { ShotKind } from './shots';
+import { FAMILIES, FAMILY_IDS, FAMILY_TRIO, SYNERGIES, tagsOf } from './synergy';
 import type { ItemId, NumericStat, Stats } from './types';
 
-export interface ItemMod {
-  stat: NumericStat;
-  op: 'add' | 'mul';
-  value: number;
-}
+export type { FamilyId, ItemMod, ItemSpec } from './itemData';
 
-export interface ItemDef {
+/** An item as the game uses it: what it is, what it does (always filled in), and whether it does anything in a duel. */
+export interface ItemDef extends ItemSpec {
   id: ItemId;
-  /** A rare item: only a boss's reward (and the sacrifice room) gives it. */
-  rare?: boolean;
-  name: string;
   text: string;
-  mods: ItemMod[];
-  /** A shot item: the build shoots this kind while it is the newest shot item. */
-  shot?: ShotKind;
+  /** False when everything the item does only works on the floor. */
+  duel: boolean;
 }
 
-const add = (stat: NumericStat, value: number): ItemMod => ({ stat, op: 'add', value });
-const mul = (stat: NumericStat, value: number): ItemMod => ({ stat, op: 'mul', value });
-
-export const ITEMS: Record<ItemId, ItemDef> = {
-  cafe: { id: 'cafe', name: 'Café Coado na Meia', text: 'Atira mais rápido', mods: [add('fireDelay', -2)] },
-  bota: { id: 'bota', name: 'Chinelo Turbinado', text: 'Anda mais rápido', mods: [add('speed', 15)] },
-  luneta: { id: 'luneta', name: 'Binóculo Fundo de Garrafa', text: 'Tiros vão mais longe', mods: [add('range', 45)] },
-  pimenta: { id: 'pimenta', name: 'Molho de Pimenta Vencido', text: 'Tiros mais fortes', mods: [add('damage', 0.5)] },
-  coracao: { id: 'coracao', name: 'Coração de Galinha', text: 'Mais um coração de vida', mods: [add('maxHp', 2)] },
-  estilingue: {
-    id: 'estilingue', name: 'Bodoque', text: 'Tiros mais rápidos e longos',
-    mods: [add('shotSpeed', 40), add('range', 15)],
-  },
-  trevo: {
-    id: 'trevo', name: 'Cacho de Uva Podre', text: 'Três tiros de uma vez, um pouco mais lento',
-    mods: [add('shotCount', 2), add('fireDelay', 3)],
-  },
-  agulha: { id: 'agulha', name: 'Dente de Leite', text: 'Tiros atravessam inimigos', mods: [add('pierce', 1)] },
-  bigorna: {
-    id: 'bigorna', name: 'Tijolo Baiano', text: 'Tiros muito fortes, mais lentos',
-    mods: [mul('damage', 1.6), add('fireDelay', 3)],
-  },
-  lupa: { id: 'lupa', name: 'Bola de Gude Gigante', text: 'Tiros maiores e um pouco mais fortes', mods: [add('shotSize', 1.5), add('damage', 0.3)] },
-  ricochete: { id: 'ricochete', name: 'Chiclete Mascado', text: 'Tiros quicam uma vez nas paredes', mods: [add('bounce', 1)] },
-  teleguiado: { id: 'teleguiado', name: 'Olho de Vidro', text: 'Tiros fazem curva até o alvo mais perto', mods: [add('homing', 1)] },
-  escudo: { id: 'escudo', name: 'Tampa de Panela', text: 'Bloqueia um golpe e recarrega em 8 segundos', mods: [add('shield', 1)] },
-  vampiro: { id: 'vampiro', name: 'Dentadura de Vampiro', text: 'A cada 3 acertos, recupera meio coração', mods: [add('vampire', 1)] },
-  martelo: { id: 'martelo', name: 'Marreta do Pedreiro', text: 'Muito mais dano, atira mais devagar', mods: [add('damage', 1), add('fireDelay', 4)] },
-  arco: {
-    id: 'arco', name: 'Espeto de Churrasco', text: 'Tiros muito rápidos e um pouco mais fortes, atira mais devagar',
-    mods: [add('shotSpeed', 80), add('damage', 0.3), add('fireDelay', 3)],
-  },
-  pocaoAzul: { id: 'pocaoAzul', name: 'Energético Genérico', text: 'Anda e atira mais rápido', mods: [add('speed', 12), add('fireDelay', -2)] },
-  pocaoVerde: { id: 'pocaoVerde', name: 'Marmita da Vó', text: 'Mais dois corações, anda mais devagar', mods: [add('maxHp', 4), add('speed', -12)] },
-  laser: {
-    id: 'laser', name: 'Ponteiro Laser do Camelô', text: 'Tiro vira um laser que atravessa tudo na linha',
-    mods: [add('fireDelay', 4)], shot: 'laser',
-  },
-  raio: {
-    id: 'raio', name: 'Pilha de Controle Remoto', text: 'Tiro vira um raio que se curva até o inimigo e pula entre alvos',
-    mods: [add('fireDelay', 2), mul('damage', 0.5)], shot: 'raio',
-  },
-  bomba: {
-    id: 'bomba', name: 'Bombinha de São João', text: 'Tiros explodem e quebram pedras e caixotes',
-    mods: [add('fireDelay', 3)], shot: 'bomba',
-  },
-  bumerangue: {
-    id: 'bumerangue', name: 'Chinelo da Mãe', text: 'O tiro vai e volta, acertando na ida e na volta',
-    mods: [add('fireDelay', 2)], shot: 'bumerangue',
-  },
-  botijao: {
-    id: 'botijao', name: 'Botijão de Gás', text: 'Segure a mira para carregar; solte para um jato que fica na tela e queima quem ficar nele',
-    mods: [], shot: 'botijao',
-  },
-  lencol: {
-    id: 'lencol', name: 'Lençol de Fantasma', text: 'Tiros atravessam pedras, caixotes e pilares',
-    mods: [], shot: 'lencol',
-  },
-  estilhaco: {
-    id: 'estilhaco', name: 'Estilhaço de Vidro', text: 'Cada tiro que acerta racha em dois estilhaços contra os monstros (com Chiclete ou Olho de Vidro, eles herdam o efeito); não faz efeito no duelo',
-    mods: [add('split', 1)],
-  },
-  cebola: {
-    id: 'cebola', name: 'Casca de Cebola', text: 'Depois de levar dano, atira bem mais rápido por 5 segundos',
-    mods: [add('rage', 1)],
-  },
-  boldo: {
-    id: 'boldo', name: 'Chá de Boldo', text: 'Limpar uma sala cura meio coração',
-    mods: [add('tea', 1)],
-  },
-  coroa: {
-    id: 'coroa', name: 'Coroa de Lata', rare: true, text: 'Um coração a mais, tiros mais fortes e mais longos',
-    mods: [add('maxHp', 2), add('damage', 0.5), add('range', 20)],
-  },
-  estrela: {
-    id: 'estrela', name: 'Estrela Cadente', rare: true, text: 'Um tiro a mais por vez e tiros 25% mais fortes',
-    mods: [add('shotCount', 1), mul('damage', 1.25)],
-  },
-  relogio: {
-    id: 'relogio', name: 'Relógio Parado', rare: true, text: 'Atira bem mais rápido e anda um pouco mais rápido',
-    mods: [add('fireDelay', -3), add('speed', 10)],
-  },
-};
+export const ITEMS = Object.fromEntries(
+  (Object.keys(ITEM_DATA) as ItemId[]).map((id) => {
+    const spec: ItemSpec = ITEM_DATA[id];
+    const duel = spec.shot !== undefined || spec.mods.some((m) => !FLOOR_ONLY.has(m.stat));
+    return [id, { ...spec, id, text: spec.text ?? describeItem(spec), duel } satisfies ItemDef];
+  }),
+) as Record<ItemId, ItemDef>;
 
 export const STAT_CAPS: Record<NumericStat, [number, number]> = {
   maxHp: [2, 12],
@@ -133,22 +52,50 @@ export const STAT_CAPS: Record<NumericStat, [number, number]> = {
 };
 
 /**
- * Base stats, then each item's mods in pickup order, then every stat clamped to its cap. The
- * shot kind is the newest shot item's.
+ * Base stats, then each item's mods in pickup order, then the family bonuses, then every stat
+ * clamped to its cap; then the build's combinations are found and their tweaks applied. The shot
+ * kind is the newest shot item's.
  */
 export function computeStats(base: Stats, items: ItemId[]): Stats {
   const stats = { ...base, syn: [] as string[] };
+  const apply = (mod: ItemMod) => {
+    stats[mod.stat] = mod.op === 'add' ? stats[mod.stat] + mod.value : stats[mod.stat] * mod.value;
+  };
+  let shotItems = 0;
+  const owned: Partial<Record<FamilyId, number>> = {};
   for (const id of items) {
-    for (const mod of ITEMS[id].mods) {
-      stats[mod.stat] = mod.op === 'add' ? stats[mod.stat] + mod.value : stats[mod.stat] * mod.value;
+    const def = ITEMS[id];
+    def.mods.forEach(apply);
+    if (def.shot) {
+      stats.shot = def.shot;
+      shotItems++;
     }
-    stats.shot = ITEMS[id].shot ?? stats.shot;
+    owned[def.fam] = (owned[def.fam] ?? 0) + 1;
   }
+  for (const fam of FAMILY_IDS) if ((owned[fam] ?? 0) >= FAMILY_TRIO) FAMILIES[fam].bonus.forEach(apply);
+  clamp(stats);
+  const tags = tagsOf(stats, shotItems);
+  for (const s of SYNERGIES) {
+    if (!s.needs.every((t) => tags.has(t))) continue;
+    stats.syn.push(s.id);
+    s.apply?.(stats);
+  }
+  clamp(stats);
+  return stats;
+}
+
+function clamp(stats: Stats): void {
   for (const key of Object.keys(STAT_CAPS) as NumericStat[]) {
     const [min, max] = STAT_CAPS[key];
     stats[key] = Math.min(max, Math.max(min, stats[key]));
   }
-  return stats;
+}
+
+/** The families a build has completed (three or more of one). */
+export function familyTrios(items: ItemId[]): FamilyId[] {
+  const owned: Partial<Record<FamilyId, number>> = {};
+  for (const id of items) owned[ITEMS[id].fam] = (owned[ITEMS[id].fam] ?? 0) + 1;
+  return FAMILY_IDS.filter((f) => (owned[f] ?? 0) >= FAMILY_TRIO);
 }
 
 /** All items in a seeded order. A floor draws its item-room and boss rewards from the front. */

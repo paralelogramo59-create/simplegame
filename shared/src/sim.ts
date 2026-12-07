@@ -86,7 +86,7 @@ import {
   type ShotWorld,
 } from './shots';
 import { arcFrom, strikeEnemy, tickFx } from './combat';
-import { killEffects, orbitStep } from './floorperks';
+import { KILL_CHAIN_PASSES, killEffects, orbitStep } from './floorperks';
 import { afterHurt, effDamage, isMoving, slowNear, speedOf, tickPlayer, THORNS_DAMAGE } from './perks';
 import { createRng, rand } from './rng';
 import { Bullet, Dir, Enemy, EnemyKind, Hazard, Input, Obstacle, Player, RoomState, Stats } from './types';
@@ -240,7 +240,7 @@ export function step(state: RoomState, input: Input, stats: Stats): void {
   }
   hitEnemies(state, stats, world);
   orbitStep(state, stats);
-  state.beams = stepBeams(state.beams, world);
+  state.beams = stepBeams(state.beams, world, nextId);
   enrage(state);
   // Bosses' fire, blobs and puddles go with the boss; slug trails and thrown flasks stay until the room is cleared.
   if (state.hazards.length > 0 && !state.enemies.some((e) => isBoss(e.kind))) {
@@ -316,6 +316,8 @@ function floorWorld(state: RoomState, stats: Stats, blockers: Obstacle[]): ShotW
       const e = state.enemies.find((x) => x.id === key);
       if (!e) return;
       strikeEnemy(state, e, damage, stats, extra ?? {});
+      // A blast shoves away from its centre.
+      if (extra?.via === 'blast' && extra.at && stats.knock > 0 && !isBoss(e.kind)) shove(e, e.x - extra.at.x, e.y - extra.at.y, stats.knock);
       // Arcs and circling bodies are not shots that "landed" for Vampiro.
       if (extra?.via === 'arc' || extra?.via === 'orbit') return;
       landedHit(state.player, stats);
@@ -383,7 +385,7 @@ export function fireShots(
         hits: [],
         ...(kind ? { kind } : {}),
         ...(!slipper && (stats.bounce > 0 || trick === 'bounce') ? { bounces: Math.max(stats.bounce, trick === 'bounce' ? 1 : 0) } : {}),
-        ...(!slipper && (stats.homing > 0 || trick === 'homing') ? { homing: HOMING_TURN } : {}),
+        ...(!slipper && kind !== 'onda' && (stats.homing > 0 || trick === 'homing') ? { homing: HOMING_TURN } : {}),
         ...(crit ? { crit } : {}),
         ...(el ? { el } : {}),
         ...(kind === 'foguete' ? { accel: stats.shotSpeed * ROCKET_ACCEL, vmax: stats.shotSpeed * ROCKET_MAX } : {}),
@@ -601,7 +603,7 @@ function hitEnemies(state: RoomState, stats: Stats, world: ShotWorld): void {
     strikeEnemy(state, target, b.damage, stats, { via: b.kind === 'onda' ? 'blast' : 'bullet', el: b.el, crit: b.crit });
     landedHit(state.player, stats);
     if (stats.shock > 0) arcFrom(state, target, b.damage, stats);
-    const knock = b.kind === 'onda' ? Math.max(stats.knock, WAVE_SHOVE) : stats.knock;
+    const knock = b.kind === 'onda' ? WAVE_SHOVE + stats.knock : stats.knock;
     if (knock > 0 && !isBoss(target.kind)) shove(target, b.vx, b.vy, knock);
     if (stats.split > 0) shards.push(...shardsOf(b, () => state.nextId++, target.id));
     if (b.pierce <= 0) return false;
@@ -610,12 +612,18 @@ function hitEnemies(state: RoomState, stats: Stats, world: ShotWorld): void {
   });
   state.bullets.push(...shards);
   // A pumpkin bursts into a ring of shots as it dies; every kill counts for the build's kill triggers.
-  for (const e of state.enemies) {
-    if (e.hp > 0) continue;
-    if (e.kind === 'pumpkin') {
-      for (let i = 0; i < PUMPKIN_SHOTS; i++) enemyShot(state, e, (i * 2 * Math.PI) / PUMPKIN_SHOTS, ENEMY_SHOT_SPEED);
+  // A kill's own blast can kill more: go round again until nobody new has died (a chain of a few links at most).
+  const reaped = new Set<Enemy>();
+  for (let pass = 0; pass < KILL_CHAIN_PASSES; pass++) {
+    const dead = state.enemies.filter((e) => e.hp <= 0 && !reaped.has(e));
+    if (dead.length === 0) break;
+    for (const e of dead) {
+      reaped.add(e);
+      if (e.kind === 'pumpkin') {
+        for (let i = 0; i < PUMPKIN_SHOTS; i++) enemyShot(state, e, (i * 2 * Math.PI) / PUMPKIN_SHOTS, ENEMY_SHOT_SPEED);
+      }
+      killEffects(state, e, stats);
     }
-    killEffects(state, e, stats);
   }
   state.enemies = state.enemies.filter((e) => e.hp > 0);
 }

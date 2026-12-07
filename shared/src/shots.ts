@@ -1,4 +1,5 @@
 import { ROOM_H, ROOM_W, TILE } from './constants';
+import type { HitExtra } from './combat';
 import type { Bullet, Obstacle, Stats } from './types';
 
 /**
@@ -29,8 +30,8 @@ export interface ShotWorld {
   /** Shot-blocking rectangles (rocks, crates, dart traps, chests; duel pillars). */
   blockers: Obstacle[];
   targets: ShotTarget[];
-  /** `repeat`: a lasting beam hitting again (a duel player is hurt through invulnerability). */
-  hit(key: number | string, damage: number, repeat?: boolean): void;
+  /** `repeat`: a lasting beam hitting again (a duel player is hurt through invulnerability). `extra`: how it got there and what it carries (see combat.ts). */
+  hit(key: number | string, damage: number, repeat?: boolean, extra?: HitExtra): void;
   /** A blast also breaks what it can break (floor rocks and crates). */
   blast?(x: number, y: number, r: number): void;
   home?: { x: number; y: number };
@@ -53,12 +54,14 @@ export interface Beam {
   damage: number;
   hits: (number | string)[];
   owner?: string;
+  /** A critical hit's beam: its damage is already doubled. */
+  crit?: boolean;
 }
 
 /** A firecracker goes off: every target in reach takes its damage once, breakables break, a blast shows (owned by its shooter in duels). */
 export function explode(b: Bullet, world: ShotWorld, beams: Beam[], nextId: () => number, owner?: string): void {
   for (const t of world.targets) {
-    if (Math.hypot(t.x - b.x, t.y - b.y) < BLAST_RADIUS + t.r) world.hit(t.key, b.damage);
+    if (Math.hypot(t.x - b.x, t.y - b.y) < BLAST_RADIUS + t.r) world.hit(t.key, b.damage, false, { via: 'blast', crit: b.crit });
   }
   world.blast?.(b.x, b.y, BLAST_RADIUS);
   beams.push({
@@ -183,9 +186,13 @@ export function fireBeam(
   beams: Beam[],
   nextId: () => number,
   owner?: string,
+  /** The damage this shot really does (conditions and crits already counted) and whether it is a crit. */
+  shot: { damage?: number; crit?: boolean } = {},
 ): void {
-  const add = (b: Omit<Beam, 'id' | 'hits' | 'owner'>): Beam => {
-    const beam: Beam = { ...b, id: nextId(), hits: [], ...(owner !== undefined ? { owner } : {}) };
+  const base = shot.damage ?? stats.damage;
+  const crit = shot.crit === true;
+  const add = (b: Omit<Beam, 'id' | 'hits' | 'owner' | 'crit'>): Beam => {
+    const beam: Beam = { ...b, id: nextId(), hits: [], ...(owner !== undefined ? { owner } : {}), ...(crit ? { crit } : {}) };
     beams.push(beam);
     return beam;
   };
@@ -193,7 +200,7 @@ export function fireBeam(
     for (const t of world.targets) {
       if (beam.hits.includes(t.key) || !segmentHits(t, beam)) continue;
       beam.hits.push(t.key);
-      world.hit(t.key, beam.damage);
+      world.hit(t.key, beam.damage, false, { via: 'beam', crit });
     }
   };
   if (kind === 'laser' || kind === 'botijao') {
@@ -201,7 +208,7 @@ export function fireBeam(
     const end = rayEnd(from.x, from.y, angle, gas ? stats.range * GAS_RANGE : stats.range, world.blockers);
     strike(add({
       kind, x1: from.x, y1: from.y, x2: end.x, y2: end.y,
-      width: gas ? GAS_WIDTH : LASER_WIDTH, ttl: gas ? GAS_TICKS : LASER_TICKS, damage: gas ? stats.damage * GAS_DAMAGE : stats.damage,
+      width: gas ? GAS_WIDTH : LASER_WIDTH, ttl: gas ? GAS_TICKS : LASER_TICKS, damage: gas ? base * GAS_DAMAGE : base,
     }));
     return;
   }
@@ -217,16 +224,16 @@ export function fireBeam(
     .sort((a, b) => Math.hypot(a.x - from.x, a.y - from.y) - Math.hypot(b.x - from.x, b.y - from.y));
   if (near.length === 0) {
     const end = rayEnd(from.x, from.y, angle, reach, world.blockers);
-    add({ kind, x1: from.x, y1: from.y, x2: end.x, y2: end.y, width: RAIO_WIDTH, ttl: RAIO_TICKS, damage: stats.damage });
+    add({ kind, x1: from.x, y1: from.y, x2: end.x, y2: end.y, width: RAIO_WIDTH, ttl: RAIO_TICKS, damage: base });
     return;
   }
   const struck: (number | string)[] = [];
   let at: { x: number; y: number } = from;
   let target: ShotTarget | undefined = near[0];
-  for (let jump = 0; target && jump <= RAIO_JUMPS; jump++) {
-    add({ kind, x1: at.x, y1: at.y, x2: target.x, y2: target.y, width: RAIO_WIDTH, ttl: RAIO_TICKS, damage: stats.damage });
+  for (let jump = 0; target && jump <= RAIO_JUMPS + stats.chain; jump++) {
+    add({ kind, x1: at.x, y1: at.y, x2: target.x, y2: target.y, width: RAIO_WIDTH, ttl: RAIO_TICKS, damage: base });
     struck.push(target.key);
-    world.hit(target.key, stats.damage);
+    world.hit(target.key, base, false, { via: 'beam', el: 'shock', crit });
     at = target;
     const here: ShotTarget = target;
     target = world.targets
@@ -244,7 +251,7 @@ export function stepBeams(beams: Beam[], world?: ShotWorld): Beam[] {
       for (const t of world.targets) {
         if (b.hits.includes(t.key) || !segmentHits(t, b)) continue;
         b.hits.push(t.key);
-        world.hit(t.key, b.damage, true);
+        world.hit(t.key, b.damage, true, { via: 'beam', crit: b.crit });
       }
     }
     return --b.ttl > 0;

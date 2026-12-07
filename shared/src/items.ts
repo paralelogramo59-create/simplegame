@@ -113,13 +113,23 @@ export const STAT_CAPS: Record<NumericStat, [number, number]> = {
   shotCount: [1, 5],
   pierce: [0, 1],
   shotSize: [1, 5],
-  bounce: [0, 1],
+  bounce: [0, 3],
   homing: [0, 1],
   shield: [0, 1],
   vampire: [0, 1],
   split: [0, 1],
   rage: [0, 1],
   tea: [0, 1],
+  back: [0, 1], side: [0, 1], spread: [0.05, 0.5], echo: [0, 1], pop: [0, 1], wobble: [0, 1], crit: [0, 0.75],
+  knock: [0, 4], orbit: [0, 3], chain: [0, 3],
+  fire: [0, 3], poison: [0, 3], ice: [0, 3], shock: [0, 3], wet: [0, 3], oil: [0, 3], fear: [0, 3], mark: [0, 3],
+  armor: [0, 8], dodge: [0, 0.5], iframes: [0, 30],
+  thorns: [0, 2], revive: [0, 1], nova: [0, 1], eraser: [0, 1], panic: [0, 1], whistle: [0, 1], slowBullets: [0, 1],
+  lowHp: [0, 1], fullHp: [0, 1], still: [0, 1], streak: [0, 1],
+  killHeal: [0, 1], killBoom: [0, 1], contagion: [0, 1], clearShield: [0, 1], growth: [0, 1],
+  coinDmg: [0, 1], magnet: [0, 2], luck: [0, 4], discount: [0, 1], reveal: [0, 1], killCoin: [0, 1],
+  grazeHeal: [0, 1], grazeDmg: [0, 1], grazeShock: [0, 1],
+  rainbow: [0, 1], chaosShot: [0, 1],
 };
 
 /**
@@ -127,7 +137,7 @@ export const STAT_CAPS: Record<NumericStat, [number, number]> = {
  * shot kind is the newest shot item's.
  */
 export function computeStats(base: Stats, items: ItemId[]): Stats {
-  const stats = { ...base };
+  const stats = { ...base, syn: [] as string[] };
   for (const id of items) {
     for (const mod of ITEMS[id].mods) {
       stats[mod.stat] = mod.op === 'add' ? stats[mod.stat] + mod.value : stats[mod.stat] * mod.value;

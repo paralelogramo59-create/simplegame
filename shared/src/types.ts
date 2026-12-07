@@ -35,12 +35,98 @@ export interface Stats {
   rage: number;
   /** 1 = clearing a room heals half a heart (Chá de Boldo). */
   tea: number;
+  /** Shot shape: bullets also fired backwards and to both sides (0 or 1). */
+  back: number;
+  side: number;
+  /** Radians between the bullets of one multi-shot. */
+  spread: number;
+  /** 1 = every shot repeats once a moment later. */
+  echo: number;
+  /** 1 = a bullet that reaches the end of its range bursts into four small ones. */
+  pop: number;
+  /** 1 = bullets weave side to side. */
+  wobble: number;
+  /** Chance (0 to 1) a shot hits for double damage. */
+  crit: number;
+  /** Impact: how hard a hit shoves a monster (floor only); circling bodies that guard you and hurt monsters; extra jumps of a bolt or arc. */
+  knock: number;
+  orbit: number;
+  chain: number;
+  /** Elements every hit carries (0 = none; more = lasts longer): burn, stacking poison, slow then freeze, arcing shock, wet, oil (fuel), fear (floor only), mark (takes more damage). */
+  fire: number;
+  poison: number;
+  ice: number;
+  shock: number;
+  wet: number;
+  oil: number;
+  fear: number;
+  mark: number;
+  /** Defence: blue half hearts that soak hits first; chance to ignore a hit; extra ticks of invulnerability after a hit. */
+  armor: number;
+  dodge: number;
+  iframes: number;
+  /** Hurt triggers: touching monsters take damage; come back once from the dead; a ring of shots; wipe enemy bullets; a burst of speed (floor only); freeze monsters (floor only); enemy bullets near you slow down. */
+  thorns: number;
+  revive: number;
+  nova: number;
+  eraser: number;
+  panic: number;
+  whistle: number;
+  slowBullets: number;
+  /** Conditional damage: at one heart; at full health; after standing still; while killing in a chain. */
+  lowHp: number;
+  fullHp: number;
+  still: number;
+  streak: number;
+  /** Kills: heal now and then; explode; spread burn and poison to neighbours. Clears: a blue half heart per cleared room; damage grows per cleared room until hurt. */
+  killHeal: number;
+  killBoom: number;
+  contagion: number;
+  clearShield: number;
+  growth: number;
+  /** Coins (floor only): damage from coins held, pickup reach, luck with drops, shop discount, whole minimap, coins from kills. */
+  coinDmg: number;
+  magnet: number;
+  luck: number;
+  discount: number;
+  reveal: number;
+  killCoin: number;
+  /** Graze: a monster bullet that passes close without hitting heals now and then, boosts damage, or arcs a shock. */
+  grazeHeal: number;
+  grazeDmg: number;
+  grazeShock: number;
+  /** Shots cycle through fire, ice, poison and shock; every shot gets a random trick. */
+  rainbow: number;
+  chaosShot: number;
   /** What a shot is: the newest shot item's kind, or plain bullets. */
   shot: ShotKind;
+  /** Ids of the named synergies active in this build (see synergy.ts); the simulation reads them. */
+  syn: string[];
 }
 
 /** The stats that are numbers (items add to them or multiply them; caps clamp them). */
-export type NumericStat = Exclude<keyof Stats, 'shot'>;
+export type NumericStat = Exclude<keyof Stats, 'shot' | 'syn'>;
+
+/** Statuses on a body, each as ticks left (poison also counts its stacks). */
+export interface Fx {
+  burn?: number;
+  poison?: number;
+  poisonN?: number;
+  ice?: number;
+  iceHits?: number;
+  shock?: number;
+  wet?: number;
+  oil?: number;
+  mark?: number;
+  fear?: number;
+  frozen?: number;
+  /** Ticks until another reaction may fire on this body. */
+  react?: number;
+  /** Ticks until a circling body may hurt this one again. */
+  orb?: number;
+  /** A burn made hotter by oil. */
+  blaze?: boolean;
+}
 
 export type ItemId =
   | 'cafe' | 'bota' | 'luneta' | 'pimenta' | 'coracao'
@@ -71,6 +157,32 @@ export interface Player {
   chargeY?: number;
   /** Casca de Cebola: ticks left of the faster fire after a hit. */
   rage?: number;
+  /** Blue half hearts: they take hits before health does. */
+  armor?: number;
+  /** Set when a hit lands; the simulation answers it (nova, eraser, ...) at the end of the tick, then clears it. */
+  hurtFlag?: boolean;
+  /** The one come-back from the dead has been used. */
+  revived?: boolean;
+  /** Ticks left of a burst of speed after a hit (floor only). */
+  panic?: number;
+  /** Ticks stood still; length of the current kill chain and ticks left to extend it. */
+  still?: number;
+  streak?: number;
+  streakT?: number;
+  /** Kills since the last Bolo; rooms cleared since last hurt (damage that grows). */
+  kills?: number;
+  growth?: number;
+  /** Close calls with monster bullets, and ticks left of the damage they gave. */
+  graze?: number;
+  grazeBoost?: number;
+  /** Coins held, mirrored from the floor for the coin damage bonus. */
+  coins?: number;
+  /** Shots fired, to cycle the rainbow. */
+  shots?: number;
+  /** Eco: the repeat of a shot, due in `t` ticks along this aim. */
+  echo?: { t: number; ax: number; ay: number };
+  /** Statuses on a duel fighter (burn, poison, ice, wet, oil, shock, mark). */
+  fx?: Fx;
 }
 
 export type EnemyKind =
@@ -112,6 +224,11 @@ export interface Enemy {
   timer3?: number;
   /** Rainha Lesma: she has already flooded the room (once, at half health). */
   flooded?: boolean;
+  /** Burn, poison, ice and the like (see Fx). */
+  fx?: Fx;
+  /** Knockback: px per tick it is still sliding, fading each tick. */
+  kx?: number;
+  ky?: number;
 }
 
 /**
@@ -155,6 +272,20 @@ export interface Bullet {
   back?: boolean;
   /** A shard of a split shot: it does not split again. */
   shard?: boolean;
+  /** Turns at this many rad/s, flipping direction every `flip` ticks (a weaving shot); `age` counts the ticks it has flown. */
+  curve?: number;
+  flip?: number;
+  age?: number;
+  /** Bursts into four small shots where it ends (Pipoca). */
+  pop?: boolean;
+  /** Carries this element whatever the build's own (rainbow, chaos). */
+  el?: 'fire' | 'poison' | 'ice' | 'shock';
+  /** A critical shot: it already does double damage. */
+  crit?: boolean;
+  /** A monster bullet already counted as a close call. */
+  grazed?: boolean;
+  /** A monster bullet already slowed by Câmera Lenta. */
+  slowed?: boolean;
 }
 
 /** A solid block in a duel arena, in world px (tile-aligned). */
@@ -262,4 +393,13 @@ export interface RoomState {
   rng: number;
   /** A solved challenge room: its spikes lie flat and its dart traps are silent. */
   trapsOff?: boolean;
+  /** Things worth showing (a reaction's name, a crit, a close call); only recorded while the client has set this array, and it empties it. */
+  events?: SimEvent[];
 }
+
+export type SimEvent =
+  | { t: 'react'; name: string; x: number; y: number; good: boolean }
+  | { t: 'crit'; x: number; y: number }
+  | { t: 'graze'; x: number; y: number }
+  | { t: 'proc'; name: string; x: number; y: number }
+  | { t: 'kill'; x: number; y: number };

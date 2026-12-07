@@ -16,3 +16,4 @@ export * from './phase';
 export * from './rush';
 export * from './blocks';
 export * from './shots';
+export * from './combat';

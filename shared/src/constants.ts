@@ -259,7 +259,18 @@ export const DEFAULT_STATS: Stats = {
   split: 0,
   rage: 0,
   tea: 0,
+  back: 0, side: 0, spread: SPREAD, echo: 0, pop: 0, wobble: 0, crit: 0,
+  knock: 0, orbit: 0, chain: 0,
+  fire: 0, poison: 0, ice: 0, shock: 0, wet: 0, oil: 0, fear: 0, mark: 0,
+  armor: 0, dodge: 0, iframes: 0,
+  thorns: 0, revive: 0, nova: 0, eraser: 0, panic: 0, whistle: 0, slowBullets: 0,
+  lowHp: 0, fullHp: 0, still: 0, streak: 0,
+  killHeal: 0, killBoom: 0, contagion: 0, clearShield: 0, growth: 0,
+  coinDmg: 0, magnet: 0, luck: 0, discount: 0, reveal: 0, killCoin: 0,
+  grazeHeal: 0, grazeDmg: 0, grazeShock: 0,
+  rainbow: 0, chaosShot: 0,
   shot: 'bullet',
+  syn: [],
 };
 
 /** Estilhaço de Vidro: a landed shot splits into two shards this far off its line, living SHARD_TTL ticks with this share of the damage. */

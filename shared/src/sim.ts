@@ -73,6 +73,7 @@ import {
   type Beam,
   type ShotWorld,
 } from './shots';
+import { arcFrom, strikeEnemy, tickFx } from './combat';
 import { createRng } from './rng';
 import { Bullet, Dir, Enemy, EnemyKind, Hazard, Input, Obstacle, Player, RoomState, Stats } from './types';
 import { touching, navFor, actEnemies, separate, shielded, enemyShot, hitPlayer, turn } from './enemies';
@@ -193,6 +194,11 @@ export function step(state: RoomState, input: Input, stats: Stats): void {
   if (p.hp <= 0) return;
   tickShield(p, stats);
   tickVampire(p);
+  // Burn and poison hurt monsters over time; a body shoved by a hit slides on. (Deaths are counted below, with the shots'.)
+  for (const e of state.enemies) {
+    if (e.fx) tickFx(e.fx, (d) => { e.hp -= d; });
+    if (e.kx || e.ky) slide(e, state);
+  }
 
   applyMove(p, input, stats.speed, walkObstacles(state.blocks));
 
@@ -270,11 +276,14 @@ function floorWorld(state: RoomState, stats: Stats, blockers: Obstacle[]): ShotW
   return {
     blockers,
     targets: state.enemies.filter((e) => !e.air).map((e) => ({ key: e.id, x: e.x, y: e.y, r: radiusOf(e) })),
-    hit: (key, damage) => {
+    hit: (key, damage, _repeat, extra) => {
       const e = state.enemies.find((x) => x.id === key);
       if (!e) return;
-      e.hp -= damage;
+      strikeEnemy(state, e, damage, stats, extra ?? {});
+      // Arcs and circling bodies are not shots that "landed" for Vampiro.
+      if (extra?.via === 'arc' || extra?.via === 'orbit') return;
       landedHit(state.player, stats);
+      if (stats.shock > 0) arcFrom(state, e, damage, stats);
     },
     blast: (x, y, r) => blastBlocks(state.blocks, x, y, r),
     home: state.player,
@@ -470,8 +479,10 @@ function hitEnemies(state: RoomState, stats: Stats, world: ShotWorld): void {
       target.blockedAt = state.tick;
       return false;
     }
-    target.hp -= b.damage;
+    strikeEnemy(state, target, b.damage, stats, { via: 'bullet', el: b.el, crit: b.crit });
     landedHit(state.player, stats);
+    if (stats.shock > 0) arcFrom(state, target, b.damage, stats);
+    if (stats.knock > 0 && !isBoss(target.kind)) shove(target, b.vx, b.vy, stats.knock);
     if (stats.split > 0) shards.push(...shardsOf(b, () => state.nextId++, target.id));
     if (b.pierce <= 0) return false;
     b.hits.push(target.id);
@@ -488,6 +499,29 @@ function hitEnemies(state: RoomState, stats: Stats, world: ShotWorld): void {
 }
 
 export const radiusOf = (e: Enemy) => ENEMY[e.kind].radius;
+
+/** How fast a hit's shove fades each tick, and the shove a hit gives (px per tick per point of knock). */
+const SHOVE_FADE = 0.7;
+const SHOVE_PER_KNOCK = 1.1;
+
+/** A hit shoves a monster along the shot's direction (bosses never move). */
+function shove(e: Enemy, vx: number, vy: number, knock: number): void {
+  const len = Math.hypot(vx, vy);
+  if (len === 0) return;
+  e.kx = (e.kx ?? 0) + (vx / len) * knock * SHOVE_PER_KNOCK;
+  e.ky = (e.ky ?? 0) + (vy / len) * knock * SHOVE_PER_KNOCK;
+}
+
+/** One tick of a shove: the monster moves, stopped by walls and blocks. */
+function slide(e: Enemy, state: RoomState): void {
+  moveBody(e, e.kx ?? 0, e.ky ?? 0, radiusOf(e), walkObstacles(state.blocks));
+  e.kx = (e.kx ?? 0) * SHOVE_FADE;
+  e.ky = (e.ky ?? 0) * SHOVE_FADE;
+  if (Math.abs(e.kx) < 0.05 && Math.abs(e.ky) < 0.05) {
+    e.kx = 0;
+    e.ky = 0;
+  }
+}
 
 /** Bosses enter their second phase once, the tick their health first drops to half. */
 function enrage(state: RoomState): void {
@@ -617,6 +651,6 @@ function fireDarts(state: RoomState): void {
 /** Contact damage. Enemies frozen by grace do not hurt. */
 function touchPlayer(state: RoomState, frozen: boolean, stats: Stats): void {
   const p = state.player;
-  if (frozen || !state.enemies.some((e) => !e.air && touching(e, state))) return;
+  if (frozen || !state.enemies.some((e) => !e.air && !(e.fx?.frozen) && touching(e, state))) return;
   hurt(p, CONTACT_DAMAGE, stats);
 }

@@ -139,7 +139,38 @@ export function navFor(state: RoomState): Nav | null {
 }
 
 export function actEnemies(state: RoomState, nav: Nav | null): void {
+  const p = state.player;
   for (const e of state.enemies) {
+    const fx = e.fx;
+    // A frozen monster does nothing; a frightened one runs from the player and does not attack.
+    if (fx && (fx.frozen ?? 0) > 0) continue;
+    if (fx && (fx.fear ?? 0) > 0) {
+      flee(e, p, nav);
+      continue;
+    }
+    const x0 = e.x, y0 = e.y;
+    actOne(state, e, nav);
+    // Slowed by ice: a monster covers half the ground it meant to.
+    if (fx && (fx.ice ?? 0) > 0) {
+      e.x = x0 + (e.x - x0) * ICE_SLOW;
+      e.y = y0 + (e.y - y0) * ICE_SLOW;
+    }
+  }
+}
+
+/** How much of its move a slowed monster keeps. */
+export const ICE_SLOW = 0.5;
+
+/** Runs straight away from the player at its own speed (a monster that does not move just cowers). */
+function flee(e: Enemy, from: { x: number; y: number }, nav: Nav | null): void {
+  const dx = e.x - from.x, dy = e.y - from.y;
+  const d = Math.hypot(dx, dy) || 1;
+  const step = ENEMY[e.kind].speed * DT;
+  moveBody(e, (dx / d) * step, (dy / d) * step, radiusOf(e), nav?.obstacles ?? []);
+}
+
+function actOne(state: RoomState, e: Enemy, nav: Nav | null): void {
+  {
     if (e.kind === 'chaser') chase(state, e, ENEMY.chaser.speed, nav);
     else if (e.kind === 'bat') flutter(state, e);
     else if (e.kind === 'shooter') shoot(state, e);

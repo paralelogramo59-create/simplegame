@@ -2,6 +2,7 @@ import { DEFAULT_STATS, DOOR_POINT, PLAYER_RADIUS, ROOM_H, ROOM_W, TILE, RUSH_BO
 import { freeSpot } from './blocks';
 import { DIRS, OPPOSITE, generateFloor } from './floor';
 import { computeStats } from './items';
+import { ARMOR_MAX, GROWTH_MAX } from './perks';
 import { PHASE_HP, type Phase } from './phase';
 import { rand } from './rng';
 import { rushLayout } from './rush';
@@ -176,6 +177,7 @@ export function stepFloor(f: FloorState, input: Input): void {
     room.tick++;
     return;
   }
+  room.player.coins = f.coins;
   step(room, input, f.stats);
   // Dying ends the run on this tick: no pickup can bring the player back or finish the floor.
   if (room.player.hp <= 0) return;
@@ -186,6 +188,9 @@ export function stepFloor(f: FloorState, input: Input): void {
     dropRewards(f);
     // Chá de Boldo: a cleared room heals half a heart.
     if (f.stats.tea > 0) room.player.hp = Math.min(f.stats.maxHp, room.player.hp + 1);
+    // Casaco de Lã: a blue half heart per cleared room. Pé de Feijão: damage that grows until the next hit.
+    if (f.stats.clearShield > 0) room.player.armor = Math.min(ARMOR_MAX, (room.player.armor ?? 0) + 1);
+    if (f.stats.growth > 0) room.player.growth = Math.min(GROWTH_MAX, (room.player.growth ?? 0) + 1);
   }
   pressButton(f);
   collectPickups(f);
@@ -272,10 +277,12 @@ function collectPickups(f: FloorState): void {
       if (pick.pay === 'coin') f.coins -= pick.price;
     }
     if (pick.kind === 'item' && pick.item) {
-      const oldMax = f.stats.maxHp;
+      const oldMax = f.stats.maxHp, oldArmor = f.stats.armor;
       f.items.push(pick.item);
       f.stats = computeStats(baseStats(f.layout, f.items), f.items);
       p.hp = Math.min(f.stats.maxHp, p.hp + Math.max(0, f.stats.maxHp - oldMax));
+      // Blue hearts the item brings come in full when it is taken.
+      if (f.stats.armor > oldArmor) p.armor = Math.min(ARMOR_MAX, (p.armor ?? 0) + f.stats.armor - oldArmor);
       if (pick.choice !== undefined) takenChoices.add(pick.choice);
       return false;
     }

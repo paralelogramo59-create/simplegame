@@ -998,7 +998,7 @@ export function hitPlayer(state: RoomState, stats: Stats): void {
   const p = state.player;
   state.enemyBullets = state.enemyBullets.filter((b) => {
     if (Math.hypot(b.x - p.x, b.y - p.y) >= b.radius + PLAYER_RADIUS) return true;
-    hurt(p, b.damage, stats);
+    hurt(p, b.damage, stats, state);
     return false;
   });
 }

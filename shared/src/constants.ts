@@ -284,6 +284,10 @@ export const RAGE_TICKS = 150;
 /** Teleguiado: turn rate (rad/s) and how far a shot looks for a target. */
 export const HOMING_TURN = 2.5;
 export const HOMING_RANGE = 80;
+/** A dodged hit leaves DODGE_GRACE ticks of grace; a revive brings the player back with REVIVE_HP and this many ticks of grace. */
+export const DODGE_GRACE = 12;
+export const REVIVE_HP = 2;
+export const REVIVE_INVULN = 90;
 /** Escudo: ticks without being hit before the shield comes back. */
 export const SHIELD_RECHARGE = 240;
 /** Vampiro: landed hits per half heart healed, and at most one heal per VAMPIRE_COOLDOWN ticks. */

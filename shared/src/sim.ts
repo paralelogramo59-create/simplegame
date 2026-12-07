@@ -34,6 +34,9 @@ import {
   MUD_SUBMERGED,
   SHAMAN_EVERY,
   DEMON_RING_EVERY,
+  DODGE_GRACE,
+  REVIVE_HP,
+  REVIVE_INVULN,
   DT,
   ENEMY,
   ENEMY_COUNT,
@@ -74,7 +77,8 @@ import {
   type ShotWorld,
 } from './shots';
 import { arcFrom, strikeEnemy, tickFx } from './combat';
-import { createRng } from './rng';
+import { afterHurt, isMoving, slowNear, speedOf, tickPlayer, THORNS_DAMAGE } from './perks';
+import { createRng, rand } from './rng';
 import { Bullet, Dir, Enemy, EnemyKind, Hazard, Input, Obstacle, Player, RoomState, Stats } from './types';
 import { touching, navFor, actEnemies, separate, shielded, enemyShot, hitPlayer, turn } from './enemies';
 
@@ -194,13 +198,14 @@ export function step(state: RoomState, input: Input, stats: Stats): void {
   if (p.hp <= 0) return;
   tickShield(p, stats);
   tickVampire(p);
+  tickPlayer(p, isMoving(input.moveX, input.moveY));
   // Burn and poison hurt monsters over time; a body shoved by a hit slides on. (Deaths are counted below, with the shots'.)
   for (const e of state.enemies) {
     if (e.fx) tickFx(e.fx, (d) => { e.hp -= d; });
     if (e.kx || e.ky) slide(e, state);
   }
 
-  applyMove(p, input, stats.speed, walkObstacles(state.blocks));
+  applyMove(p, input, speedOf(p, stats), walkObstacles(state.blocks));
 
   // Rocks and crates stop shots; the player's shots wear crates down.
   const solid = state.blocks.filter((b) => blocksShots(b.kind));
@@ -229,13 +234,23 @@ export function step(state: RoomState, input: Input, stats: Stats): void {
   if (!state.trapsOff) fireDarts(state);
   // Enemy shots that home (the shaman's) turn toward the player.
   steerBullets(state.enemyBullets, () => [state.player]);
+  if (stats.slowBullets > 0) slowNear(state.enemyBullets, p);
   state.enemyBullets = moveBullets(state.enemyBullets, shotRects);
   if (p.invuln > 0) p.invuln--;
   // Telegraphed area hits resolve first: they are the big ones the player was warned about.
   stepHazards(state, stats);
   touchPlayer(state, frozen, stats);
-  if (onSpikes(state.blocks, p.x, p.y, state.tick, state.trapsOff === true)) hurt(p, SPIKE_DAMAGE, stats);
+  if (onSpikes(state.blocks, p.x, p.y, state.tick, state.trapsOff === true)) hurt(p, SPIKE_DAMAGE, stats, state);
   hitPlayer(state, stats);
+  if (p.hurtFlag) {
+    afterHurt(p, stats, {
+      bullets: (list) => { state.bullets.push(...list); },
+      eraseBullets: () => { state.enemyBullets = []; },
+      freezeMonsters: (ticks) => { state.grace = Math.max(state.grace, ticks); },
+      nextId: () => state.nextId++,
+      proc: (name) => { state.events?.push({ t: 'proc', name, x: p.x, y: p.y }); },
+    });
+  }
   if (state.grace > 0) state.grace--;
   state.cleared = state.enemies.length === 0;
   // A cleared room can no longer hurt: pending area attacks go with its last enemy.
@@ -534,17 +549,38 @@ function enrage(state: RoomState): void {
  * The one way a player loses health: nothing while invulnerable, otherwise the damage
  * and a fresh invulnerability window. Returns whether health went down.
  */
-export function hurt(p: Player, damage: number, stats: Stats): boolean {
+export function hurt(p: Player, damage: number, stats: Stats, rng?: { rng: number }): boolean {
   if (p.invuln > 0) return false;
-  p.invuln = INVULN_TICKS;
+  // Dodge: a chance to ignore the hit altogether (a moment of grace, no recharge, no damage).
+  if (stats.dodge > 0 && rng && rand(rng) < stats.dodge) {
+    p.invuln = DODGE_GRACE;
+    return false;
+  }
+  p.invuln = INVULN_TICKS + stats.iframes;
   // Any hit, blocked or not, restarts the shield's recharge.
   if (stats.shield > 0) p.shieldTimer = SHIELD_RECHARGE;
   if (stats.shield > 0 && p.shield === 1) {
     p.shield = 0;
     return false;
   }
-  p.hp = Math.max(0, p.hp - damage);
+  // Blue hearts take the hit first.
+  let dmg = damage;
+  if ((p.armor ?? 0) > 0) {
+    const soak = Math.min(p.armor!, dmg);
+    p.armor = p.armor! - soak;
+    dmg -= soak;
+  }
+  p.hp = Math.max(0, p.hp - dmg);
   p.taken = (p.taken ?? 0) + 1;
+  p.hurtFlag = 1;
+  if (p.growth) p.growth = 0;
+  // Once per run a build with a revive comes back with a heart and a long moment of grace.
+  if (p.hp <= 0 && stats.revive > 0 && !p.revived) {
+    p.revived = true;
+    p.hp = Math.min(REVIVE_HP, stats.maxHp);
+    p.invuln = REVIVE_INVULN;
+    p.hurtFlag = 2;
+  }
   if (stats.rage > 0) p.rage = RAGE_TICKS;
   return true;
 }
@@ -610,7 +646,7 @@ export function stepHazards(state: RoomState, stats: Stats): void {
       h.warn--;
       return true;
     }
-    if (h.damage > 0 && Math.hypot(h.x - p.x, h.y - p.y) < h.radius + PLAYER_RADIUS) hurt(p, h.damage, stats);
+    if (h.damage > 0 && Math.hypot(h.x - p.x, h.y - p.y) < h.radius + PLAYER_RADIUS) hurt(p, h.damage, stats, state);
     if (--h.ttl > 0) return true;
     // A spit blob leaves a puddle where it lands; a flask, a burning one that lasts until the room is cleared.
     if (h.kind === 'spit' || h.kind === 'flask') {
@@ -652,5 +688,8 @@ function fireDarts(state: RoomState): void {
 function touchPlayer(state: RoomState, frozen: boolean, stats: Stats): void {
   const p = state.player;
   if (frozen || !state.enemies.some((e) => !e.air && !(e.fx?.frozen) && touching(e, state))) return;
-  hurt(p, CONTACT_DAMAGE, stats);
+  // Thorns: whoever hurt the player takes it back.
+  if (hurt(p, CONTACT_DAMAGE, stats, state) && stats.thorns > 0) {
+    for (const e of state.enemies) if (!e.air && touching(e, state)) strikeEnemy(state, e, stats.thorns * THORNS_DAMAGE * 2, stats, { via: 'orbit' });
+  }
 }

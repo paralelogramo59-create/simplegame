@@ -159,8 +159,10 @@ export interface Player {
   rage?: number;
   /** Blue half hearts: they take hits before health does. */
   armor?: number;
-  /** Set when a hit lands; the simulation answers it (nova, eraser, ...) at the end of the tick, then clears it. */
-  hurtFlag?: boolean;
+  /** Set when a hit lands (1) or brings the player back from the dead (2); the simulation answers it (nova, eraser, ...) at the end of the tick, then clears it. */
+  hurtFlag?: number;
+  /** Burn and poison damage not yet worth a whole half heart (duel fighters). */
+  dot?: number;
   /** The one come-back from the dead has been used. */
   revived?: boolean;
   /** Ticks left of a burst of speed after a hit (floor only). */

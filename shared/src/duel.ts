@@ -1,4 +1,6 @@
-import { INVULN_TICKS, PLAYER_RADIUS } from './constants';
+import { prepareHit, tickFx, type HitExtra } from './combat';
+import { PLAYER_RADIUS } from './constants';
+import { afterHurt, isMoving, slowNear, speedOf, tickPlayer } from './perks';
 import { applyMove, fireShots, hurt, landedHit, moveBullets, shardsOf, steerBullets, tickShield, tickVampire } from './sim';
 import { explode, steerBoomerangs, stepBeams, type Beam, type ShotWorld } from './shots';
 import type { Bullet, Input, Obstacle, Player, Stats } from './types';
@@ -46,6 +48,7 @@ export function createDuel(players: { id: string; stats: Stats }[], obstacles: O
       fireCooldown: 0,
       invuln: 0,
       ...(p.stats.shield > 0 ? { shield: 1 } : {}),
+      ...(p.stats.armor > 0 ? { armor: p.stats.armor } : {}),
     })),
     bullets: [],
     nextId: 1,
@@ -65,14 +68,37 @@ function worldFor(sim: DuelSim, shooter: DuelPlayer): ShotWorld {
   return {
     blockers: sim.obstacles,
     targets: sim.players.filter((p) => p.id !== shooter.id && p.hp > 0).map((p) => ({ key: p.id, x: p.x, y: p.y, r: PLAYER_RADIUS })),
-    hit: (key, damage, repeat) => {
+    hit: (key, damage, repeat, extra) => {
       const target = sim.players.find((p) => p.id === key);
       // A lasting beam's later pulses hurt through the invulnerability of the first.
       if (target && repeat) target.invuln = 0;
-      if (target && hurt(target, damage, target.stats)) landedHit(shooter, shooter.stats);
+      if (target) strikePlayer(sim, target, shooter, damage, extra ?? {});
     },
     home: shooter,
   };
+}
+
+/**
+ * A hit on a duelist: the shooter's elements shape the damage (marks, reactions), the hit goes
+ * through `hurt`, and only a hit that landed puts statuses on the target and counts for Vampiro.
+ */
+function strikePlayer(sim: DuelSim, target: DuelPlayer, shooter: DuelPlayer, damage: number, extra: HitExtra): boolean {
+  const prepared = prepareHit(target, (target.fx ??= {}), damage, shooter.stats, extra, { duel: true });
+  const landed = hurt(target, prepared.damage, target.stats, sim);
+  if (landed) {
+    prepared.commit();
+    landedHit(shooter, shooter.stats);
+  }
+  return landed;
+}
+
+/** Burn and poison cost a duelist health a whole half heart at a time, without a new invulnerability or a thought for armor. */
+function dotHurt(p: DuelPlayer, damage: number): void {
+  p.dot = (p.dot ?? 0) + damage;
+  const whole = Math.floor(p.dot);
+  if (whole <= 0) return;
+  p.dot -= whole;
+  p.hp = Math.max(0, p.hp - whole);
 }
 
 /**
@@ -87,6 +113,14 @@ export function stepDuel(sim: DuelSim, inputs: Record<string, Input | undefined>
   for (const p of sim.players) {
     tickShield(p, p.stats);
     tickVampire(p);
+    const input = inputs[p.id];
+    tickPlayer(p, input ? isMoving(input.moveX, input.moveY) : false);
+    if (p.fx) {
+      tickFx(p.fx, (d) => dotHurt(p, d));
+      // Frozen: cannot shoot. Slowed by ice: the gun reloads at half pace (movement is never touched: the phone predicts it).
+      if ((p.fx.frozen ?? 0) > 0) p.fireCooldown = Math.max(p.fireCooldown, 2);
+      else if ((p.fx.ice ?? 0) > 0 && sim.tick % 2 === 0 && p.fireCooldown > 0) p.fireCooldown++;
+    }
   }
   for (const p of sim.players) {
     const input = inputs[p.id];
@@ -94,7 +128,7 @@ export function stepDuel(sim: DuelSim, inputs: Record<string, Input | undefined>
       if (p.fireCooldown > 0) p.fireCooldown--;
       continue;
     }
-    applyMove(p, input, p.stats.speed, sim.obstacles);
+    applyMove(p, input, speedOf(p, p.stats), sim.obstacles);
     const shots: Bullet[] = [];
     fireShots(sim, p, input, p.stats, shots, sim.beams, worldFor(sim, p), p.id);
     for (const b of shots) sim.bullets.push({ ...b, owner: p.id });
@@ -121,8 +155,7 @@ export function stepDuel(sim: DuelSim, inputs: Record<string, Input | undefined>
       if (shooter) explode(b, worldFor(sim, shooter), sim.beams, nextId, shooter.id);
       return false;
     }
-    const landed = hurt(target, b.damage, target.stats);
-    if (landed && shooter) landedHit(shooter, shooter.stats);
+    const landed = shooter ? strikePlayer(sim, target, shooter, b.damage, { via: 'bullet', el: b.el, crit: b.crit }) : hurt(target, b.damage, target.stats, sim);
     if (landed && shooter && shooter.stats.split > 0) shards.push(...shardsOf(b, nextId, target.id).map((s) => ({ ...s, owner: b.owner }) as DuelBullet));
     // A slipper flies on and can hit again on its way back.
     if (b.kind === 'bumerangue') {
@@ -135,6 +168,17 @@ export function stepDuel(sim: DuelSim, inputs: Record<string, Input | undefined>
   // Gas beams burn whoever walks into them, each with its own shooter's reach.
   sim.beams = sim.players.flatMap((p) =>
     stepBeams(sim.beams.filter((x) => x.owner === p.id), worldFor(sim, p)) as (Beam & { owner: string })[]);
+
+  // A hit that landed sets off its victim's triggers (a ring of shots, wiped bullets, a come-back).
+  for (const p of sim.players) {
+    if (!p.hurtFlag) continue;
+    afterHurt(p, p.stats, {
+      bullets: (list) => { for (const b of list) sim.bullets.push({ ...b, owner: p.id }); },
+      eraseBullets: () => { sim.bullets = sim.bullets.filter((b) => b.owner === p.id); },
+      freezeMonsters: () => {},
+      nextId: () => sim.nextId++,
+    });
+  }
 
   const down = sim.players.filter((p) => p.hp <= 0);
   if (down.length > 0) {

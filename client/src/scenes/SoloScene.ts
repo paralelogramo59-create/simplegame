@@ -130,7 +130,7 @@ export class SoloScene extends Phaser.Scene {
     this.sim = createDuel([
       { id: ME, stats: myStats },
       { id: BOT, stats: this.practice ? { ...DEFAULT_STATS, maxHp: DUMMY_HP } : computeStats(DEFAULT_STATS, this.botItems) },
-    ], arena);
+    ], arena, seed);
     if (!this.practice) this.sim.players[0].hp = duelHp(myStats.maxHp, this.died);
     this.bot = createBot(seed, this.level);
 

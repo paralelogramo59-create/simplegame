@@ -30,9 +30,11 @@ export interface DuelSim {
   obstacles: Obstacle[];
   /** Lasers, bolts, gas beams and blasts on screen, each with its shooter. */
   beams: (Beam & { owner: string })[];
+  /** Seeded random state for chance in the duel (crits, dodges); advance with rand(). */
+  rng: number;
 }
 
-export function createDuel(players: { id: string; stats: Stats }[], obstacles: Obstacle[] = []): DuelSim {
+export function createDuel(players: { id: string; stats: Stats }[], obstacles: Obstacle[] = [], seed = 1): DuelSim {
   return {
     tick: 0,
     players: players.map((p, i) => ({
@@ -51,6 +53,7 @@ export function createDuel(players: { id: string; stats: Stats }[], obstacles: O
     winner: null,
     obstacles,
     beams: [],
+    rng: (seed >>> 0) || 1,
   };
 }
 

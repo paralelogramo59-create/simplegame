@@ -1,7 +1,8 @@
 import { ITEM_DATA, type FamilyId, type ItemMod, type ItemSpec } from './itemData';
 import { describeItem, FLOOR_ONLY } from './itemText';
 import { createRng } from './rng';
-import { FAMILIES, FAMILY_IDS, FAMILY_TRIO, SYNERGIES, tagsOf } from './synergy';
+import { DEFAULT_STATS } from './constants';
+import { FAMILIES, FAMILY_IDS, FAMILY_TRIO, SYNERGIES, tagsOf, type Tag } from './synergy';
 import type { ItemId, NumericStat, Stats } from './types';
 
 export type { FamilyId, ItemMod, ItemSpec } from './itemData';
@@ -98,8 +99,54 @@ export function familyTrios(items: ItemId[]): FamilyId[] {
   return FAMILY_IDS.filter((f) => (owned[f] ?? 0) >= FAMILY_TRIO);
 }
 
-/** All items in a seeded order. A floor draws its item-room and boss rewards from the front. */
+/** Tags an item gives on its own (computed once), to find which items work together without building every pair. */
+let itemTags: Map<ItemId, Set<Tag>> | undefined;
+const tagsOfItem = (id: ItemId): Set<Tag> => {
+  itemTags ??= new Map((Object.keys(ITEMS) as ItemId[]).map((i) => [i, tagsOf(computeStats(DEFAULT_STATS, [i]), ITEMS[i].shot ? 1 : 0)]));
+  return itemTags.get(id)!;
+};
+
+/** True when the two items together complete a good combination neither makes alone (by tags; close enough to steer the pool). */
+export function worksWith(a: ItemId, b: ItemId): boolean {
+  const ta = tagsOfItem(a), tb = tagsOfItem(b);
+  return SYNERGIES.some((s) => s.good && s.needs.every((t) => ta.has(t) || tb.has(t)) && !s.needs.every((t) => ta.has(t)) && !s.needs.every((t) => tb.has(t)));
+}
+
+const POOL_CACHE_MAX = 256;
+const poolCache = new Map<number, ItemId[]>();
+
+/**
+ * All items in a seeded order. A floor draws its item-room and boss rewards from the front.
+ * Slots: 0 and 1 are the item room's two choices, 2 the boss's (rare), 3 the chest's, 4 spare,
+ * 5 and 6 the shop's, 7 the sacrifice room's (rare). Now and then the chest's item and one of
+ * the choices are swapped for ones that work with what the boss gives, so most floors offer a
+ * combination without forcing one.
+ */
 export function floorItemPool(seed: number): ItemId[] {
+  const cached = poolCache.get(seed);
+  if (cached) return [...cached];
+  const pool = shuffledPool(seed);
+  const rng = createRng((seed ^ 0x5bd1e995) >>> 0);
+  const spare = (): ItemId[] => pool.filter((id, i) => i > 7 && !ITEMS[id].rare);
+  const swapIn = (slot: number, partners: ItemId[], chance: number) => {
+    if (rng() >= chance) return;
+    const options = spare().filter((id) => partners.some((p) => worksWith(id, p)));
+    if (options.length === 0) return;
+    const pick = options[Math.floor(rng() * options.length)];
+    const at = pool.indexOf(pick);
+    [pool[slot], pool[at]] = [pool[at], pool[slot]];
+  };
+  swapIn(3, [pool[2]], BIAS_CHEST);
+  swapIn(0, [pool[2], pool[3]], BIAS_CHOICE);
+  if (poolCache.size >= POOL_CACHE_MAX) poolCache.delete(poolCache.keys().next().value!);
+  poolCache.set(seed, [...pool]);
+  return pool;
+}
+/** How often the chest's item is picked to work with the boss's, and the first choice with the boss's or the chest's. */
+export const BIAS_CHEST = 0.4;
+export const BIAS_CHOICE = 0.3;
+
+function shuffledPool(seed: number): ItemId[] {
   const rng = createRng(seed);
   const pool = Object.keys(ITEMS) as ItemId[];
   for (let i = pool.length - 1; i > 0; i--) {

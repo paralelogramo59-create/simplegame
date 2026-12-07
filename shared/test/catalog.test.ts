@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
 import {
-  ALL_TAGS, DEFAULT_STATS, FAMILIES, FAMILY_IDS, FAMILY_TRIO, ITEMS, ITEM_DATA, STAT_CAPS, SYNERGIES, computeStats, familyTrios, tagsOf,
+  ALL_TAGS, DEFAULT_STATS, FAMILIES, FAMILY_IDS, FAMILY_TRIO, ITEMS, ITEM_DATA, STAT_CAPS, SYNERGIES, computeStats, familyTrios, floorItemPool, reachableItems, tagsOf,
   type ItemId, type NumericStat, type Tag,
 } from '../src/index';
 
@@ -163,5 +163,34 @@ describe('synergies', () => {
 describe('item data', () => {
   it('is typed from the catalogue: every id the pool hands out is in it', () => {
     expect(new Set(ids)).toEqual(new Set(Object.keys(ITEM_DATA)));
+  });
+});
+
+describe('floors offer combinations', () => {
+  const SEEDS = 1500;
+  const measure = () => {
+    let all = 0, core = 0;
+    for (let seed = 1; seed <= SEEDS; seed++) {
+      const reach = reachableItems(seed);
+      if (computeStats(DEFAULT_STATS, reach).syn.length > 0) all++;
+      const [a, , boss, chest] = reach;
+      if (computeStats(DEFAULT_STATS, [a, boss, chest]).syn.length > 0) core++;
+    }
+    return { all: all / SEEDS, core: core / SEEDS };
+  };
+  it('at least 60% of floors have a combination among everything they offer, and the common three-item build has one in most', () => {
+    const { all, core } = measure();
+    console.log(`floors with a combination: all offered ${(all * 100).toFixed(1)}%, first choice + boss + chest ${(core * 100).toFixed(1)}%`);
+    expect(all).toBeGreaterThanOrEqual(0.6);
+    expect(core).toBeGreaterThanOrEqual(0.5);
+  });
+  it('the pool stays a permutation with rare items only in slots 2 and 7, and is the same every time', () => {
+    for (let seed = 1; seed <= 300; seed++) {
+      const pool = floorItemPool(seed);
+      expect(floorItemPool(seed)).toEqual(pool);
+      expect(new Set(pool).size).toBe(pool.length);
+      expect(pool).toHaveLength(130);
+      pool.forEach((id, slot) => expect(!!ITEMS[id].rare, `seed ${seed} slot ${slot}`).toBe(slot === 2 || slot === 7 || (slot > 7 && !!ITEMS[id].rare)));
+    }
   });
 });

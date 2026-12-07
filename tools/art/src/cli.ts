@@ -1,6 +1,7 @@
 /**
  * Art pipeline commands. Run from the repo root: npm run art -w tools/art -- <command> [args]
  *   seed   frames missing from art/frames: the original 0x72 art scaled x4 (same look), placeholder shots
+ *   fallbacks   which item icons are still the code-drawn stand-ins (exit 1 if any: none may reach main)
  *   pack   art/frames/*.png -> client/public/assets/art/atlas.png + atlas.json
  *   ref <id>             reference strip: the asset's original frames x16 on grey -> art/raw/<id>-ref.png
  *   gen <id>...          Codex redraws each asset from its reference + the approved style -> art/raw/<id>.png
@@ -22,6 +23,9 @@ import { removeBackground } from './background.ts';
 import { assetById, iconPrompt, stripPrompt, tilePrompt } from './assets.ts';
 import { generateImage } from './generate.ts';
 import { blit, contactSheet, writeGif } from './sheet.ts';
+import { fallbackIcon } from './fallbackIcons.ts';
+import type { ItemId } from '../../../shared/src/index.ts';
+import { createHash } from 'node:crypto';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
 export const FRAMES_DIR = path.join(ROOT, 'art/frames');
@@ -109,10 +113,41 @@ function seed() {
   for (const name of GAME_FRAMES) put(name, upscale(originalFrame(o, name), 4));
   put(FRAME.doorClosed, centred(originalFrame(o, FRAME.doorClosed), 64));
   for (const [id, frame] of Object.entries(ITEM_FRAME)) if (OLD_ITEM_FRAME[id]) put(frame, centred(originalFrame(o, OLD_ITEM_FRAME[id]), 64));
+  // Items still without any icon get a code-drawn stand-in; the manifest remembers it so `fallbacks` can tell later.
+  const manifest = readFallbacks();
+  for (const [id, frame] of Object.entries(ITEM_FRAME)) {
+    const file = path.join(FRAMES_DIR, `${frame}.png`);
+    if (fs.existsSync(file)) continue;
+    const icon = fallbackIcon(id as ItemId);
+    writePng(file, icon);
+    manifest[id] = hashOf(file);
+  }
+  fs.writeFileSync(FALLBACKS, JSON.stringify(manifest, null, 1) + '\n');
   put(SHOT_FRAME.default, upscale(orb([0xff, 0x9f, 0x43], [0xff, 0xe0, 0x8a]), 4));
   put(SHOT_FRAME.enemy, upscale(orb([0x9b, 0x59, 0xd0], [0xe0, 0xb0, 0xff]), 4));
   for (const [look, [body, core, long]] of Object.entries(PLACEHOLDER_SHOTS)) put(shotFrame(look as ShotLook), upscale(orb(body, core, long), 4));
   console.log(`seeded ${fs.readdirSync(FRAMES_DIR).length} frames`);
+}
+
+const FALLBACKS = path.join(ROOT, 'art/fallback-items.json');
+const hashOf = (file: string): string => createHash('sha1').update(fs.readFileSync(file)).digest('hex');
+const readFallbacks = (): Record<string, string> => (fs.existsSync(FALLBACKS) ? JSON.parse(fs.readFileSync(FALLBACKS, 'utf8')) : {});
+
+/** Items whose icon is still the code-drawn stand-in (the file is byte for byte what was drawn). Real art replaces the file and ends the listing. */
+export function stillFallback(): string[] {
+  return Object.entries(readFallbacks())
+    .filter(([id, hash]) => {
+      const file = path.join(FRAMES_DIR, `${ITEM_FRAME[id as ItemId]}.png`);
+      return fs.existsSync(file) && hashOf(file) === hash;
+    })
+    .map(([id]) => id);
+}
+
+function fallbacks() {
+  const left = stillFallback();
+  console.log(left.length === 0 ? 'no stand-in item icons left' : `${left.length} item icons are still code-drawn stand-ins:
+${left.join(' ')}`);
+  if (left.length > 0) process.exitCode = 1;
 }
 
 export function pack() {
@@ -243,7 +278,7 @@ function compare(...ids: string[]) {
   console.log(`compare.png ${out.width}x${out.height}`);
 }
 
-const commands: Record<string, (...args: string[]) => void> = { seed, pack, ref, gen, process: process_, gif, sheet, compare };
+const commands: Record<string, (...args: string[]) => void> = { seed, fallbacks, pack, ref, gen, process: process_, gif, sheet, compare };
 const [command, ...args] = process.argv.slice(2);
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
   if (!commands[command]) {

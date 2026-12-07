@@ -6,6 +6,8 @@ export const FAMILY_TRIO = 3;
 
 export interface Family {
   name: string;
+  /** The colour of its chip and its item badges (0xRRGGBB). */
+  color: number;
   /** What the player reads when the trio is complete. */
   quip: string;
   text: string;
@@ -15,19 +17,19 @@ export interface Family {
 const add = (stat: NumericStat, value: number): ItemMod => ({ stat, op: 'add', value });
 
 export const FAMILIES: Record<FamilyId, Family> = {
-  mae: { name: 'Casa da Mãe', quip: 'Tá em casa? Então tá protegido.', text: 'Mais um coração e um coração azul', bonus: [add('maxHp', 2), add('armor', 2)] },
-  churrasco: { name: 'Churrasco de Domingo', quip: 'Faltou só a cerveja gelada.', text: 'Tiros queimam mais e batem mais forte', bonus: [add('fire', 1), add('damage', 0.3)] },
-  junina: { name: 'Arraiá', quip: 'Olha a chuva! É mentira!', text: '15% de chance de crítico', bonus: [add('crit', 0.15)] },
-  rua: { name: 'Pega-Pega', quip: 'Quem for pego é o monstro.', text: 'Anda mais rápido e demora mais para ser machucado de novo', bonus: [add('speed', 15), add('iframes', 6)] },
-  camelo: { name: 'Camelô', quip: 'Tudo a 10 reais. Tudo.', text: 'Loja mais barata e mais sorte', bonus: [add('discount', 1), add('luck', 1)] },
-  obra: { name: 'Obra Embargada', quip: 'Ninguém mandou entrar sem capacete.', text: 'Monstros que encostam se machucam e tiros empurram mais', bonus: [add('thorns', 1), add('knock', 1)] },
-  boteco: { name: 'Mesa de Boteco', quip: 'A saideira da saideira.', text: 'Mais sorte e um pouco de crítico', bonus: [add('luck', 2), add('crit', 0.05)] },
-  futebol: { name: 'Time Entrosado', quip: 'Passa a bola! PASSA A BOLA!', text: 'Sequência de abates rende mais e anda mais rápido', bonus: [add('streak', 1), add('speed', 10)] },
-  retro: { name: 'Replay', quip: 'De novo! De novo! De novo!', text: 'Cada tiro se repete logo depois', bonus: [add('echo', 1)] },
-  folclore: { name: 'Lenda Urbana', quip: 'Meu primo viu. Juro.', text: 'Monstros fogem e levam mais dano', bonus: [add('fear', 1), add('mark', 1)] },
-  fe: { name: 'Fé Cega', quip: 'Fé move montanha. E dá segunda chance.', text: 'Volta uma vez da morte', bonus: [add('revive', 1)] },
-  praia: { name: 'Maré Cheia', quip: 'Pé na areia, cabeça no gelo.', text: 'Tiros molham e esfriam', bonus: [add('wet', 1), add('ice', 1)] },
-  escola: { name: 'Aluno Nota 10', quip: 'Passou de ano raspando.', text: 'Mais crítico e o monstro leva mais dano', bonus: [add('crit', 0.1), add('mark', 1)] },
+  mae: { name: 'Casa da Mãe', color: 0xc2556f, quip: 'Tá em casa? Então tá protegido.', text: 'Mais um coração e um coração azul', bonus: [add('maxHp', 2), add('armor', 2)] },
+  churrasco: { name: 'Churrasco de Domingo', color: 0xc2452b, quip: 'Faltou só a cerveja gelada.', text: 'Tiros queimam mais e batem mais forte', bonus: [add('fire', 1), add('damage', 0.3)] },
+  junina: { name: 'Arraiá', color: 0xe0932b, quip: 'Olha a chuva! É mentira!', text: '15% de chance de crítico', bonus: [add('crit', 0.15)] },
+  rua: { name: 'Pega-Pega', color: 0x2f9aa6, quip: 'Quem for pego é o monstro.', text: 'Anda mais rápido e demora mais para ser machucado de novo', bonus: [add('speed', 15), add('iframes', 6)] },
+  camelo: { name: 'Camelô', color: 0x8d52b8, quip: 'Tudo a 10 reais. Tudo.', text: 'Loja mais barata e mais sorte', bonus: [add('discount', 1), add('luck', 1)] },
+  obra: { name: 'Obra Embargada', color: 0xc4ad2a, quip: 'Ninguém mandou entrar sem capacete.', text: 'Monstros que encostam se machucam e tiros empurram mais', bonus: [add('thorns', 1), add('knock', 1)] },
+  boteco: { name: 'Mesa de Boteco', color: 0x3f9a52, quip: 'A saideira da saideira.', text: 'Mais sorte e um pouco de crítico', bonus: [add('luck', 2), add('crit', 0.05)] },
+  futebol: { name: 'Time Entrosado', color: 0x49b85a, quip: 'Passa a bola! PASSA A BOLA!', text: 'Sequência de abates rende mais e anda mais rápido', bonus: [add('streak', 1), add('speed', 10)] },
+  retro: { name: 'Replay', color: 0x4a72d6, quip: 'De novo! De novo! De novo!', text: 'Cada tiro se repete logo depois', bonus: [add('echo', 1)] },
+  folclore: { name: 'Lenda Urbana', color: 0x6f8a3a, quip: 'Meu primo viu. Juro.', text: 'Monstros fogem e levam mais dano', bonus: [add('fear', 1), add('mark', 1)] },
+  fe: { name: 'Fé Cega', color: 0xd4b868, quip: 'Fé move montanha. E dá segunda chance.', text: 'Volta uma vez da morte', bonus: [add('revive', 1)] },
+  praia: { name: 'Maré Cheia', color: 0x45b5d8, quip: 'Pé na areia, cabeça no gelo.', text: 'Tiros molham e esfriam', bonus: [add('wet', 1), add('ice', 1)] },
+  escola: { name: 'Aluno Nota 10', color: 0x7f93b8, quip: 'Passou de ano raspando.', text: 'Mais crítico e o monstro leva mais dano', bonus: [add('crit', 0.1), add('mark', 1)] },
 };
 
 export const FAMILY_IDS = Object.keys(FAMILIES) as FamilyId[];

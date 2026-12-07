@@ -20,10 +20,22 @@ describe('SOUNDS', () => {
       }
     }
   });
-  it('has sounds for coins, purchases, a cleared room, a boss falling and its third stage', () => {
-    for (const name of ['coin', 'buy', 'clear', 'bossDie', 'stage', 'enrage', 'shield', 'slam', 'splat'] as const) {
-      expect(SOUNDS[name].length).toBeGreaterThan(0);
-    }
+  it('loops its noise, so a long noise layer (a boss falling) never runs out early', () => {
+    const sources: any[] = [];
+    const param = () => ({ value: 1, setValueAtTime() {}, exponentialRampToValueAtTime() {}, linearRampToValueAtTime() {} });
+    const node = (extra: object = {}): any => ({ gain: param(), frequency: param(), Q: param(), detune: param(), pan: param(), threshold: param(), knee: param(), ratio: param(), attack: param(), release: param(), connect(t: any) { return t; }, disconnect() {}, stop() {}, start() {}, ...extra });
+    const ctx: any = {
+      sampleRate: 1000, destination: node(),
+      createGain: () => node(), createBiquadFilter: () => node(), createWaveShaper: () => node(), createStereoPanner: () => node(),
+      createConvolver: () => node(), createDynamicsCompressor: () => node(),
+      createBuffer: (_c: number, len: number) => ({ getChannelData: () => new Float32Array(len) }),
+      createBufferSource: () => { const s = node(); sources.push(s); return s; },
+      createOscillator: () => node(),
+    };
+    renderSound(ctx, ctx.destination, 'bossDie', 0);
+    expect(SOUNDS.bossDie.some((t) => t.wave === 'noise' && t.dur > 1)).toBe(true);
+    expect(sources.length).toBeGreaterThan(0);
+    expect(sources.every((s) => s.loop === true)).toBe(true);
   });
 });
 

@@ -46,6 +46,8 @@ export interface PlayOpts {
   pitch?: number;
   /** Stereo position, -1 left .. 1 right. */
   pan?: number;
+  /** Where the reverb share goes (default: the shared reverb). Music sends through its own fader, so a fade takes the echo too. */
+  send?: AudioNode;
 }
 
 interface Graph {
@@ -163,7 +165,7 @@ export function renderTone(ctx: BaseAudioContext, out: AudioNode, t: Tone, at: n
   if (t.rev) {
     const send = ctx.createGain();
     send.gain.value = t.rev;
-    tail.connect(send).connect(audioGraph(ctx).reverb);
+    tail.connect(send).connect(opts.send ?? audioGraph(ctx).reverb);
   }
 
   const sources: AudioScheduledSourceNode[] = [];
@@ -182,7 +184,8 @@ export function renderTone(ctx: BaseAudioContext, out: AudioNode, t: Tone, at: n
   if (t.wave === 'noise') {
     const src = ctx.createBufferSource();
     src.buffer = noiseBuffer(ctx);
-    // Start somewhere random in the second of noise, so repeats differ.
+    // Looped, so a long noise never runs out; started somewhere random, so repeats differ.
+    src.loop = true;
     src.connect(head);
     src.start(start, Math.random() * 0.5);
     sources.push(src);

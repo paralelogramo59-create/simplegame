@@ -379,6 +379,8 @@ export class GameScene extends Phaser.Scene {
     if (!f.finished && !dead) return;
     this.ended = true;
     play(dead ? 'lose' : 'win');
+    // Fallen in a boss fight: the boss theme stops with it.
+    if (dead) setMood(this.rush ? 'forge' : MOOD_OF_PHASE[this.phase]);
     if (dead) buzz('knockout');
     this.newAchievements = unlock(localStore(), earned(this.runFacts(dead))).map((a) => a.name);
     if (this.online) {
@@ -465,7 +467,6 @@ export class GameScene extends Phaser.Scene {
     return b;
   }
 
-  /** Replaces the tiles, doors and every room object on screen with the current room's. */
   /** The floor's music, or the boss theme while a boss room is still being fought. */
   private syncMood() {
     const f = this.floor;
@@ -474,6 +475,7 @@ export class GameScene extends Phaser.Scene {
     setMood(fight ? 'boss' : this.rush ? 'forge' : MOOD_OF_PHASE[this.phase]);
   }
 
+  /** Replaces the tiles, doors and every room object on screen with the current room's. */
   private showRoom() {
     for (const obj of this.roomView) obj.destroy();
     for (const hv of this.hazardViews.values()) hv.view.destroy();

@@ -110,6 +110,7 @@ describe('musicAudible', () => {
 function stubAudio() {
   const started: { hz?: number; at: number; node: any }[] = [];
   const param = () => ({ value: 1, setValueAtTime() {}, linearRampToValueAtTime(v: number) { (this as any).rampedTo = v; }, exponentialRampToValueAtTime() {}, cancelScheduledValues() {} });
+  const all: any[] = [];
   const node = (extra: object = {}): any => {
     const n: any = {
       gain: param(), frequency: param(), Q: param(), detune: param(), pan: param(),
@@ -118,6 +119,7 @@ function stubAudio() {
       connect(t: any) { n.to ??= t; return t; }, disconnect() { n.disconnected = true; }, stop() {},
       ...extra,
     };
+    all.push(n);
     return n;
   };
   const ctx: any = {
@@ -138,7 +140,7 @@ function stubAudio() {
     for (let x = n; x; x = x.to) if (x.to === master) return x;
     return undefined;
   };
-  return { ctx, started, busOf };
+  return { ctx, started, busOf, all };
 }
 
 describe('scheduleMusic', () => {
@@ -173,6 +175,17 @@ describe('scheduleMusic', () => {
     expect(after.every((b) => b !== oldBus)).toBe(true);
     expect(new Set(after).size).toBe(1);
     expect(oldBus.gain.rampedTo).toBe(0);
+    setMood(null);
+  });
+  it('fades the echo of the old track with it: its reverb send ramps to silence too', () => {
+    const { ctx, all } = stubAudio();
+    setMood('sewer');
+    scheduleMusic(ctx);
+    const reverb = audioGraph(ctx).reverb;
+    const sends = all.filter((n) => n.to === reverb && n.gain.rampedTo === undefined);
+    expect(sends.length).toBeGreaterThan(0);
+    setMood('boss');
+    expect(sends.some((n) => n.gain.rampedTo === 0)).toBe(true);
     setMood(null);
   });
   it('stays silent with Música off', () => {

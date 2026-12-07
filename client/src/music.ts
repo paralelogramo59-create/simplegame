@@ -381,7 +381,7 @@ export function musicAudible(muted: boolean, musicOn: boolean): boolean {
  * Schedules one step of a track at `at` into `out`: every voice with a note starting on that
  * step. `gain` is the music volume. Exported to render the music offline too.
  */
-export function playStep(ctx: BaseAudioContext, out: AudioNode, track: Track, step: number, at: number, gain: number): void {
+export function playStep(ctx: BaseAudioContext, out: AudioNode, track: Track, step: number, at: number, gain: number, send?: AudioNode): void {
   const stepDur = stepSeconds(track);
   gain *= track.gain ?? 1;
   for (const v of track.voices) {
@@ -390,7 +390,7 @@ export function playStep(ctx: BaseAudioContext, out: AudioNode, track: Track, st
     if (n === null) continue;
     if (isDrum(v.wave)) {
       const accent = n > 60 ? 1.35 : 1;
-      for (const t of DRUMS[v.wave]) renderTone(ctx, out, t, at, { gain: gain * v.vol * accent, pan: v.pan });
+      for (const t of DRUMS[v.wave]) renderTone(ctx, out, t, at, { gain: gain * v.vol * accent, pan: v.pan, send });
       continue;
     }
     const hz = midiToHz(n);
@@ -399,7 +399,7 @@ export function playStep(ctx: BaseAudioContext, out: AudioNode, track: Track, st
     renderTone(ctx, out, {
       wave: v.wave, from: hz, to: hz * (v.glide ?? 1), dur, vol: v.vol, attack: v.attack, hold: v.hold,
       filter: cut ? 'lowpass' : undefined, cut, spread: v.spread, vib: v.vib, rev: v.rev,
-    }, at, { gain, pan: v.pan });
+    }, at, { gain, pan: v.pan, send });
   }
 }
 
@@ -411,6 +411,8 @@ const FADE_S = 0.6;
 let mood: Mood | null = null;
 let musicOn = readMusicOn();
 let bus: GainNode | null = null;
+/** The playing track's reverb send: faded and dropped with its bus, so no echo outlives a fade. */
+let busRev: GainNode | null = null;
 let step = 0;
 let nextTime = 0;
 
@@ -437,15 +439,16 @@ export function setMood(next: Mood | null): void {
 
 /** Fades out and drops the bus, so notes already scheduled on it die away. */
 function fadeOut() {
-  const old = bus;
+  const olds = [bus, busRev].filter((n): n is GainNode => n !== null);
   bus = null;
-  if (!old) return;
-  const ctx = old.context;
-  const now = ctx?.currentTime ?? 0;
-  old.gain.cancelScheduledValues(now);
-  old.gain.setValueAtTime(old.gain.value, now);
-  old.gain.linearRampToValueAtTime(0, now + FADE_S);
-  setTimeout(() => old.disconnect(), (FADE_S + LOOKAHEAD_S) * 1000 + 1500);
+  busRev = null;
+  for (const old of olds) {
+    const now = old.context?.currentTime ?? 0;
+    old.gain.cancelScheduledValues(now);
+    old.gain.setValueAtTime(old.gain.value, now);
+    old.gain.linearRampToValueAtTime(0, now + FADE_S);
+    setTimeout(() => old.disconnect(), (FADE_S + LOOKAHEAD_S) * 1000 + 1500);
+  }
 }
 
 /** Schedules the steps due in the next look-ahead window on the given audio context. */
@@ -460,12 +463,14 @@ export function scheduleMusic(ctx: AudioContext): void {
     bus.gain.setValueAtTime(0.0001, ctx.currentTime);
     bus.gain.linearRampToValueAtTime(1, ctx.currentTime + 0.4);
     bus.connect(audioGraph(ctx).master);
+    busRev = ctx.createGain();
+    busRev.connect(audioGraph(ctx).reverb);
     nextTime = ctx.currentTime + 0.05;
   }
   const track = TRACKS[mood];
   const { times, next } = dueSteps(nextTime, ctx.currentTime, LOOKAHEAD_S, stepSeconds(track));
   for (const t of times) {
-    playStep(ctx, bus, track, step, t, settings().music);
+    playStep(ctx, bus, track, step, t, settings().music, busRev!);
     step++;
   }
   nextTime = next;

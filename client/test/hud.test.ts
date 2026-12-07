@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { createFloor, enterRoom } from '@simplegame/shared';
-import { minimapAlpha, minimapCells } from '../src/hud';
+import { DEFAULT_STATS, computeStats, createFloor, enterRoom } from '@simplegame/shared';
+import { minimapAlpha, minimapCells, minimapLinks } from '../src/hud';
 
 describe('minimapCells', () => {
   it('shows the start room and its neighbours on a new floor', () => {
@@ -22,6 +22,36 @@ describe('minimapCells', () => {
     const cells = minimapCells(f);
     expect(cells.find((c) => c.current)).toMatchObject({ gx: next.gx, gy: next.gy, visited: true });
     expect(cells.find((c) => c.gx === start.gx && c.gy === start.gy)).toMatchObject({ visited: true, current: false });
+  });
+});
+
+describe('minimapCells with a map item', () => {
+  it('shows every room of the floor, unvisited ones too', () => {
+    const f = createFloor(5);
+    expect(minimapCells(f).length).toBeLessThan(f.layout.rooms.length);
+    f.stats = computeStats(DEFAULT_STATS, ['mapa']);
+    const cells = minimapCells(f);
+    expect(cells).toHaveLength(f.layout.rooms.length);
+    expect(cells.filter((c) => c.visited)).toHaveLength(1);
+  });
+});
+
+describe('minimapLinks', () => {
+  it('links shown rooms that share a door, once each', () => {
+    const f = createFloor(5);
+    const start = f.layout.rooms[f.layout.startId];
+    const links = minimapLinks(f);
+    const doorsRightDown = Object.keys(start.doors).filter((d) => d === 'right' || d === 'down');
+    expect(links.filter((l) => l.gx === start.gx && l.gy === start.gy).map((l) => l.dir).sort()).toEqual(doorsRightDown.sort());
+    expect(new Set(links.map((l) => `${l.gx},${l.gy},${l.dir}`)).size).toBe(links.length);
+  });
+  it('never links to a room that is not on the map', () => {
+    const f = createFloor(5);
+    const shown = new Set(minimapCells(f).map((c) => `${c.gx},${c.gy}`));
+    for (const l of minimapLinks(f)) {
+      expect(shown.has(`${l.gx},${l.gy}`)).toBe(true);
+      expect(shown.has(l.dir === 'right' ? `${l.gx + 1},${l.gy}` : `${l.gx},${l.gy + 1}`)).toBe(true);
+    }
   });
 });
 

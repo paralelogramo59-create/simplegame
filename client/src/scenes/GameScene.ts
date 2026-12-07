@@ -32,8 +32,14 @@ import {
   type FloorState,
   type Input,
   type ItemId,
-  RUSH_LEVELS, heartsLost } from '@simplegame/shared';
-import { minimapAlpha, minimapCells } from '../hud';
+  RUSH_LEVELS, heartsLost, familyTrios, newCombos, SYNERGY_BY_ID } from '@simplegame/shared';
+import { minimapAlpha, minimapCells, minimapLinks } from '../hud';
+import { PickupFeed } from '../ui/pickup';
+import { Mochila } from '../ui/mochila';
+import { ARMOR_HEART, BossFrame, CoinPill, ItemStrip, drawMinimap, makeArmorHearts } from '../ui/hudKit';
+import { itemCard, priceTag } from '../ui/itemCard';
+import { titleCard } from '../ui/title';
+import { backpackIcon, labelButton } from '../ui/skin';
 import { play } from '../sfx';
 import { puff } from '../fx';
 import { onTap } from '../press';
@@ -55,7 +61,7 @@ import { askToRotate } from '../orientation';
 import { roomTiles } from '../room';
 import { blockFrame, blockView } from '../blocks';
 import { makeChargeGlow, placeChargeGlow, showBeam } from '../beamView';
-import { bossBarFill, damageLabel } from '../damageView';
+import { damageLabel } from '../damageView';
 import { makeReticle, placeReticle, shotBlockers, type Reticle } from '../reticle';
 import { facesLeft, isMoving } from '../facing';
 import { BLEED, VIEW_H, VIEW_W, WORLD_W, ZOOM, fitCameras, uiText } from '../view';
@@ -73,20 +79,14 @@ const panAt = (x: number) => Math.max(-0.7, Math.min(0.7, (x / ROOM_W - 0.5) * 1
 const DIR_VEC: Record<Dir, [number, number]> = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 const IDLE: Input = { moveX: 0, moveY: 0, aimX: 0, aimY: 0 };
 
-const BANNER_MS = 2500;
 /** How often an online floor reports progress (and activity) to the match. */
 const PROGRESS_MS = 2000;
 /** Window for the second tap that confirms leaving a match. */
 const LEAVE_CONFIRM_MS = 3000;
 /** Bosses that leap (untouchable in the air, a slam on landing): drawn with the landing ring and the dash cue. */
 const LEAPERS: ReadonlySet<EnemyKind> = new Set<EnemyKind>(['ogre', 'crocodilo', 'forjador']);
-const MAP_CELL_W = 24;
-const MAP_CELL_H = 16;
-const MAP_GAP = 4;
-const MAP_COLOUR: Record<string, number> = {
-  start: 0xcfc6b8, normal: 0xcfc6b8, item: 0xf2c14e, boss: 0xd04848, challenge: 0xb070e0, rush: 0xd04848,
-  shop: 0x5fc88a, sacrifice: 0xd06090,
-};
+/** Where a boss's stages change, as a share of its health. */
+const BOSS_STAGE_MARKS = [0.5, 0.25];
 
 const itemsLine = (items: ItemId[]) =>
   items.length ? `Itens: ${items.map((id) => ITEMS[id].name).join(', ')}` : 'Nenhum item';
@@ -95,8 +95,9 @@ const itemsLine = (items: ItemId[]) =>
 interface Body {
   sprite: Phaser.GameObjects.Sprite | Phaser.GameObjects.Image;
   shadow?: Phaser.GameObjects.Ellipse;
-  /** Name and description under an item the player chooses between. */
-  label?: Phaser.GameObjects.Text;
+  /** The card under an item on offer (or a price tag under something for sale), and how many items the player held when it was built. */
+  label?: Phaser.GameObjects.Container;
+  labelFor?: number;
   /** A shot: its look and, for an enemy shot, the purple outline. */
   shot?: ShotView;
 }
@@ -128,8 +129,17 @@ export class GameScene extends Phaser.Scene {
   private beamsShown = new Set<number>();
   private chargeGlow!: Phaser.GameObjects.Arc;
   private reticle!: Reticle;
-  private bossBar!: Phaser.GameObjects.Graphics;
-  private bossLabel!: Phaser.GameObjects.Text;
+  private bossFrame!: BossFrame;
+  private feed!: PickupFeed;
+  private mochila!: Mochila;
+  private coinPill!: CoinPill;
+  private strip!: ItemStrip;
+  /** The Mochila is open: the floor stands still. */
+  private paused = false;
+  /** Combinations and sets the player has already been told about. */
+  private seenSyn = new Set<string>();
+  private seenSets = new Set<string>();
+  private armorHearts: Phaser.GameObjects.Image[] = [];
   private lastCharge = 0;
   private closedDoors: Phaser.GameObjects.Image[] = [];
   private shownRoomId = -1;
@@ -139,9 +149,6 @@ export class GameScene extends Phaser.Scene {
   private rotateNotice!: Phaser.GameObjects.Container;
   private hearts: Phaser.GameObjects.Image[] = [];
   private minimap!: Phaser.GameObjects.Graphics;
-  /** Coins picked up, under the minimap (floors only). */
-  private coinText!: Phaser.GameObjects.Text;
-  private banner?: Phaser.GameObjects.Container;
   private shownItems = 0;
   private enemyHp = new Map<number, number>();
   /** Bosses already seen in their second phase (the flash plays once). */
@@ -218,7 +225,10 @@ export class GameScene extends Phaser.Scene {
     this.facingLeft = false;
     this.ended = false;
     this.kingHp = undefined;
-    this.banner = undefined;
+    this.armorHearts = [];
+    this.paused = false;
+    this.seenSyn = new Set();
+    this.seenSets = new Set();
     this.shownItems = 0;
   }
 
@@ -241,27 +251,32 @@ export class GameScene extends Phaser.Scene {
       // Top-left under the hearts, over the wall, away from where thumbs rest; confirmed
       // by a second tap.
       const confirmLeave = createTapConfirm(LEAVE_CONFIRM_MS);
-      const leave = this.toUi(this.add.text(6, 74, 'Sair', uiText(24, '#ffffff'))
-        .setOrigin(0, 0).setPadding(10).setDepth(70).setInteractive());
-      onTap(leave, () => {
+      const leave = labelButton(this, this.ui, 14, 72, 96, 44, 'Sair', () => {
         if (confirmLeave(this.time.now)) return this.game.events.emit('leave-match');
-        leave.setText('Toque de novo para sair');
-        this.time.delayedCall(LEAVE_CONFIRM_MS, () => { if (leave.active) leave.setText('Sair'); });
-      });
+        leaveLabel.setText('De novo?');
+        this.time.delayedCall(LEAVE_CONFIRM_MS, () => { if (leaveLabel.active) leaveLabel.setText('Sair'); });
+      }, { fill: 0x4a2030 }).setDepth(70);
+      const leaveLabel = leave.getAt(1) as Phaser.GameObjects.Text;
       this.time.addEvent({ delay: PROGRESS_MS, loop: true, callback: () => this.reportProgress() });
     } else {
-      const menu = this.toUi(this.add.text(16, VIEW_H - 16, 'Menu', uiText(26, '#ffffff')).setOrigin(0, 1).setDepth(70).setInteractive());
-      onTap(menu, () => this.scene.start('MenuScene'));
+      labelButton(this, this.ui, 14, VIEW_H - 62, 96, 48, 'Menu', () => this.scene.start('MenuScene')).setDepth(70);
     }
+    makeArmorHearts(this);
     this.minimap = this.toUi(this.add.graphics().setDepth(60).setAlpha(0.85));
-    this.coinText = this.toUi(this.add.text(VIEW_W - 16, 52 + FLOOR_GRID * (MAP_CELL_H + MAP_GAP) + 4, '', uiText(26, '#ffe08a')).setOrigin(1, 0).setDepth(60).setVisible(!this.rush));
+    this.coinPill = new CoinPill(this, this.ui);
+    this.coinPill.setVisible(!this.rush);
+    this.strip = new ItemStrip(this, this.ui);
+    this.feed = new PickupFeed(this, this.ui);
+    this.mochila = new Mochila(this, this.ui, (open) => { this.paused = open; });
+    labelButton(this, this.ui, this.online ? 14 : 122, VIEW_H - 62, 160, 48, 'Mochila', () => this.toggleMochila(), { icon: backpackIcon }).setDepth(70);
+    this.input.keyboard!.on('keydown-I', () => this.toggleMochila());
+    this.input.keyboard!.on('keydown-ESC', () => { if (this.mochila.isOpen) this.mochila.close(); });
     // Which place this floor is, for a moment.
-    const title = this.toUi(this.add.text(VIEW_W / 2, VIEW_H / 2 - 40, this.rush ? `Boss rush · ${RUSH_LEVELS[this.level].name}` : `Fase ${this.phase} · ${PHASE_NAME[this.phase]}`, uiText(72)).setOrigin(0.5).setDepth(88));
-    this.tweens.add({ targets: title, alpha: 0, delay: 1400, duration: 500, onComplete: () => title.destroy() });
+    if (this.rush) titleCard(this, this.ui, VIEW_H / 2 - 40, 'Boss rush', RUSH_LEVELS[this.level].name);
+    else titleCard(this, this.ui, VIEW_H / 2 - 40, `Fase ${this.phase}`, PHASE_NAME[this.phase]);
     this.chargeGlow = makeChargeGlow(this, this.world);
     this.reticle = makeReticle(this, this.world);
-    this.bossBar = this.toUi(this.add.graphics().setDepth(72));
-    this.bossLabel = this.toUi(this.add.text(VIEW_W / 2, 42, '', uiText(24, '#ffffff')).setOrigin(0.5, 0).setDepth(73));
+    this.bossFrame = new BossFrame(this, this.ui, BOSS_STAGE_MARKS);
     this.lastCharge = 0;
     this.shieldView = this.toWorld(this.add.circle(0, 0, 9).setFillStyle(0x8fd3ff, 0.15)
       .setStrokeStyle(1, 0x8fd3ff, 0.9).setDepth(450).setVisible(false));
@@ -282,7 +297,7 @@ export class GameScene extends Phaser.Scene {
     this.rotateNotice.setVisible(portrait);
     this.rivalText?.setText(String(this.registry.get('rival') ?? ''));
     this.netText?.setText(String(this.registry.get('netNotice') ?? ''));
-    if (portrait || this.ended) return;
+    if (portrait || this.ended || this.paused) return;
     const input = this.getInput();
     if (isMoving(input) || input.aimX !== 0 || input.aimY !== 0) this.sawInput = true;
     const ticks = this.stepper(delta);
@@ -387,7 +402,7 @@ export class GameScene extends Phaser.Scene {
       this.game.events.emit('floor-done', { items: [...f.items], died: dead });
       return;
     }
-    this.banner?.destroy();
+    this.feed.clear();
     if (dead) this.player.sprite.stop().setFrame(FRAME.playerHit).setAlpha(0.7);
     else this.player.sprite.play(ANIM.playerIdle);
     this.ui.add([
@@ -531,8 +546,7 @@ export class GameScene extends Phaser.Scene {
   private showBossName(kind: EnemyKind | undefined) {
     const name = kind ? BOSS_NAME[kind] : undefined;
     if (!name) return;
-    const card = this.toUi(this.add.text(VIEW_W / 2, 150, name, uiText(64)).setOrigin(0.5).setDepth(85));
-    this.tweens.add({ targets: card, alpha: 0, delay: 1600, duration: 400, onComplete: () => card.destroy() });
+    titleCard(this, this.ui, 190, 'Chefe', name, { colour: 0xd04848, hold: 1500 });
   }
 
   /** A small arrow on the dart trap's side that shoots, so the line of fire can be read before it fires. */
@@ -600,13 +614,13 @@ export class GameScene extends Phaser.Scene {
     if (f.roomId !== this.shownRoomId) {
       const first = this.shownRoomId === -1;
       this.showRoom();
-      this.drawMinimap();
+      this.redrawMinimap();
       if (!first) this.cameras.main.fadeIn(ROOM_FADE_MS, 27, 20, 32);
     }
     const gotItem = f.items.length > this.shownItems;
     if (gotItem) {
       this.shownItems = f.items.length;
-      this.showBanner(f.items[f.items.length - 1]);
+      this.onPickup(f.items[f.items.length - 1]);
       play('pickup');
     }
     const s = f.room;
@@ -637,8 +651,8 @@ export class GameScene extends Phaser.Scene {
     const blinkOff = p.invuln > 0 && Math.floor(s.tick / 3) % 2 === 1;
     this.place(this.player, p.x, p.y, PLAYER_RADIUS);
     this.player.sprite.setFlipX(this.facingLeft).setAlpha(p.hp <= 0 ? 0.7 : blinkOff ? 0.25 : 1);
-    this.syncHearts(p.hp, f.stats.maxHp);
-    this.coinText.setText(`Moedas: ${f.coins}`);
+    this.syncHearts(p.hp, f.stats.maxHp, p.armor ?? 0);
+    this.coinPill.set(f.coins);
     const shieldUp = p.shield === 1;
     this.shieldView.setPosition(ROOM_OFFSET_X + p.x, p.y - 2).setVisible(shieldUp && p.hp > 0);
     if (this.lastShield === 1 && !shieldUp) play('shield');
@@ -770,24 +784,9 @@ export class GameScene extends Phaser.Scene {
       const body = this.bodyFor(pick.id, () => {
         if (pick.kind === 'exit') return { sprite: this.toWorld(this.add.image(0, 0, TEX.atlas, FRAME.exit).setScale(artScale()).setDepth(2)) };
         const frame = pick.kind === 'coin' ? COIN_FRAME : pick.kind === 'heart' ? FRAME.heartFull : ITEM_FRAME[pick.item!];
-        const body: Body = { shadow: this.makeShadow(10), sprite: this.toWorld(this.add.image(0, 0, TEX.atlas, frame).setScale(artScale())) };
-        // A choice shows what it does before the player commits to it.
-        if (pick.kind === 'item' && pick.choice !== undefined) {
-          const item = ITEMS[pick.item!];
-          body.label = this.toUi(this.add.text((ROOM_OFFSET_X + pick.x) * ZOOM, (pick.y + 14) * ZOOM, `${item.name}\n${item.text}`, uiText(22, '#ffffff'))
-            .setOrigin(0.5, 0).setAlign('center').setWordWrapWidth(300).setDepth(65));
-        }
-        // A shop or sacrifice price shows under the thing for sale, in what it costs.
-        if (pick.price !== undefined) {
-          const cost = pick.pay === 'heart' ? 'um contêiner de coração' : `${pick.price} moedas`;
-          const name = pick.item ? `${ITEMS[pick.item].name}
-${ITEMS[pick.item].text}
-` : '';
-          body.label = this.toUi(this.add.text((ROOM_OFFSET_X + pick.x) * ZOOM, (pick.y + 14) * ZOOM, `${name}${cost}`, uiText(pick.item ? 20 : 24, pick.pay === 'heart' ? '#ff9f8a' : '#ffe08a'))
-            .setOrigin(0.5, 0).setAlign('center').setWordWrapWidth(300).setDepth(65));
-        }
-        return body;
+        return { shadow: this.makeShadow(10), sprite: this.toWorld(this.add.image(0, 0, TEX.atlas, frame).setScale(artScale())) };
       });
+      this.syncLabel(body, pick);
       if (pick.kind === 'exit') {
         body.sprite.setPosition(ROOM_OFFSET_X + pick.x, pick.y);
       } else {
@@ -826,36 +825,55 @@ ${ITEMS[pick.item].text}
     }
   }
 
-  /** Seen rooms in the top-right corner: current room outlined, item room yellow, boss red. */
-  private drawMinimap() {
-    // Anchored to the whole floor grid, so rooms never shift as new ones are discovered.
-    const cells = minimapCells(this.floor);
-    const minGx = 0, minGy = 0;
-    const stepX = MAP_CELL_W + MAP_GAP, stepY = MAP_CELL_H + MAP_GAP;
-    const left = VIEW_W - 16 - FLOOR_GRID * stepX + MAP_GAP;
-    const top = 52;
-    const g = this.minimap.clear();
-    for (const c of cells) {
-      const x = left + (c.gx - minGx) * stepX, y = top + (c.gy - minGy) * stepY;
-      g.fillStyle(0x1b1420, 0.8).fillRect(x - 2, y - 2, MAP_CELL_W + 4, MAP_CELL_H + 4);
-      g.fillStyle(MAP_COLOUR[c.kind], c.visited ? 1 : 0.35).fillRect(x, y, MAP_CELL_W, MAP_CELL_H);
-      if (c.current) g.lineStyle(4, 0xffffff, 1).strokeRect(x - 1, y - 1, MAP_CELL_W + 2, MAP_CELL_H + 2);
-    }
+  /** The floor so far in the top-right corner: linked rooms, a picture on the special ones, the player's room ringed. */
+  private redrawMinimap() {
+    drawMinimap(this.minimap, minimapCells(this.floor), minimapLinks(this.floor));
   }
 
-  /** Name and effect of a picked-up item, at the bottom, fading out. */
-  private showBanner(id: ItemId) {
-    this.banner?.destroy();
-    const item = ITEMS[id];
-    this.banner = this.toUi(this.add.container(VIEW_W / 2, VIEW_H - 110, [
-      this.add.text(0, 0, item.name, uiText(48)).setOrigin(0.5),
-      this.add.text(0, 50, item.text, uiText(28, '#ffffff')).setOrigin(0.5),
-    ]).setDepth(80));
-    const banner = this.banner;
-    this.tweens.add({
-      targets: banner, alpha: 0, delay: BANNER_MS - 400, duration: 400,
-      onComplete: () => { banner.destroy(); if (this.banner === banner) this.banner = undefined; },
-    });
+  /** A picked-up item: its card, a toast for every combination or set it completed, and the strip of items held. */
+  private onPickup(id: ItemId) {
+    const f = this.floor;
+    this.feed.item(id);
+    for (const sid of f.stats.syn) {
+      if (this.seenSyn.has(sid)) continue;
+      this.seenSyn.add(sid);
+      const syn = SYNERGY_BY_ID.get(sid);
+      if (syn) this.feed.combo(syn);
+    }
+    for (const fam of familyTrios(f.items)) {
+      if (this.seenSets.has(fam)) continue;
+      this.seenSets.add(fam);
+      this.feed.set(fam);
+    }
+    if (ITEMS[id].rare) this.cameras.main.flash(180, 255, 224, 138);
+    this.strip.set(f.items);
+    // A map item shows the rest of the floor at once.
+    this.redrawMinimap();
+  }
+
+  private toggleMochila() {
+    if (this.ended) return;
+    if (this.mochila.isOpen) this.mochila.close();
+    else this.mochila.open([...this.floor.items], [...this.floor.stats.syn], familyTrios(this.floor.items));
+  }
+
+  /** The card under an item on offer, or the price tag under something for sale; rebuilt when the player's items change (its hint depends on them). */
+  private syncLabel(body: Body, pick: FloorState['room']['pickups'][number]) {
+    const offered = pick.kind === 'item' && (pick.choice !== undefined || pick.price !== undefined);
+    if (!offered && !(pick.price !== undefined && pick.kind !== 'exit')) return;
+    const held = this.floor.items.length;
+    if (body.label && body.labelFor === held) return;
+    body.label?.destroy();
+    const x = (ROOM_OFFSET_X + pick.x) * ZOOM, y = (pick.y + 14) * ZOOM;
+    const price = pick.price !== undefined ? { amount: pick.price, pay: pick.pay === 'heart' ? 'heart' as const : 'coin' as const } : undefined;
+    if (pick.item) {
+      const fresh = newCombos(this.floor.items, pick.item);
+      const combos = { good: fresh.filter((c) => c.good).length, bad: fresh.filter((c) => !c.good).length };
+      body.label = this.toUi(itemCard(this, pick.item, x, y, { price, combos })).setDepth(65);
+    } else if (price) {
+      body.label = this.toUi(priceTag(this, price, x, y)).setDepth(65);
+    }
+    body.labelFor = held;
   }
 
   /** One heart per two hit points of max health; rebuilt when max health changes. */
@@ -865,20 +883,16 @@ ${ITEMS[pick.item].text}
     this.tweens.add({ targets: text, y: text.y - 46, alpha: 0, duration: 520, onComplete: () => text.destroy() });
   }
 
-  /** The boss's name and health bar at the top while one is alive in the room. */
+  /** The boss's frame at the top while one is alive in the room. */
   private drawBossBar(enemies: FloorState['room']['enemies']) {
     const boss = enemies.find((e) => isBoss(e.kind) && e.hp > 0);
-    this.bossBar.clear();
-    this.bossLabel.setText(boss ? BOSS_NAME[boss.kind] ?? '' : '');
-    if (!boss) return;
-    const w = 420, x = (VIEW_W - w) / 2, y = 72;
-    const fill = bossBarFill(boss.hp, boss.maxHp ?? ENEMY[boss.kind].hp);
-    this.bossBar.fillStyle(0x1b1420, 0.85).fillRect(x - 3, y - 3, w + 6, 20);
-    this.bossBar.fillStyle(boss.lastStand ? 0xffe08a : boss.enraged ? 0xff5a3a : 0xc83a3a, 1).fillRect(x, y, w * fill, 14);
-    this.bossBar.lineStyle(2, 0xffe08a, 0.9).strokeRect(x - 3, y - 3, w + 6, 20);
+    this.bossFrame.update(boss && {
+      name: BOSS_NAME[boss.kind] ?? '', hp: boss.hp, max: boss.maxHp ?? ENEMY[boss.kind].hp, stage: boss.lastStand ? 3 : boss.enraged ? 2 : 1,
+    });
   }
 
-  private syncHearts(hp: number, maxHp: number) {
+  /** One heart per two hit points of max health, then one blue heart per two points of armor. */
+  private syncHearts(hp: number, maxHp: number, armor: number) {
     const count = Math.ceil(maxHp / 2);
     if (this.hearts.length !== count) {
       for (const h of this.hearts) h.destroy();
@@ -893,6 +907,15 @@ ${ITEMS[pick.item].text}
       const left = hp - i * 2;
       heart.setFrame(left >= 2 ? FRAME.heartFull : left === 1 ? FRAME.heartHalf : FRAME.heartEmpty);
     });
+    const blue = Math.ceil(armor / 2);
+    while (this.armorHearts.length > blue) this.armorHearts.pop()!.destroy();
+    while (this.armorHearts.length < blue) {
+      const i = this.armorHearts.length;
+      this.armorHearts.push(this.toWorld(
+        this.add.image(ROOM_OFFSET_X + 3 + (count + i) * 14, 2, ARMOR_HEART.full).setOrigin(0).setScale(artScale()).setDepth(500),
+      ));
+    }
+    this.armorHearts.forEach((heart, i) => heart.setTexture(armor - i * 2 >= 2 ? ARMOR_HEART.full : ARMOR_HEART.half));
   }
 
   /** Feet on the floor at the bottom of the collision circle; deeper rows draw in front. */

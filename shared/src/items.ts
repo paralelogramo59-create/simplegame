@@ -2,7 +2,7 @@ import { ITEM_DATA, type FamilyId, type ItemMod, type ItemSpec } from './itemDat
 import { describeItem, FLOOR_ONLY } from './itemText';
 import { createRng } from './rng';
 import { DEFAULT_STATS } from './constants';
-import { FAMILIES, FAMILY_IDS, FAMILY_TRIO, SYNERGIES, tagsOf, type Tag } from './synergy';
+import { FAMILIES, FAMILY_IDS, FAMILY_TRIO, SYNERGIES, SYNERGY_BY_ID, tagsOf, type Synergy, type Tag } from './synergy';
 import type { ItemId, NumericStat, Stats } from './types';
 
 export type { FamilyId, ItemMod, ItemSpec } from './itemData';
@@ -105,6 +105,13 @@ const tagsOfItem = (id: ItemId): Set<Tag> => {
   itemTags ??= new Map((Object.keys(ITEMS) as ItemId[]).map((i) => [i, tagsOf(computeStats(DEFAULT_STATS, [i]), ITEMS[i].shot ? 1 : 0)]));
   return itemTags.get(id)!;
 };
+
+/** The combinations that taking `id` would bring alive in a build that holds `owned` (a hint on a pedestal; empty if none or already held). */
+export function newCombos(owned: ItemId[], id: ItemId): Synergy[] {
+  if (owned.includes(id)) return [];
+  const before = new Set(computeStats(DEFAULT_STATS, owned).syn);
+  return computeStats(DEFAULT_STATS, [...owned, id]).syn.filter((s) => !before.has(s)).map((s) => SYNERGY_BY_ID.get(s)!);
+}
 
 /** True when the two items together complete a good combination neither makes alone (by tags; close enough to steer the pool). */
 export function worksWith(a: ItemId, b: ItemId): boolean {

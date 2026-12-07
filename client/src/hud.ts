@@ -8,10 +8,11 @@ export interface MinimapCell {
   visited: boolean;
 }
 
-/** Rooms the player has seen: every visited room plus the unvisited rooms next to one. */
+/** Rooms the player has seen: every visited room plus the unvisited rooms next to one; the whole floor with a map item. */
 export function minimapCells(f: FloorState): MinimapCell[] {
   const shown = new Set<number>();
   for (const room of f.layout.rooms) {
+    if (f.stats.reveal > 0) shown.add(room.id);
     if (!f.visited[room.id]) continue;
     shown.add(room.id);
     for (const id of Object.values(room.doors)) shown.add(id!);
@@ -20,6 +21,27 @@ export function minimapCells(f: FloorState): MinimapCell[] {
     const room = f.layout.rooms[id];
     return { gx: room.gx, gy: room.gy, kind: room.kind, current: id === f.roomId, visited: f.visited[id] };
   });
+}
+
+/** A door between two rooms the minimap shows, drawn as a short link: from the cell at (gx, gy) to its right or lower neighbour. */
+export interface MinimapLink {
+  gx: number;
+  gy: number;
+  dir: 'right' | 'down';
+}
+
+export function minimapLinks(f: FloorState): MinimapLink[] {
+  const shown = new Set(minimapCells(f).map((c) => `${c.gx},${c.gy}`));
+  const out: MinimapLink[] = [];
+  for (const room of f.layout.rooms) {
+    if (!shown.has(`${room.gx},${room.gy}`)) continue;
+    for (const [dir, id] of Object.entries(room.doors)) {
+      if (id === undefined || (dir !== 'right' && dir !== 'down')) continue;
+      const other = f.layout.rooms[id];
+      if (shown.has(`${other.gx},${other.gy}`)) out.push({ gx: room.gx, gy: room.gy, dir });
+    }
+  }
+  return out;
 }
 
 /** The room corner (world px: right of x, above y) that the minimap is drawn over. */

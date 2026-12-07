@@ -257,6 +257,8 @@ export const SYNERGIES: Synergy[] = [
 ];
 
 /** Which synergies a build has, in table order. */
+export const SYNERGY_BY_ID: ReadonlyMap<string, Synergy> = new Map(SYNERGIES.map((s) => [s.id, s]));
+
 export function activeSynergies(stats: Stats, shotItems: number): Synergy[] {
   const tags = tagsOf(stats, shotItems);
   return SYNERGIES.filter((s) => s.needs.every((t) => tags.has(t)));

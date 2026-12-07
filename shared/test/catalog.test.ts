@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
 import {
-  ALL_TAGS, DEFAULT_STATS, FAMILIES, FAMILY_IDS, FAMILY_TRIO, ITEMS, ITEM_DATA, STAT_CAPS, SYNERGIES, computeStats, familyTrios, floorItemPool, reachableItems, tagsOf,
+  ALL_TAGS, DEFAULT_STATS, FAMILIES, FAMILY_IDS, FAMILY_TRIO, ITEMS, ITEM_DATA, STAT_CAPS, SYNERGIES, computeStats, familyTrios, floorItemPool, newCombos, reachableItems, tagsOf,
   type ItemId, type NumericStat, type Tag,
 } from '../src/index';
 
@@ -192,5 +192,17 @@ describe('floors offer combinations', () => {
       expect(pool).toHaveLength(130);
       pool.forEach((id, slot) => expect(!!ITEMS[id].rare, `seed ${seed} slot ${slot}`).toBe(slot === 2 || slot === 7 || (slot > 7 && !!ITEMS[id].rare)));
     }
+  });
+});
+
+describe('newCombos', () => {
+  it('names what taking an item would bring alive, and nothing for an item already held', () => {
+    expect(newCombos(['pistola'], 'gato').map((s) => s.id)).toContain('curto');
+    expect(newCombos(['pistola'], 'pistola')).toEqual([]);
+    expect(newCombos([], 'gato')).toEqual([]);
+  });
+  it('a combination already alive is not new again', () => {
+    const owned: ItemId[] = ['pistola', 'gato'];
+    expect(newCombos(owned, 'brasa').map((s) => s.id)).not.toContain('curto');
   });
 });

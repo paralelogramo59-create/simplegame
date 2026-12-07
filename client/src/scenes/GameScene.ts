@@ -39,7 +39,8 @@ import { Mochila } from '../ui/mochila';
 import { ARMOR_HEART, BossFrame, CoinPill, ItemStrip, drawMinimap, makeArmorHearts } from '../ui/hudKit';
 import { itemCard, priceTag } from '../ui/itemCard';
 import { titleCard } from '../ui/title';
-import { backpackIcon, labelButton } from '../ui/skin';
+import { backpackIcon, bigButton, labelButton } from '../ui/skin';
+import { resultCard } from '../ui/resultCard';
 import { play } from '../sfx';
 import { puff } from '../fx';
 import { onTap } from '../press';
@@ -87,9 +88,6 @@ const LEAVE_CONFIRM_MS = 3000;
 const LEAPERS: ReadonlySet<EnemyKind> = new Set<EnemyKind>(['ogre', 'crocodilo', 'forjador']);
 /** Where a boss's stages change, as a share of its health. */
 const BOSS_STAGE_MARKS = [0.5, 0.25];
-
-const itemsLine = (items: ItemId[]) =>
-  items.length ? `Itens: ${items.map((id) => ITEMS[id].name).join(', ')}` : 'Nenhum item';
 
 /** Something drawn for a simulation object, with an optional shadow under its feet. */
 interface Body {
@@ -405,18 +403,19 @@ export class GameScene extends Phaser.Scene {
     this.feed.clear();
     if (dead) this.player.sprite.stop().setFrame(FRAME.playerHit).setAlpha(0.7);
     else this.player.sprite.play(ANIM.playerIdle);
-    this.ui.add([
-      this.add.rectangle(-BLEED, -BLEED, VIEW_W + 2 * BLEED, VIEW_H + 2 * BLEED, 0x1b1420, 0.55).setOrigin(0).setDepth(90),
-      this.add.text(VIEW_W / 2, VIEW_H / 2 - 60, dead ? 'Você caiu' : this.rush ? 'Boss rush completo!' : 'Andar concluído!', uiText(72)).setOrigin(0.5).setDepth(91),
-      this.add.text(VIEW_W / 2, VIEW_H / 2 + 20, this.rush ? this.rushSummary(dead) : itemsLine(f.items), uiText(30, '#ffffff'))
-        .setOrigin(0.5).setDepth(91).setWordWrapWidth(VIEW_W - 120).setAlign('center'),
-      this.add.text(VIEW_W / 2, 26, this.newAchievements.length ? `Conquista: ${this.newAchievements.join(', ')}` : '', uiText(30, '#ffe08a'))
-        .setOrigin(0.5, 0).setDepth(91),
-    ]);
+    const combos = f.stats.syn.length;
+    const card = resultCard(this, this.ui, {
+      title: dead ? 'Você caiu' : this.rush ? 'Boss rush completo!' : 'Andar concluído!',
+      lines: this.rush ? this.rushSummary(dead).split('\n') : [combos > 0 ? `${f.items.length} itens · ${combos} ${combos === 1 ? 'combinação' : 'combinações'}` : `${f.items.length} itens`],
+      rows: this.rush ? [] : [{ label: 'Seus itens', items: f.items }],
+      chips: this.newAchievements.map((a) => `Conquista: ${a}`),
+      top: 18,
+    });
+    const y = card.bottom;
     if (this.rush) {
       this.time.delayedCall(RESTART_DELAY_MS, () => {
-        this.endButton(VIEW_W / 2 - 170, VIEW_H / 2 + 130, 'Jogar de novo', () => this.scene.start('GameScene', { online: false, rush: true, level: this.level }));
-        this.endButton(VIEW_W / 2 + 170, VIEW_H / 2 + 130, 'Menu', () => this.scene.start('MenuScene'));
+        bigButton(this, this.ui, VIEW_W / 2 - 130, y + 70, 'Jogar de novo', () => this.scene.start('GameScene', { online: false, rush: true, level: this.level }));
+        bigButton(this, this.ui, VIEW_W / 2 + 130, y + 70, 'Menu', () => this.scene.start('MenuScene'));
       });
       return;
     }
@@ -426,15 +425,14 @@ export class GameScene extends Phaser.Scene {
       const items = [...f.items];
       // Duel the computer at a level of your choice; the last one picked is highlighted.
       const remembered = readBotLevel(localStore());
-      this.ui.add(this.add.text(VIEW_W / 2, VIEW_H / 2 + 70, 'Duelar contra o computador:', uiText(28, '#cfc6b8')).setOrigin(0.5).setDepth(91));
+      this.ui.add(this.add.text(VIEW_W / 2, y + 34, 'Duelar contra o computador', { ...uiText(26, '#cfc6b8'), strokeThickness: 4 }).setOrigin(0.5).setDepth(91));
       BOT_LEVELS.forEach((level, i) => {
-        const b = this.endButton(VIEW_W / 2 + (i - 1) * 230, VIEW_H / 2 + 130, LEVEL_LABEL[level], () => {
+        bigButton(this, this.ui, VIEW_W / 2 + (i - 1) * 250, y + 96, LEVEL_LABEL[level], () => {
           saveBotLevel(localStore(), level);
           this.scene.start('SoloScene', { items, died: dead, level, phase: this.phase, lost: heartsLost(f.layout, items) });
-        });
-        if (level === remembered) b.setBackgroundColor('#7a5a2a');
+        }, level === remembered ? 0x7a5a2a : undefined);
       });
-      this.endButton(VIEW_W / 2, VIEW_H / 2 + 215, 'Menu', () => this.scene.start('MenuScene'));
+      bigButton(this, this.ui, VIEW_W / 2, y + 172, 'Menu', () => this.scene.start('MenuScene'));
     });
   }
 
@@ -470,16 +468,6 @@ export class GameScene extends Phaser.Scene {
       if (best !== null) lines.push(`Melhor tempo: ${formatTime(best)}`);
     }
     return lines.join('\n');
-  }
-
-  private endButton(x: number, y: number, label: string, handler: () => void): Phaser.GameObjects.Text {
-    const b = this.toUi(this.add.text(x, y, label, uiText(34, '#ffe08a')).setOrigin(0.5).setDepth(92)
-      .setPadding(24, 12).setBackgroundColor('#3b2a3a').setInteractive({ useHandCursor: true }));
-    onTap(b, () => {
-      play('click');
-      handler();
-    });
-    return b;
   }
 
   /** The floor's music, or the boss theme while a boss room is still being fought. */

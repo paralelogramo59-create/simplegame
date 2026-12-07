@@ -27,6 +27,7 @@ export class PickupFeed {
   private banner?: Phaser.GameObjects.Container;
   private toasts: Phaser.GameObjects.Container[] = [];
   private pending = 0;
+  private timers: Phaser.Time.TimerEvent[] = [];
 
   constructor(private scene: Phaser.Scene, private layer: Phaser.GameObjects.Layer) {}
 
@@ -78,6 +79,8 @@ export class PickupFeed {
     this.banner = undefined;
     for (const t of this.toasts) t.destroy();
     this.toasts = [];
+    for (const t of this.timers) t.remove(false);
+    this.timers = [];
     this.pending = 0;
   }
 
@@ -85,10 +88,10 @@ export class PickupFeed {
   private toast(tag: string, color: number, tagColor: string, title: string, line: string): void {
     const at = this.pending * TOAST_STAGGER_MS;
     this.pending++;
-    this.scene.time.delayedCall(at, () => {
+    this.timers.push(this.scene.time.delayedCall(at, () => {
       this.pending = Math.max(0, this.pending - 1);
       this.showToast(tag, color, tagColor, title, line);
-    });
+    }));
   }
 
   private showToast(tag: string, color: number, tagColor: string, title: string, line: string): void {

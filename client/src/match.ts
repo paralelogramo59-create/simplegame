@@ -1,4 +1,4 @@
-import { FLOOR_ROOMS, ITEMS, VERSION_MISMATCH, type ItemId } from '@simplegame/shared';
+import { FLOOR_ROOMS, VERSION_MISMATCH } from '@simplegame/shared';
 
 /** "Rodada 2 · 1 x 0" in best of 3; nothing in a single-round match. */
 export function scoreLine(mode: string, round: number, mine: number, theirs: number): string {
@@ -8,12 +8,6 @@ export function scoreLine(mode: string, round: number, mine: number, theirs: num
 /** The room's scoreboard across rematches: matches won by each side; nothing until a second match could have been played. */
 export function roomScoreLine(mine: number, theirs: number): string {
   return mine + theirs >= 1 ? `Placar da sala: você ${mine} x ${theirs}` : '';
-}
-
-/** Item names of a build, as the results screen lists them. */
-export function buildLine(items: readonly string[]): string {
-  if (items.length === 0) return 'Sem itens';
-  return items.map((id) => ITEMS[id as ItemId]?.name ?? id).join(', ');
 }
 
 export function rivalProgressLine(cleared: number, done: boolean): string {

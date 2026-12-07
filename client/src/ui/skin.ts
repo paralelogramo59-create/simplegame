@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { FAMILIES, ITEMS, type ItemId } from '@simplegame/shared';
 import { ITEM_FRAME } from '../frames';
 import { onTap } from '../press';
+import { play } from '../sfx';
 import { TEX } from '../scenes/BootScene';
 import { uiText } from '../view';
 
@@ -86,6 +87,8 @@ export function hitZone(scene: Phaser.Scene, x: number, y: number, w: number, h:
 
 export interface ButtonOptions {
   fill?: number;
+  /** Label size in px (22 unless said). */
+  size?: number;
   /** Draws a small picture left of the label, centred on (cx, cy). */
   icon?: (g: Phaser.GameObjects.Graphics, cx: number, cy: number) => void;
 }
@@ -99,7 +102,7 @@ export function labelButton(scene: Phaser.Scene, layer: Phaser.GameObjects.Layer
     o.icon(g, 30, h / 2);
     tx = 30 + (w - 30) / 2;
   }
-  const t = scene.add.text(tx, h / 2 + 1, label, uiText(22, PAL.text)).setOrigin(0.5);
+  const t = scene.add.text(tx, h / 2 + 1, label, uiText(o.size ?? 22, PAL.text)).setOrigin(0.5);
   const zone = hitZone(scene, w / 2, h / 2, w, h);
   onTap(zone, press);
   const c = scene.add.container(x, y, [g, t, zone]);
@@ -114,4 +117,46 @@ export function backpackIcon(g: Phaser.GameObjects.Graphics, cx: number, cy: num
   g.fillStyle(0x9a5f22, 1).fillRect(cx - 10, cy - 2, 20, 3);
   g.fillStyle(PAL.ink, 1).fillRect(cx - 5, cy + 3, 10, 7);
   g.fillStyle(PAL.gold, 1).fillRect(cx - 3, cy + 5, 6, 3);
+}
+
+/** A big framed button that grows with its label (and can be relabelled). `fill` marks the one to press. Centred on (cx, cy). */
+export class FramedButton extends Phaser.GameObjects.Container {
+  private plate: Phaser.GameObjects.Graphics;
+  private caption: Phaser.GameObjects.Text;
+  private zone: Phaser.GameObjects.Zone;
+
+  constructor(scene: Phaser.Scene, cx: number, cy: number, label: string, press: () => void, private fill: number = PAL.plate) {
+    super(scene, cx, cy);
+    this.plate = scene.add.graphics();
+    this.caption = scene.add.text(0, 1, label, uiText(28, PAL.text)).setOrigin(0.5);
+    this.zone = hitZone(scene, 0, 0, 10, 10);
+    this.add([this.plate, this.caption, this.zone]);
+    onTap(this.zone, () => { play('click'); press(); });
+    scene.add.existing(this);
+    this.fit();
+  }
+
+  get text(): string {
+    return this.caption.text;
+  }
+
+  setText(label: string): this {
+    this.caption.setText(label);
+    this.fit();
+    return this;
+  }
+
+  private fit(): void {
+    const w = Math.max(220, Math.ceil(this.caption.width) + 60), h = 58;
+    this.plate.clear();
+    panel(this.plate, -w / 2, -h / 2, w, h, { fill: this.fill, alpha: 0.92, shadow: false });
+    this.zone.setSize(w, h);
+  }
+}
+
+/** A big centred button on a layer, for the end-of-run screens. */
+export function bigButton(scene: Phaser.Scene, layer: Phaser.GameObjects.Layer, cx: number, cy: number, label: string, press: () => void, fill?: number): FramedButton {
+  const b = new FramedButton(scene, cx, cy, label, press, fill).setDepth(92);
+  layer.add(b);
+  return b;
 }

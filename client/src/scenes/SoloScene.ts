@@ -19,8 +19,10 @@ import { roomTiles } from '../room';
 import { drawBackdrop } from '../backdrop';
 import { drawPillars } from '../arena';
 import { askToRotate } from '../orientation';
-import { buildLine, createTapConfirm } from '../match';
+import { createTapConfirm } from '../match';
 import { onTap } from '../press';
+import { bigButton } from '../ui/skin';
+import { resultCard } from '../ui/resultCard';
 import { play } from '../sfx';
 import { puff } from '../fx';
 import { BLEED, VIEW_H, VIEW_W, ZOOM, fitCameras, orbScale, uiText } from '../view';
@@ -327,25 +329,16 @@ export class SoloScene extends Phaser.Scene {
     const won = this.sim.winner === ME;
     play(this.sim.winner === null ? 'beep' : won ? 'win' : 'lose');
     const title = this.sim.winner === null ? 'Empate' : won ? 'Você venceu!' : 'Você perdeu';
-    this.ui.add([
-      this.add.rectangle(-BLEED, -BLEED, VIEW_W + 2 * BLEED, VIEW_H + 2 * BLEED, 0x1b1420, 0.6).setOrigin(0).setDepth(90),
-      this.add.text(VIEW_W / 2, 110, title, uiText(72)).setOrigin(0.5).setDepth(91),
-      this.add.text(VIEW_W / 2, 220, `Você: ${buildLine(this.items)}\nComputador: ${buildLine(this.botItems)}`, uiText(30, '#ffffff'))
-        .setOrigin(0.5).setAlign('center').setWordWrapWidth(VIEW_W - 120).setDepth(91),
-    ]);
+    this.banner.setText('');
+    resultCard(this, this.ui, {
+      title,
+      rows: [{ label: 'Você', items: this.items }, { label: 'Computador', items: this.botItems }],
+      top: 50,
+    });
     // Buttons only after a moment: a thumb still on a stick must not press one.
     this.time.delayedCall(600, () => {
-      this.button(VIEW_W / 2 - 190, VIEW_H - 90, 'Jogar de novo', () => this.scene.start('GameScene', { online: false }));
-      this.button(VIEW_W / 2 + 190, VIEW_H - 90, 'Voltar ao menu', () => this.scene.start('MenuScene'));
-    });
-  }
-
-  private button(x: number, y: number, label: string, handler: () => void) {
-    const b = this.toUi(this.add.text(x, y, label, uiText(34, '#ffe08a')).setOrigin(0.5).setDepth(92)
-      .setPadding(24, 12).setBackgroundColor('#3b2a3a').setInteractive({ useHandCursor: true }));
-    onTap(b, () => {
-      play('click');
-      handler();
+      bigButton(this, this.ui, VIEW_W / 2 - 140, VIEW_H - 70, 'Jogar de novo', () => this.scene.start('GameScene', { online: false }));
+      bigButton(this, this.ui, VIEW_W / 2 + 140, VIEW_H - 70, 'Voltar ao menu', () => this.scene.start('MenuScene'));
     });
   }
 }

@@ -1,21 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { VERSION_MISMATCH } from '@simplegame/shared';
-import { buildLine, rivalProgressLine, scoreLine, roomScoreLine, roundTitle, joinErrorNotice, floorDoneResendDue, reasonLine, createTapConfirm } from '../src/match';
+import { rivalProgressLine, scoreLine, roomScoreLine, roundTitle, joinErrorNotice, floorDoneResendDue, reasonLine, createTapConfirm } from '../src/match';
 
 describe('scoreLine', () => {
   it('shows round and score only in best of 3', () => {
     expect(scoreLine('bo3', 2, 1, 0)).toBe('Rodada 2 · 1 x 0');
     expect(scoreLine('single', 1, 0, 0)).toBe('');
-  });
-});
-
-describe('buildLine', () => {
-  it('names the items, or says there are none', () => {
-    expect(buildLine(['cafe', 'lupa'])).toBe('Café Coado na Meia, Bola de Gude Gigante');
-    expect(buildLine([])).toBe('Sem itens');
-  });
-  it('keeps an unknown id rather than failing', () => {
-    expect(buildLine(['cafe', 'mistério'])).toBe('Café Coado na Meia, mistério');
   });
 });
 

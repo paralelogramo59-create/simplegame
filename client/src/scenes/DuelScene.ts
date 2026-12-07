@@ -21,8 +21,9 @@ import { setMood } from '../music';
 import { makeReticle, placeReticle, type Reticle } from '../reticle';
 import { buzz } from '../vibe';
 import { addResult, countsOnLeave, leaveOutcome, localStore, outcomeOf, readRecord, saveRecord, shouldCount, type Outcome } from '../record';
-import { buildLine, createTapConfirm, floorDoneResendDue, joinErrorNotice, practising, reasonLine, rivalProgressLine, roomScoreLine, roundTitle, scoreLine } from '../match';
-import { onTap } from '../press';
+import { createTapConfirm, floorDoneResendDue, joinErrorNotice, practising, reasonLine, rivalProgressLine, roomScoreLine, roundTitle, scoreLine } from '../match';
+import { FramedButton } from '../ui/skin';
+import { resultCard } from '../ui/resultCard';
 import { BLEED, VIEW_H, VIEW_W, WORLD_W, ZOOM, fitCameras, orbScale, uiText } from '../view';
 import { drawBackdrop } from '../backdrop';
 
@@ -62,7 +63,7 @@ interface Fighter {
  */
 export class DuelScene extends Phaser.Scene {
   private target!: Target;
-  private shareBtn!: Phaser.GameObjects.Text;
+  private shareBtn!: FramedButton;
   /** How the room connection ended (a server restart doesn't count as anyone's loss). */
   private closeCode?: number;
   private nick = '';
@@ -95,9 +96,9 @@ export class DuelScene extends Phaser.Scene {
   private sub!: Phaser.GameObjects.Text;
   private netNotice!: Phaser.GameObjects.Text;
   private score!: Phaser.GameObjects.Text;
-  private cancel!: Phaser.GameObjects.Text;
+  private cancel!: FramedButton;
   private results?: Phaser.GameObjects.Container;
-  private rematchBtn?: Phaser.GameObjects.Text;
+  private rematchBtn?: FramedButton;
   private rotateNotice!: Phaser.GameObjects.Container;
   private facingLeft = false;
   /** Phase/round last laid out, so each transition sets the screen up once. */
@@ -211,11 +212,7 @@ export class DuelScene extends Phaser.Scene {
   }
 
   private textButton(x: number, y: number, label: string, handler: () => void) {
-    const button = this.add.text(x, y, label, uiText(34, '#ffe08a'))
-      .setOrigin(0.5).setDepth(92).setPadding(24, 12).setBackgroundColor('#3b2a3a')
-      .setInteractive({ useHandCursor: true });
-    onTap(button, () => { play('click'); handler(); });
-    return button;
+    return new FramedButton(this, x, y, label, handler).setDepth(92);
   }
 
   private async shareLink() {
@@ -463,20 +460,25 @@ export class DuelScene extends Phaser.Scene {
     const mine = players.find(([id]) => id === this.me)?.[1];
     const rival = players.find(([id]) => id !== this.me)?.[1];
     const won = state.winner === this.me;
-    this.banner.setText(state.winner === '' ? 'Empate' : won ? 'Você venceu!' : 'Você perdeu').setY(110);
+    this.banner.setText('');
     const reason = reasonLine(state.reason, won, rival?.left === true);
     const lines = [
       reason,
       scoreLine(state.mode, state.round, mine?.wins ?? 0, rival?.wins ?? 0).replace(/^Rodada \d+ · /, 'Placar: '),
       roomScoreLine(mine?.series ?? 0, rival?.series ?? 0),
-      `Você: ${buildLine([...(mine?.items ?? [])])}`,
-      rival ? `${rival.name}: ${buildLine([...rival.items])}` : '',
     ].filter(Boolean);
-    const body = this.add.text(VIEW_W / 2, 250, lines.join('\n'), uiText(28, '#ffffff')).setOrigin(0.5).setAlign('center')
-      .setWordWrapWidth(VIEW_W - 120);
+    const card = resultCard(this, this.ui, {
+      title: state.winner === '' ? 'Empate' : won ? 'Você venceu!' : 'Você perdeu',
+      lines,
+      rows: [
+        { label: 'Você', items: [...(mine?.items ?? [])] },
+        ...(rival ? [{ label: String(rival.name).slice(0, 12), items: [...rival.items] }] : []),
+      ],
+      top: 18,
+    });
     this.rematchBtn = this.textButton(VIEW_W / 2 - 170, VIEW_H - 90, 'Revanche', () => this.room?.send('rematch'));
     const back = this.textButton(VIEW_W / 2 + 170, VIEW_H - 90, 'Voltar ao menu', () => this.scene.start('MenuScene'));
-    this.results = this.toUi(this.add.container(0, 0, [body, this.rematchBtn, back]).setDepth(92));
+    this.results = this.toUi(this.add.container(0, 0, [card.container, this.rematchBtn, back]).setDepth(92));
     this.sub.setY(VIEW_H - 160);
   }
 

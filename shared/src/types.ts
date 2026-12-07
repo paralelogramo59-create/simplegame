@@ -269,7 +269,7 @@ export interface Bullet {
   /** Drawn as something other than a plain shot: a dart from a dart trap. */
   look?: 'dart';
   /** A shot item's bullet: a firecracker, a slipper or a ghost shot. */
-  kind?: 'bomba' | 'bumerangue' | 'lencol';
+  kind?: 'bomba' | 'bumerangue' | 'lencol' | 'foguete' | 'onda';
   /** A slipper on its way back. */
   back?: boolean;
   /** A shard of a split shot: it does not split again. */
@@ -278,6 +278,9 @@ export interface Bullet {
   curve?: number;
   flip?: number;
   age?: number;
+  /** Speeds up by `accel` px/s each second until `vmax` px/s (a rocket). */
+  accel?: number;
+  vmax?: number;
   /** Bursts into four small shots where it ends (Pipoca). */
   pop?: boolean;
   /** Carries this element whatever the build's own (rainbow, chaos). */

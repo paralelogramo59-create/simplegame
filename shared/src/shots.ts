@@ -1,4 +1,4 @@
-import { ROOM_H, ROOM_W, TILE } from './constants';
+import { ROOM_H, ROOM_W, TICK_RATE, TILE } from './constants';
 import type { Element, HitExtra } from './combat';
 import type { Bullet, Obstacle, Stats } from './types';
 
@@ -7,11 +7,38 @@ import type { Bullet, Obstacle, Stats } from './types';
  * an instant laser, a short self-aiming bolt, exploding firecrackers, a slipper that comes
  * back, a gas beam charged by holding the aim, or ghost shots that fly through obstacles.
  */
-export type ShotKind = 'bullet' | 'laser' | 'raio' | 'bomba' | 'bumerangue' | 'botijao' | 'lencol';
+export type ShotKind = 'bullet' | 'laser' | 'raio' | 'bomba' | 'bumerangue' | 'botijao' | 'lencol' | 'foguete' | 'onda';
 
 /** A firecracker's blast: radius (px) and how long it shows (ticks). */
 export const BLAST_RADIUS = 14;
 export const BLAST_TICKS = 8;
+/**
+ * A rocket starts at ROCKET_START of the shot speed, speeds up by ROCKET_ACCEL (times the shot
+ * speed, per second) to at most ROCKET_MAX of it, and blasts ROCKET_BLAST px around.
+ */
+export const ROCKET_BLAST = 22;
+export const ROCKET_START = 0.5;
+export const ROCKET_MAX = 1.5;
+export const ROCKET_ACCEL = 1.6;
+/** Ticks a rocket needs to cover `range` px: it speeds up from ROCKET_START to ROCKET_MAX of `shotSpeed`, so it is not range / speed. */
+export function rocketTicks(range: number, shotSpeed: number): number {
+  let v = shotSpeed * ROCKET_START;
+  let dist = 0;
+  let ticks = 0;
+  while (dist < range && ticks < 600) {
+    v = Math.min(shotSpeed * ROCKET_MAX, v + shotSpeed * ROCKET_ACCEL / TICK_RATE);
+    dist += v / TICK_RATE;
+    ticks++;
+  }
+  return ticks;
+}
+/** A sound wave is slow (WAVE_SPEED of the shot speed), wide, goes through monsters, shoves them and wipes bullets it meets. */
+export const WAVE_SPEED = 0.6;
+export const WAVE_DAMAGE = 0.7;
+export const WAVE_RADIUS = 7;
+export const WAVE_SHOVE = 2.5;
+/** True for the shots that go off in a blast: firecrackers and rockets. */
+export const isBlast = (b: Bullet): boolean => b.kind === 'bomba' || b.kind === 'foguete';
 /** A returning slipper is caught this close to its owner (px). */
 export const BOOMERANG_CATCH = 6;
 /** A slipper turned back has this long (ticks) to get home. */
@@ -60,12 +87,13 @@ export interface Beam {
 
 /** A firecracker goes off: every target in reach takes its damage once, breakables break, a blast shows (owned by its shooter in duels). */
 export function explode(b: Bullet, world: ShotWorld, beams: Beam[], nextId: () => number, owner?: string): void {
+  const radius = b.kind === 'foguete' ? ROCKET_BLAST : BLAST_RADIUS;
   for (const t of world.targets) {
-    if (Math.hypot(t.x - b.x, t.y - b.y) < BLAST_RADIUS + t.r) world.hit(t.key, b.damage, false, { via: 'blast', crit: b.crit });
+    if (Math.hypot(t.x - b.x, t.y - b.y) < radius + t.r) world.hit(t.key, b.damage, false, { via: 'blast', crit: b.crit });
   }
-  world.blast?.(b.x, b.y, BLAST_RADIUS);
+  world.blast?.(b.x, b.y, radius);
   beams.push({
-    id: nextId(), kind: 'blast', x1: b.x, y1: b.y, x2: b.x, y2: b.y, width: BLAST_RADIUS * 2, ttl: BLAST_TICKS, damage: 0, hits: [],
+    id: nextId(), kind: 'blast', x1: b.x, y1: b.y, x2: b.x, y2: b.y, width: radius * 2, ttl: BLAST_TICKS, damage: 0, hits: [],
     ...(owner !== undefined ? { owner } : {}),
   });
 }

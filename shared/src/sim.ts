@@ -69,7 +69,16 @@ import { blastBlocks, blocksShots, hitBlock, onSpikes, tileRect, turretFires, wa
 import {
   BOOMERANG_RETURN,
   CHARGE_TICKS,
+  ROCKET_ACCEL,
+  ROCKET_MAX,
+  ROCKET_START,
+  rocketTicks,
+  WAVE_DAMAGE,
+  WAVE_RADIUS,
+  WAVE_SHOVE,
+  WAVE_SPEED,
   explode,
+  isBlast,
   fireBeam,
   steerBoomerangs,
   stepBeams,
@@ -218,12 +227,17 @@ export function step(state: RoomState, input: Input, stats: Stats): void {
   steerBullets(state.bullets, (b) => state.enemies.filter((e) => !e.air && !b.hits.includes(e.id)));
   state.bullets = steerBoomerangs(state.bullets, () => p);
   const popped: Bullet[] = [];
-  state.bullets = moveBullets(state.bullets, shotRects, (i, b) => { if (b.kind !== 'bomba') hitBlock(solid[i], b.damage); },
+  state.bullets = moveBullets(state.bullets, shotRects, (i, b) => { if (!isBlast(b)) hitBlock(solid[i], b.damage); },
     (b) => {
-      if (b.kind === 'bomba') explode(b, world, state.beams, nextId);
+      if (isBlast(b)) explode(b, world, state.beams, nextId);
       else if (b.pop) popped.push(...popShards(b, nextId));
     });
   state.bullets.push(...popped);
+  // Sound waves wipe the monsters' bullets they roll over.
+  if (state.bullets.some((b) => b.kind === 'onda')) {
+    const waves = state.bullets.filter((b) => b.kind === 'onda');
+    state.enemyBullets = state.enemyBullets.filter((e) => !waves.some((w) => Math.hypot(e.x - w.x, e.y - w.y) < w.radius + e.radius));
+  }
   hitEnemies(state, stats, world);
   orbitStep(state, stats);
   state.beams = stepBeams(state.beams, world);
@@ -333,8 +347,11 @@ export function fireShots(
   const len = Math.hypot(aim.x, aim.y);
   const nextId = () => state.nextId++;
   const beamKind = (stats.shot === 'laser' || stats.shot === 'raio') && beams && world ? stats.shot : undefined;
-  const ttl = Math.round((stats.range / stats.shotSpeed) * TICK_RATE);
-  const kind = stats.shot === 'bomba' || stats.shot === 'bumerangue' || stats.shot === 'lencol' ? stats.shot : undefined;
+  const kind = stats.shot === 'bomba' || stats.shot === 'bumerangue' || stats.shot === 'lencol' || stats.shot === 'foguete' || stats.shot === 'onda'
+    ? stats.shot : undefined;
+  // A rocket starts slow and speeds up, a wave crawls: both still cover about the shot range.
+  const speed = stats.shotSpeed * (kind === 'foguete' ? ROCKET_START : kind === 'onda' ? WAVE_SPEED : 1);
+  const ttl = kind === 'foguete' ? rocketTicks(stats.range, stats.shotSpeed) : Math.round((stats.range / speed) * TICK_RATE);
   // A slipper comes back on its own: no bounce, no homing, no weaving; it goes through what it hits.
   const slipper = kind === 'bumerangue';
 
@@ -357,19 +374,20 @@ export function fireShots(
         id: state.nextId++,
         x: p.x,
         y: p.y,
-        vx: Math.cos(angle) * stats.shotSpeed,
-        vy: Math.sin(angle) * stats.shotSpeed,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
         ttl,
-        radius: stats.shotSize * (trick === 'big' ? 1.8 : 1),
-        damage: dmg,
-        pierce: slipper ? 1 : trick === 'pierce' ? 1 : stats.pierce,
+        radius: kind === 'onda' ? Math.max(WAVE_RADIUS, stats.shotSize * 3) : stats.shotSize * (trick === 'big' ? 1.8 : 1),
+        damage: kind === 'onda' ? dmg * WAVE_DAMAGE : dmg,
+        pierce: slipper || kind === 'onda' ? 1 : trick === 'pierce' ? 1 : stats.pierce,
         hits: [],
         ...(kind ? { kind } : {}),
         ...(!slipper && (stats.bounce > 0 || trick === 'bounce') ? { bounces: Math.max(stats.bounce, trick === 'bounce' ? 1 : 0) } : {}),
         ...(!slipper && (stats.homing > 0 || trick === 'homing') ? { homing: HOMING_TURN } : {}),
         ...(crit ? { crit } : {}),
         ...(el ? { el } : {}),
-        ...(!slipper && kind !== 'bomba' && stats.pop > 0 ? { pop: true } : {}),
+        ...(kind === 'foguete' ? { accel: stats.shotSpeed * ROCKET_ACCEL, vmax: stats.shotSpeed * ROCKET_MAX } : {}),
+        ...(!kind || kind === 'lencol' ? (stats.pop > 0 ? { pop: true } : {}) : {}),
         ...(!slipper && stats.wobble > 0 ? { curve: i % 2 === 0 ? WOBBLE_CURVE : -WOBBLE_CURVE, flip: WOBBLE_FLIP } : {}),
       });
     });
@@ -470,6 +488,15 @@ export function moveBullets(
   };
   return bullets.filter((b) => {
     const px = b.x, py = b.y;
+    // A rocket speeds up.
+    if (b.accel && b.vmax) {
+      const sp = Math.hypot(b.vx, b.vy);
+      if (sp > 0 && sp < b.vmax) {
+        const k = Math.min(b.vmax, sp + b.accel * DT) / sp;
+        b.vx *= k;
+        b.vy *= k;
+      }
+    }
     // A weaving or curving bullet turns a little every tick.
     if (b.curve) {
       b.age = (b.age ?? 0) + 1;
@@ -560,8 +587,8 @@ function hitEnemies(state: RoomState, stats: Stats, world: ShotWorld): void {
     const target = state.enemies.find((e) =>
       !e.air && !b.hits.includes(e.id) && Math.hypot(e.x - b.x, e.y - b.y) < b.radius + radiusOf(e));
     if (!target) return true;
-    // A firecracker goes off on the first enemy it touches; its blast does the damage.
-    if (b.kind === 'bomba') {
+    // A firecracker or a rocket goes off on the first enemy it touches; its blast does the damage.
+    if (isBlast(b)) {
       explode(b, world, state.beams, () => state.nextId++);
       return false;
     }
@@ -570,10 +597,12 @@ function hitEnemies(state: RoomState, stats: Stats, world: ShotWorld): void {
       target.blockedAt = state.tick;
       return false;
     }
-    strikeEnemy(state, target, b.damage, stats, { via: 'bullet', el: b.el, crit: b.crit });
+    // A sound wave hits like a blast (it shatters ice) and shoves hard.
+    strikeEnemy(state, target, b.damage, stats, { via: b.kind === 'onda' ? 'blast' : 'bullet', el: b.el, crit: b.crit });
     landedHit(state.player, stats);
     if (stats.shock > 0) arcFrom(state, target, b.damage, stats);
-    if (stats.knock > 0 && !isBoss(target.kind)) shove(target, b.vx, b.vy, stats.knock);
+    const knock = b.kind === 'onda' ? Math.max(stats.knock, WAVE_SHOVE) : stats.knock;
+    if (knock > 0 && !isBoss(target.kind)) shove(target, b.vx, b.vy, knock);
     if (stats.split > 0) shards.push(...shardsOf(b, () => state.nextId++, target.id));
     if (b.pierce <= 0) return false;
     b.hits.push(target.id);

@@ -2,7 +2,7 @@ import { prepareHit, tickFx, type HitExtra } from './combat';
 import { PLAYER_RADIUS } from './constants';
 import { afterHurt, isMoving, slowNear, speedOf, tickPlayer } from './perks';
 import { applyMove, fireShots, hurt, landedHit, moveBullets, popShards, shardsOf, steerBullets, tickShield, tickVampire } from './sim';
-import { explode, steerBoomerangs, stepBeams, type Beam, type ShotWorld } from './shots';
+import { explode, isBlast, steerBoomerangs, stepBeams, type Beam, type ShotWorld } from './shots';
 import type { Bullet, Input, Obstacle, Player, Stats } from './types';
 
 /** Where each player starts: left and right of the arena's centre line. */
@@ -142,10 +142,15 @@ export function stepDuel(sim: DuelSim, inputs: Record<string, Input | undefined>
   const popped: DuelBullet[] = [];
   sim.bullets = moveBullets(sim.bullets, sim.obstacles, undefined, (b) => {
     const shooter = ownerOf(b);
-    if (b.kind === 'bomba' && shooter) explode(b, worldFor(sim, shooter), sim.beams, nextId, shooter.id);
+    if (isBlast(b) && shooter) explode(b, worldFor(sim, shooter), sim.beams, nextId, shooter.id);
     else if (b.pop) popped.push(...popShards(b, nextId).map((s) => ({ ...s, owner: (b as DuelBullet).owner }) as DuelBullet));
   }) as DuelBullet[];
   sim.bullets.push(...popped);
+  // Sound waves wipe the rival's bullets they roll over (other waves pass through).
+  const waves = sim.bullets.filter((b) => b.kind === 'onda');
+  if (waves.length > 0) {
+    sim.bullets = sim.bullets.filter((b) => b.kind === 'onda' || !waves.some((w) => w.owner !== b.owner && Math.hypot(b.x - w.x, b.y - w.y) < w.radius + b.radius));
+  }
   for (const p of sim.players) if (p.invuln > 0) p.invuln--;
   const shards: DuelBullet[] = [];
   sim.bullets = sim.bullets.filter((b) => {
@@ -154,11 +159,11 @@ export function stepDuel(sim: DuelSim, inputs: Record<string, Input | undefined>
       && Math.hypot(p.x - b.x, p.y - b.y) < b.radius + PLAYER_RADIUS);
     if (!target) return true;
     const shooter = ownerOf(b);
-    if (b.kind === 'bomba') {
+    if (isBlast(b)) {
       if (shooter) explode(b, worldFor(sim, shooter), sim.beams, nextId, shooter.id);
       return false;
     }
-    const landed = shooter ? strikePlayer(sim, target, shooter, b.damage, { via: 'bullet', el: b.el, crit: b.crit }) : hurt(target, b.damage, target.stats, sim);
+    const landed = shooter ? strikePlayer(sim, target, shooter, b.damage, { via: b.kind === 'onda' ? 'blast' : 'bullet', el: b.el, crit: b.crit }) : hurt(target, b.damage, target.stats, sim);
     if (landed && shooter && shooter.stats.split > 0) shards.push(...shardsOf(b, nextId, target.id).map((s) => ({ ...s, owner: b.owner }) as DuelBullet));
     // A slipper flies on and can hit again on its way back.
     if (b.kind === 'bumerangue') {

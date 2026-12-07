@@ -77,7 +77,7 @@ import {
   type ShotWorld,
 } from './shots';
 import { arcFrom, strikeEnemy, tickFx } from './combat';
-import { afterHurt, isMoving, slowNear, speedOf, tickPlayer, THORNS_DAMAGE } from './perks';
+import { afterHurt, effDamage, isMoving, slowNear, speedOf, tickPlayer, THORNS_DAMAGE } from './perks';
 import { createRng, rand } from './rng';
 import { Bullet, Dir, Enemy, EnemyKind, Hazard, Input, Obstacle, Player, RoomState, Stats } from './types';
 import { touching, navFor, actEnemies, separate, shielded, enemyShot, hitPlayer, turn } from './enemies';
@@ -216,8 +216,13 @@ export function step(state: RoomState, input: Input, stats: Stats): void {
   // A pierced enemy is no longer a target: the shot goes on to the next one.
   steerBullets(state.bullets, (b) => state.enemies.filter((e) => !e.air && !b.hits.includes(e.id)));
   state.bullets = steerBoomerangs(state.bullets, () => p);
+  const popped: Bullet[] = [];
   state.bullets = moveBullets(state.bullets, shotRects, (i, b) => { if (b.kind !== 'bomba') hitBlock(solid[i], b.damage); },
-    (b) => { if (b.kind === 'bomba') explode(b, world, state.beams, nextId); });
+    (b) => {
+      if (b.kind === 'bomba') explode(b, world, state.beams, nextId);
+      else if (b.pop) popped.push(...popShards(b, nextId));
+    });
+  state.bullets.push(...popped);
   hitEnemies(state, stats, world);
   state.beams = stepBeams(state.beams, world);
   enrage(state);
@@ -308,11 +313,11 @@ function floorWorld(state: RoomState, stats: Stats, blockers: Obstacle[]): ShotW
 /**
  * Counts the fire cooldown down and, when aiming and ready, shoots: bullets go to `out`;
  * lasers and bolts strike at once through `world` and show in `beams`. The gas beam charges
- * while the aim is held and fires, on a full charge, when it is let go. `shotCount` fans
- * every kind.
+ * while the aim is held and fires, on a full charge, when it is let go. A build's `shotCount`
+ * fans every kind; `back` and `side` add directions; `echo` repeats the shot a moment later.
  */
 export function fireShots(
-  state: { nextId: number },
+  state: { nextId: number; rng: number },
   p: Player,
   input: Input,
   stats: Stats,
@@ -325,9 +330,55 @@ export function fireShots(
   const aim = sanitise(input.aimX, input.aimY);
   const len = Math.hypot(aim.x, aim.y);
   const nextId = () => state.nextId++;
-  const fan = (base: number, fire: (angle: number) => void) => {
-    for (let i = 0; i < stats.shotCount; i++) fire(base + (i - (stats.shotCount - 1) / 2) * SPREAD);
+  const beamKind = (stats.shot === 'laser' || stats.shot === 'raio') && beams && world ? stats.shot : undefined;
+  const ttl = Math.round((stats.range / stats.shotSpeed) * TICK_RATE);
+  const kind = stats.shot === 'bomba' || stats.shot === 'bumerangue' || stats.shot === 'lencol' ? stats.shot : undefined;
+  // A slipper comes back on its own: no bounce, no homing, no weaving; it goes through what it hits.
+  const slipper = kind === 'bumerangue';
+
+  /** One shot: every direction it goes, as bullets or beams. */
+  const volley = (base: number) => {
+    const damage = effDamage(p, stats);
+    const chaotic = stats.rainbow > 0 || stats.chaosShot > 0;
+    if (chaotic) p.shots = (p.shots ?? 0) + 1;
+    // Rainbow cycles the elements shot by shot; chaos gives every shot a random trick.
+    const trick: Trick | undefined = stats.chaosShot > 0 ? TRICKS[Math.floor(rand(state) * TRICKS.length)] : undefined;
+    const el = stats.rainbow > 0 ? RAINBOW[(p.shots ?? 0) % RAINBOW.length] : trick && trick in ELEMENT_TRICK ? ELEMENT_TRICK[trick] : undefined;
+    anglesOf(base, stats).forEach((angle, i) => {
+      const crit = stats.crit > 0 && rand(state) < stats.crit;
+      const dmg = damage * (crit ? 2 : 1) * (trick === 'big' ? 1.3 : 1);
+      if (beamKind) {
+        fireBeam(beamKind, p, angle, stats, world!, beams!, nextId, owner, { damage: dmg, crit, el });
+        return;
+      }
+      out.push({
+        id: state.nextId++,
+        x: p.x,
+        y: p.y,
+        vx: Math.cos(angle) * stats.shotSpeed,
+        vy: Math.sin(angle) * stats.shotSpeed,
+        ttl,
+        radius: stats.shotSize * (trick === 'big' ? 1.8 : 1),
+        damage: dmg,
+        pierce: slipper ? 1 : trick === 'pierce' ? 1 : stats.pierce,
+        hits: [],
+        ...(kind ? { kind } : {}),
+        ...(!slipper && (stats.bounce > 0 || trick === 'bounce') ? { bounces: Math.max(stats.bounce, trick === 'bounce' ? 1 : 0) } : {}),
+        ...(!slipper && (stats.homing > 0 || trick === 'homing') ? { homing: HOMING_TURN } : {}),
+        ...(crit ? { crit } : {}),
+        ...(el ? { el } : {}),
+        ...(!slipper && kind !== 'bomba' && stats.pop > 0 ? { pop: true } : {}),
+        ...(!slipper && stats.wobble > 0 ? { curve: i % 2 === 0 ? WOBBLE_CURVE : -WOBBLE_CURVE, flip: WOBBLE_FLIP } : {}),
+      });
+    });
   };
+
+  // Eco: the repeat of the last shot comes due, from where the player stands now.
+  if (p.echo && --p.echo.t <= 0) {
+    const { ax, ay } = p.echo;
+    p.echo = undefined;
+    if (stats.echo > 0 && stats.shot !== 'botijao') volley(Math.atan2(ay, ax));
+  }
   if (stats.shot === 'botijao' && beams && world) {
     if (len > 0) {
       p.charge = Math.min(CHARGE_TICKS, (p.charge ?? 0) + 1);
@@ -338,43 +389,57 @@ export function fireShots(
     const full = (p.charge ?? 0) >= CHARGE_TICKS;
     p.charge = 0;
     if (!full || p.fireCooldown > 0) return;
-    fan(Math.atan2(p.chargeY ?? 0, p.chargeX ?? 1), (angle) => fireBeam('botijao', p, angle, stats, world, beams, nextId, owner));
+    const damage = effDamage(p, stats);
+    anglesOf(Math.atan2(p.chargeY ?? 0, p.chargeX ?? 1), stats).forEach((angle) => {
+      const crit = stats.crit > 0 && rand(state) < stats.crit;
+      fireBeam('botijao', p, angle, stats, world, beams, nextId, owner, { damage: damage * (crit ? 2 : 1), crit });
+    });
     p.fireCooldown = cooldownOf(p, stats);
     return;
   }
   // A charge left from another shot item (swapped while holding the aim) is dropped.
   if (p.charge) p.charge = 0;
   if (len === 0 || p.fireCooldown > 0) return;
-  const base = Math.atan2(aim.y, aim.x);
-  if ((stats.shot === 'laser' || stats.shot === 'raio') && beams && world) {
-    const kind = stats.shot;
-    fan(base, (angle) => fireBeam(kind, p, angle, stats, world, beams, nextId, owner));
-    p.fireCooldown = cooldownOf(p, stats);
-    return;
-  }
-  const ttl = Math.round((stats.range / stats.shotSpeed) * TICK_RATE);
-  const kind = stats.shot === 'bomba' || stats.shot === 'bumerangue' || stats.shot === 'lencol' ? stats.shot : undefined;
-  // A slipper comes back on its own: no bounce, no homing; it goes through what it hits.
-  const slipper = kind === 'bumerangue';
-  for (let i = 0; i < stats.shotCount; i++) {
-    const angle = base + (i - (stats.shotCount - 1) / 2) * SPREAD;
-    out.push({
-      id: state.nextId++,
-      x: p.x,
-      y: p.y,
-      vx: Math.cos(angle) * stats.shotSpeed,
-      vy: Math.sin(angle) * stats.shotSpeed,
-      ttl,
-      radius: stats.shotSize,
-      damage: stats.damage,
-      pierce: slipper ? 1 : stats.pierce,
-      hits: [],
-      ...(kind ? { kind } : {}),
-      ...(stats.bounce > 0 && !slipper ? { bounces: stats.bounce } : {}),
-      ...(stats.homing > 0 && !slipper ? { homing: HOMING_TURN } : {}),
-    });
-  }
+  volley(Math.atan2(aim.y, aim.x));
+  if (stats.echo > 0) p.echo = { t: ECHO_DELAY, ax: aim.x, ay: aim.y };
   p.fireCooldown = cooldownOf(p, stats);
+}
+
+/** Every direction one shot goes: the aim fanned by `shotCount`, a fan behind (back) and two single shots to the sides (side). */
+export function anglesOf(base: number, stats: Pick<Stats, 'shotCount' | 'spread' | 'back' | 'side'>): number[] {
+  const n = stats.shotCount;
+  const fan = (a: number) => Array.from({ length: n }, (_, i) => a + (i - (n - 1) / 2) * stats.spread);
+  const out = fan(base);
+  if (stats.back > 0) out.push(...fan(base + Math.PI));
+  if (stats.side > 0) out.push(base + Math.PI / 2, base - Math.PI / 2);
+  return out;
+}
+
+/** What a chaotic shot (Dado de 20 Lados) may become: a piercing, bouncing, homing, bigger or elemental shot. */
+export type Trick = 'pierce' | 'bounce' | 'homing' | 'big' | 'fire' | 'ice' | 'poison' | 'shock';
+const TRICKS: readonly Trick[] = ['pierce', 'bounce', 'homing', 'big', 'fire', 'ice', 'poison', 'shock'];
+const ELEMENT_TRICK: Partial<Record<Trick, 'fire' | 'ice' | 'poison' | 'shock'>> = { fire: 'fire', ice: 'ice', poison: 'poison', shock: 'shock' };
+/** The elements a rainbow cycles through. */
+const RAINBOW: readonly ('fire' | 'ice' | 'poison' | 'shock')[] = ['fire', 'ice', 'poison', 'shock'];
+
+/** Eco: ticks between a shot and its repeat. Wobble: how hard a bullet turns (rad/s) and how often it swaps sides (ticks). */
+export const ECHO_DELAY = 6;
+export const WOBBLE_CURVE = 3;
+export const WOBBLE_FLIP = 6;
+/** Pipoca: a bullet that ends bursts into four, flying this fast (px/s) for this long (ticks), with this share of the damage. */
+export const POP_SPEED = 110;
+export const POP_TTL = 9;
+export const POP_DAMAGE = 0.5;
+
+/** The four small shots a popping bullet bursts into at its end. */
+export function popShards(b: Bullet, nextId: () => number): Bullet[] {
+  const base = Math.atan2(b.vy, b.vx) + Math.PI / 4;
+  return [0, 1, 2, 3].map((k) => ({
+    id: nextId(), x: b.x, y: b.y,
+    vx: Math.cos(base + (k * Math.PI) / 2) * POP_SPEED, vy: Math.sin(base + (k * Math.PI) / 2) * POP_SPEED,
+    ttl: POP_TTL, radius: b.radius * 0.7, damage: b.damage * POP_DAMAGE, pierce: 0, hits: [], shard: true,
+    ...(b.el ? { el: b.el } : {}),
+  }));
 }
 
 /**
@@ -403,6 +468,15 @@ export function moveBullets(
   };
   return bullets.filter((b) => {
     const px = b.x, py = b.y;
+    // A weaving or curving bullet turns a little every tick.
+    if (b.curve) {
+      b.age = (b.age ?? 0) + 1;
+      if (b.flip && b.age % b.flip === 0) b.curve = -b.curve;
+      const c = Math.cos(b.curve * DT), s = Math.sin(b.curve * DT);
+      const vx = b.vx * c - b.vy * s;
+      b.vy = b.vx * s + b.vy * c;
+      b.vx = vx;
+    }
     b.x += b.vx * DT;
     b.y += b.vy * DT;
     b.ttl--;

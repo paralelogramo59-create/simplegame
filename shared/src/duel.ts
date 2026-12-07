@@ -1,7 +1,7 @@
 import { prepareHit, tickFx, type HitExtra } from './combat';
 import { PLAYER_RADIUS } from './constants';
 import { afterHurt, isMoving, slowNear, speedOf, tickPlayer } from './perks';
-import { applyMove, fireShots, hurt, landedHit, moveBullets, shardsOf, steerBullets, tickShield, tickVampire } from './sim';
+import { applyMove, fireShots, hurt, landedHit, moveBullets, popShards, shardsOf, steerBullets, tickShield, tickVampire } from './sim';
 import { explode, steerBoomerangs, stepBeams, type Beam, type ShotWorld } from './shots';
 import type { Bullet, Input, Obstacle, Player, Stats } from './types';
 
@@ -139,10 +139,13 @@ export function stepDuel(sim: DuelSim, inputs: Record<string, Input | undefined>
   steerBullets(sim.bullets, (b) => sim.players.filter((p) => p.id !== (b as DuelBullet).owner && p.hp > 0));
   // A slipper goes home to its shooter.
   sim.bullets = steerBoomerangs(sim.bullets, ownerOf) as DuelBullet[];
+  const popped: DuelBullet[] = [];
   sim.bullets = moveBullets(sim.bullets, sim.obstacles, undefined, (b) => {
     const shooter = ownerOf(b);
     if (b.kind === 'bomba' && shooter) explode(b, worldFor(sim, shooter), sim.beams, nextId, shooter.id);
+    else if (b.pop) popped.push(...popShards(b, nextId).map((s) => ({ ...s, owner: (b as DuelBullet).owner }) as DuelBullet));
   }) as DuelBullet[];
+  sim.bullets.push(...popped);
   for (const p of sim.players) if (p.invuln > 0) p.invuln--;
   const shards: DuelBullet[] = [];
   sim.bullets = sim.bullets.filter((b) => {

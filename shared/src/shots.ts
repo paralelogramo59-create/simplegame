@@ -1,5 +1,5 @@
 import { ROOM_H, ROOM_W, TILE } from './constants';
-import type { HitExtra } from './combat';
+import type { Element, HitExtra } from './combat';
 import type { Bullet, Obstacle, Stats } from './types';
 
 /**
@@ -187,7 +187,7 @@ export function fireBeam(
   nextId: () => number,
   owner?: string,
   /** The damage this shot really does (conditions and crits already counted) and whether it is a crit. */
-  shot: { damage?: number; crit?: boolean } = {},
+  shot: { damage?: number; crit?: boolean; el?: Element } = {},
 ): void {
   const base = shot.damage ?? stats.damage;
   const crit = shot.crit === true;
@@ -200,7 +200,7 @@ export function fireBeam(
     for (const t of world.targets) {
       if (beam.hits.includes(t.key) || !segmentHits(t, beam)) continue;
       beam.hits.push(t.key);
-      world.hit(t.key, beam.damage, false, { via: 'beam', crit });
+      world.hit(t.key, beam.damage, false, { via: 'beam', crit, el: shot.el });
     }
   };
   if (kind === 'laser' || kind === 'botijao') {
@@ -233,7 +233,7 @@ export function fireBeam(
   for (let jump = 0; target && jump <= RAIO_JUMPS + stats.chain; jump++) {
     add({ kind, x1: at.x, y1: at.y, x2: target.x, y2: target.y, width: RAIO_WIDTH, ttl: RAIO_TICKS, damage: base });
     struck.push(target.key);
-    world.hit(target.key, base, false, { via: 'beam', el: 'shock', crit });
+    world.hit(target.key, base, false, { via: 'beam', el: shot.el ?? 'shock', crit });
     at = target;
     const here: ShotTarget = target;
     target = world.targets

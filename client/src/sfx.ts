@@ -12,7 +12,7 @@ export type SoundName =
   | 'shoot' | 'enemyShoot' | 'hit' | 'enemyDie' | 'hurt' | 'pickup' | 'heart'
   | 'door' | 'bossBurst' | 'dash' | 'beep' | 'go' | 'win' | 'lose' | 'click'
   | 'enrage' | 'shield' | 'slam' | 'splat' | 'crack' | 'zap' | 'boom' | 'flame' | 'charged' | 'clang'
-  | 'coin' | 'buy' | 'clear' | 'bossDie' | 'stage';
+  | 'coin' | 'buy' | 'clear' | 'bossDie' | 'stage' | 'warn';
 
 const C5 = 523.25, E5 = 659.26, G5 = 783.99, C6 = 1046.5, E6 = 1318.5, G6 = 1568, C7 = 2093;
 
@@ -116,6 +116,11 @@ export const SOUNDS: Record<SoundName, Tone[]> = {
     { wave: 'sawtooth', from: 85, to: 210, dur: 0.55, vol: 0.1, drive: 4, filter: 'lowpass', cut: [400, 2400], spread: 25 },
     { wave: 'noise', from: 400, to: 1800, dur: 0.45, vol: 0.07, filter: 'bandpass', q: 1 },
     { wave: 'sine', from: 60, to: 90, dur: 0.5, vol: 0.12 },
+  ],
+  /** A boss starts an attack: two low pulses, so you look at it. */
+  warn: [
+    { wave: 'triangle', from: 220, to: 160, dur: 0.11, vol: 0.1 },
+    { wave: 'triangle', from: 262, to: 190, dur: 0.14, vol: 0.1, delay: 0.13 },
   ],
   /** A boss's third stage: a two-step siren over a heavy hit. */
   stage: [

@@ -84,8 +84,11 @@ const IDLE: Input = { moveX: 0, moveY: 0, aimX: 0, aimY: 0 };
 const PROGRESS_MS = 2000;
 /** Window for the second tap that confirms leaving a match. */
 const LEAVE_CONFIRM_MS = 3000;
-/** Bosses that leap (untouchable in the air, a slam on landing): drawn with the landing ring and the dash cue. */
-const LEAPERS: ReadonlySet<EnemyKind> = new Set<EnemyKind>(['ogre', 'crocodilo', 'forjador']);
+/** Ticks before a held bullet flies that it starts to pulse fast. */
+const HOLD_WARN = 14;
+/** More monster bullets than this on screen: the ones that end stop getting a spark, past MAX_SPARKS a frame. */
+const CROWDED = 60;
+const MAX_SPARKS = 3;
 /** Where a boss's stages change, as a share of its health. */
 const BOSS_STAGE_MARKS = [0.5, 0.25];
 
@@ -668,9 +671,11 @@ export class GameScene extends Phaser.Scene {
         play('clang');
       }
       if (isBoss(e.kind)) this.bossIds.add(e.id);
-      const windingUp = WINDUP_PHASE[e.kind] === e.phase;
-      if (e.kind === 'charger' || LEAPERS.has(e.kind) || e.kind === 'wogol' || e.kind === 'drowned') {
-        if (windingUp && !this.chargerWindup.has(e.id)) play('dash');
+      // A boss warns before each attack (its `tele` counts the ticks left); the others by their wind-up frame.
+      const boss = isBoss(e.kind);
+      const windingUp = boss ? (e.tele ?? 0) > 0 : WINDUP_PHASE[e.kind] === e.phase;
+      if (boss || e.kind === 'charger' || e.kind === 'wogol' || e.kind === 'drowned') {
+        if (windingUp && !this.chargerWindup.has(e.id)) play(boss ? 'warn' : 'dash');
         if (windingUp) this.chargerWindup.add(e.id);
         else this.chargerWindup.delete(e.id);
       }
@@ -688,9 +693,9 @@ export class GameScene extends Phaser.Scene {
         this.cameras.main.flash(120, 255, 90, 60).shake(320, 0.012);
         play('stage');
       }
-      // Only the big leapers (the ogre, Capetão) have a landing ring; a mud heap under the floor or a
+      // A boss in the air is leaping and has a landing ring; a mud heap under the floor or a
       // hopping chort is just see-through or a little off the ground.
-      const leaps = e.air === true && (LEAPERS.has(e.kind) || e.kind === 'chortBoss');
+      const leaps = e.air === true && boss;
       if (this.airIds.has(e.id) && !leaps) this.blast(e.x, e.y, 0xb08060);
       if (leaps) this.airIds.add(e.id);
       else this.airIds.delete(e.id);
@@ -730,6 +735,10 @@ export class GameScene extends Phaser.Scene {
       if (flash > 0) {
         body.sprite.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
         this.flashes.set(e.id, flash - 1);
+      } else if (windingUp && boss) {
+        // A boss about to attack blinks white, quickly, so it cannot be missed.
+        if (Math.floor(s.tick / 3) % 2 === 0) body.sprite.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
+        else body.sprite.setTint(0xff6060).setTintMode(Phaser.TintModes.MULTIPLY);
       } else if (windingUp) {
         body.sprite.setTint(0xff6060).setTintMode(Phaser.TintModes.MULTIPLY);
       } else {
@@ -759,12 +768,15 @@ export class GameScene extends Phaser.Scene {
     this.drawHazards(s.hazards, s.tick);
     for (const b of s.enemyBullets) {
       live.add(b.id);
+      const look = b.look ?? 'enemy';
       const body = this.bodyFor(b.id, () => {
-        const shot = makeShot(this, b.look === 'dart' ? 'dart' : 'enemy', true, (o) => this.toWorld(o));
+        const shot = makeShot(this, look, true, (o) => this.toWorld(o));
         return { sprite: shot.img, shot };
       });
+      // A bullet that hangs in place pulses, faster as the moment it flies at you gets near.
+      const pulse = b.hold ? 1 + 0.22 * Math.sin(this.time.now / (b.hold.t < HOLD_WARN ? 28 : 75)) : 1;
       // A dart is drawn as long as a shot (its hit circle is small, the dart is not).
-      placeShot(body.shot!, ROOM_OFFSET_X + b.x, b.y, b.look === 'dart' ? 1 : b.radius / ORB_RADIUS, this.time.now);
+      placeShot(body.shot!, ROOM_OFFSET_X + b.x, b.y, (look === 'dart' ? 1 : b.radius / ORB_RADIUS) * pulse, this.time.now);
     }
     const bob = Math.sin(s.tick / 6) * 1.5;
     for (const pick of s.pickups) {
@@ -782,6 +794,7 @@ export class GameScene extends Phaser.Scene {
         body.shadow?.setPosition(ROOM_OFFSET_X + pick.x, pick.y + 4);
       }
     }
+    let sparks = 0;
     for (const [id, body] of this.bodies) {
       if (live.has(id)) continue;
       if (this.enemyHp.has(id)) {
@@ -801,7 +814,8 @@ export class GameScene extends Phaser.Scene {
       }
       // A shot goes with its outline (a leftover purple outline would read as a live threat), and a spark where it ended.
       if (body.shot) {
-        puff(this, this.world, body.sprite.x, body.sprite.y, 0xffffff, 4, 5);
+        // With the screen full of bullets, only a few of the ones that end get a spark.
+        if (s.enemyBullets.length <= CROWDED || sparks++ < MAX_SPARKS) puff(this, this.world, body.sprite.x, body.sprite.y, 0xffffff, 4, 5);
         destroyShot(body.shot);
       }
       else body.sprite.destroy();

@@ -9,9 +9,7 @@ describe('boss names', () => {
     expect(BOSS_NAME.queenSlug).toBe('Rainha Lesma');
     expect(BOSS_NAME.chortBoss).toBe('Capetão');
   });
-  it('the three new bosses show their wind-up (blink, charge, breath)', () => {
-    expect(WINDUP_PHASE.necroBoss).toBe(1);
-    expect(WINDUP_PHASE.queenSlug).toBe(1);
-    expect(WINDUP_PHASE.chortBoss).toBe(4);
+  it('no boss has a wind-up phase: a boss shows its warning in its own `tele`', () => {
+    for (const kind of BOSS_KINDS) expect(WINDUP_PHASE[kind], kind).toBeUndefined();
   });
 });

@@ -16,7 +16,7 @@ export const BOSS_NAME: Partial<Record<EnemyKind, string>> = {
   golemLivros: 'Golem de Livros',
 };
 
-/** The enemy kind whose frame number of the wind-up/blink phase tells the player an attack is coming. */
+/** The enemy kind whose wind-up/blink phase tells the player an attack is coming (a boss's warning is its `tele`). */
 export const WINDUP_PHASE: Partial<Record<EnemyKind, number>> = {
-  charger: 1, ogre: 1, drowned: 1, wogol: 1, shaman: 1, necroBoss: 1, queenSlug: 1, chortBoss: 4, crocodilo: 1, forjador: 1,
+  charger: 1, drowned: 1, wogol: 1, shaman: 1,
 };

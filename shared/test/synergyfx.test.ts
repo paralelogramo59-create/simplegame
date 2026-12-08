@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  createRoom, spawnEnemy, step, computeStats, DEFAULT_STATS, CHARGE_TICKS, GAS_TICKS, ROOM_W, ROOM_H, TILE, KILL_HEAL_EVERY,
+  createRoom, spawnEnemy, step, computeStats, DEFAULT_STATS, CHARGE_TICKS, GAS_TICKS, ROOM_W, ROOM_H, TILE, KILL_HEAL_EVERY, SYNERGIES,
   type Input, type ItemId, type RoomState, type Stats,
 } from '../src/index';
 
@@ -165,5 +165,25 @@ describe('luck and kill coins', () => {
       return coins;
     };
     expect(run(4)).toBeGreaterThan(run(0) * 1.3);
+  });
+});
+
+describe('synergies whose text once promised more than they did', () => {
+  const applied = (id: string): Stats => {
+    const stats = { ...DEFAULT_STATS };
+    SYNERGIES.find((x) => x.id === id)!.apply!(stats);
+    return stats;
+  };
+  it('Saúde de Ferro: more time invulnerable after a hit', () => {
+    expect(applied('saudeDeFerro').iframes).toBe(DEFAULT_STATS.iframes + 6);
+  });
+  it('Mira Longa: more range', () => {
+    expect(applied('miraLonga').range).toBe(DEFAULT_STATS.range + 20);
+  });
+  it('Mente Zen and Combustível: the 10% they say, always', () => {
+    for (const id of ['menteZen', 'combustivel']) {
+      expect(applied(id).damage, id).toBeCloseTo(DEFAULT_STATS.damage * 1.1, 6);
+      expect(SYNERGIES.find((x) => x.id === id)!.text, id).toContain('10%');
+    }
   });
 });

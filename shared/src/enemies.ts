@@ -519,10 +519,14 @@ export function hitPlayer(state: RoomState, stats: Stats): void {
   state.enemyBullets = state.enemyBullets.filter((b) => {
     const d = Math.hypot(b.x - p.x, b.y - p.y);
     if (d >= b.radius + PLAYER_RADIUS) {
-      // A close call: it passes near without touching (counted once per bullet).
-      if (grazing && !b.grazed && d < grazeReach(b.radius)) {
-        b.grazed = true;
-        grazed(state, stats);
+      // A close call: it passes near without touching, counted once per bullet when it leaves the ring
+      // (a bullet that goes on to hit was no close call).
+      if (grazing && !b.grazed) {
+        if (d < grazeReach(b.radius)) b.near = true;
+        else if (b.near) {
+          b.grazed = true;
+          grazed(state, stats);
+        }
       }
       return true;
     }

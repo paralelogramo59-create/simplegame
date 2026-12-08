@@ -73,6 +73,8 @@ export interface HurtEffects {
   freezeMonsters(ticks: number): void;
   nextId(): number;
   proc?(name: string): void;
+  /** A duel: no burst of speed after a hit, since the phone predicts its own movement and the server must not move it. */
+  duel?: boolean;
 }
 
 /** A ring of player bullets around `p`. */
@@ -104,7 +106,7 @@ export function afterHurt(p: Player, stats: Stats, fx: HurtEffects): void {
   }
   if (stats.eraser > 0 || revived) fx.eraseBullets();
   if (stats.whistle > 0 || revived) fx.freezeMonsters(WHISTLE_TICKS);
-  if (stats.panic > 0) p.panic = PANIC_TICKS;
+  if (stats.panic > 0 && !fx.duel) p.panic = PANIC_TICKS;
 }
 
 /** Câmera Lenta: a monster bullet that comes within SLOW_AURA of the player loses speed, once. */
@@ -114,6 +116,10 @@ export function slowNear(bullets: Bullet[], p: { x: number; y: number }): void {
     b.slowed = true;
     b.vx *= SLOW_FACTOR;
     b.vy *= SLOW_FACTOR;
+    // A bullet still held in place flies off slower too, and a rocket tops out lower.
+    if (b.hold) b.hold.speed *= SLOW_FACTOR;
+    if (b.vmax) b.vmax *= SLOW_FACTOR;
+    if (b.accel) b.accel *= SLOW_FACTOR;
   }
 }
 

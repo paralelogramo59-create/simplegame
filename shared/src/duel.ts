@@ -1,8 +1,8 @@
 import { prepareHit, tickFx, type HitExtra } from './combat';
-import { PLAYER_RADIUS } from './constants';
+import { DUEL_HIT_CAP, PLAYER_RADIUS } from './constants';
 import { ORBIT_BODY, ORBIT_DAMAGE, ORBIT_REPEAT, orbitPoints } from './floorperks';
 import { afterHurt, isMoving, speedOf, tickPlayer } from './perks';
-import { applyMove, fireShots, hurt, landedHit, moveBullets, popShards, shardsOf, steerBullets, tickShield, tickVampire } from './sim';
+import { applyMove, fireShots, hurt, landedHit, moveBullets, popShards, shardsOf, steerBullets, tickShield, tickVampire, tryRevive } from './sim';
 import { explode, isBlast, steerBoomerangs, stepBeams, type Beam, type ShotWorld } from './shots';
 import type { Bullet, Input, Obstacle, Player, Stats } from './types';
 
@@ -85,7 +85,7 @@ function worldFor(sim: DuelSim, shooter: DuelPlayer): ShotWorld {
  */
 function strikePlayer(sim: DuelSim, target: DuelPlayer, shooter: DuelPlayer, damage: number, extra: HitExtra): boolean {
   const prepared = prepareHit(target, (target.fx ??= {}), damage, shooter.stats, extra, { duel: true });
-  const landed = hurt(target, prepared.damage, target.stats, sim);
+  const landed = hurt(target, Math.min(prepared.damage, DUEL_HIT_CAP), target.stats, sim);
   if (landed) {
     prepared.commit();
     landedHit(shooter, shooter.stats);
@@ -93,13 +93,17 @@ function strikePlayer(sim: DuelSim, target: DuelPlayer, shooter: DuelPlayer, dam
   return landed;
 }
 
-/** Burn and poison cost a duelist health a whole half heart at a time, without a new invulnerability or a thought for armor. */
+/**
+ * Burn and poison cost a duelist health a whole half heart at a time, without a new invulnerability or a
+ * thought for armor; a come-back from the dead still saves them from it.
+ */
 function dotHurt(p: DuelPlayer, damage: number): void {
   p.dot = (p.dot ?? 0) + damage;
   const whole = Math.floor(p.dot);
   if (whole <= 0) return;
   p.dot -= whole;
   p.hp = Math.max(0, p.hp - whole);
+  tryRevive(p, p.stats);
 }
 
 /**
@@ -138,9 +142,11 @@ export function stepDuel(sim: DuelSim, inputs: Record<string, Input | undefined>
     tickPlayer(p, input ? isMoving(input.moveX, input.moveY) : false);
     if (p.fx) {
       tickFx(p.fx, (d) => dotHurt(p, d));
+      // A come-back from the dead (in dotHurt) wipes the statuses.
+      const fx = p.fx;
       // Frozen: cannot shoot. Slowed by ice: the gun reloads at half pace (movement is never touched: the phone predicts it).
-      if ((p.fx.frozen ?? 0) > 0) p.fireCooldown = Math.max(p.fireCooldown, 2);
-      else if ((p.fx.ice ?? 0) > 0 && sim.tick % 2 === 0 && p.fireCooldown > 0) p.fireCooldown++;
+      if (fx && (fx.frozen ?? 0) > 0) p.fireCooldown = Math.max(p.fireCooldown, 2);
+      else if (fx && (fx.ice ?? 0) > 0 && sim.tick % 2 === 0 && p.fireCooldown > 0) p.fireCooldown++;
     }
   }
   for (const p of sim.players) {
@@ -206,6 +212,7 @@ export function stepDuel(sim: DuelSim, inputs: Record<string, Input | undefined>
       bullets: (list) => { for (const b of list) sim.bullets.push({ ...b, owner: p.id }); },
       eraseBullets: () => { sim.bullets = sim.bullets.filter((b) => b.owner === p.id); },
       freezeMonsters: () => {},
+      duel: true,
       nextId: () => sim.nextId++,
     });
   }

@@ -130,7 +130,7 @@ export const SYNERGIES: Synergy[] = [
   syn('blindado', 'Blindado', up, ['armor', 'iframes'], 'Capacete, colete e atitude.', 'Mais tempo sem poder ser machucado depois de um golpe', plus('iframes', 4)),
   syn('raspando', 'Passou Raspando', up, ['dodge', 'graze'], 'Quase! Mas é só quase.', 'Desviar e raspar nos tiros inimigos andam juntos', plus('dodge', 0.05)),
   syn('cameraLentaRaspao', 'Raspão em Câmera Lenta', up, ['slowBullets', 'graze'], 'Dá pra contar os gominhos do tiro.', 'Tiros lentos demoram mais perto de você e rendem mais raspões'),
-  syn('menteZen', 'Mente Zen', up, ['still', 'slowBullets'], 'Respira. A bala é que se preocupa.', 'Parado com os tiros inimigos lentos: bate 10% mais forte', times('damage', 1.1)),
+  syn('menteZen', 'Mente Zen', up, ['still', 'slowBullets'], 'Respira. A bala é que se preocupa.', 'Bate 10% mais forte', times('damage', 1.1)),
   syn('calmaDesespero', 'Calma que eu me Desespero', down, ['panic', 'still'], 'Parar ou correr? Os dois não dá.', 'Um bônus pede você parado e o outro pede você correndo'),
   syn('equilibrioImpossivel', 'Equilíbrio Impossível', down, ['fullHp', 'lowHp'], 'Vida cheia e vida pela metade? Escolhe.', 'Um bônus pede a vida cheia e o outro pede um coração só'),
   syn('espinhoDeLonge', 'Espinho de Longe', down, ['thorns', 'knock'], 'Empurrou o monstro. O espinho não alcança.', 'Empurrar os monstros mantém eles longe dos seus espinhos'),
@@ -162,11 +162,11 @@ export const SYNERGIES: Synergy[] = [
   syn('rajadaEmDobro', 'Rajada em Dobro', up, ['fast', 'echo'], 'Tá-tá-tá-tá... e o eco.', 'Atirando muito rápido, o eco enche a tela de tiros'),
   syn('peLigeiro', 'Pé Ligeiro', up, ['quick', 'dodge'], 'Quando vê, já passou.', 'Andando rápido, desvia melhor', plus('dodge', 0.05)),
   syn('fugaVeloz', 'Fuga Veloz', up, ['quick', 'panic'], 'Levou o golpe? Sumiu.', 'Ao levar um golpe, a corrida fica ainda mais rápida'),
-  syn('saudeDeFerro', 'Saúde de Ferro', up, ['tanky', 'fullHp'], 'Com tanta vida, é fácil estar cheio.', 'Com muitos corações, a vida cheia dura mais e o bônus fica'),
+  syn('saudeDeFerro', 'Saúde de Ferro', up, ['tanky', 'fullHp'], 'Com tanta vida, é fácil estar cheio.', 'Depois de levar um tiro, fica um pouco mais de tempo invulnerável', plus('iframes', 6)),
   syn('gordoDemais', 'Gordo Demais', down, ['tanky', 'lowHp'], 'Com tanta vida, quando é que fica crítico?', 'Com muitos corações, é difícil chegar a um coração só: o bônus quase nunca vale'),
   syn('cascaGrossa', 'Casca Grossa', up, ['tanky', 'thorns'], 'Aguenta e devolve.', 'Muitos corações e espinhos: aguenta o contato e devolve'),
   syn('laserDeLonge', 'Laser de Longe', up, ['far', 'laser'], 'Daqui eu pego até o vizinho.', 'O laser alcança mais longe'),
-  syn('miraLonga', 'Mira Longa', up, ['far', 'homing'], 'Vê de longe e vai até lá.', 'Tiros que fazem curva acham alvos mais longe'),
+  syn('miraLonga', 'Mira Longa', up, ['far', 'homing'], 'Vê de longe e vai até lá.', 'Os tiros vão mais longe (alcance +20)', plus('range', 20)),
   syn('compraCerta', 'Compra Certa', up, ['reveal', 'discount'], 'Sabe onde fica a loja e paga menos.', 'Com o mapa inteiro e desconto, a loja é achada fácil e fica mais barata'),
 
   // ── More ways for the older mechanics to meet others ──
@@ -241,7 +241,7 @@ export const SYNERGIES: Synergy[] = [
 
   // ── Rocket ──
   syn('petComAlcool', 'Pet com Álcool', up, ['foguete', 'fire'], 'Combustível de verdade. Cuidado.', 'A explosão do foguete queima os monstros'),
-  syn('combustivel', 'Combustível', up, ['foguete', 'oil'], 'Óleo no foguete: mais explosão.', 'O foguete explode mais forte e dá combustão', times('damage', 1.1)),
+  syn('combustivel', 'Combustível', up, ['foguete', 'oil'], 'Óleo no foguete: mais explosão.', 'O foguete explode 10% mais forte (com fogo junto, vira combustão)', times('damage', 1.1)),
   syn('missil', 'Míssil', up, ['foguete', 'homing'], 'O foguete acha o monstro sozinho.', 'O foguete faz curva até o monstro mais perto'),
   syn('coiceDoFoguete', 'Coice do Foguete', up, ['foguete', 'knock'], 'Empurra todo mundo pra longe.', 'A explosão do foguete empurra os monstros'),
   syn('fogueteQueEstoura', 'Estoura Primeiro, Foguete', down, ['foguete', 'pierce'], 'O foguete explode no primeiro.', 'O foguete explode no primeiro monstro: atravessar não serve'),

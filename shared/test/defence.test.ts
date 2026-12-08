@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   createRoom, spawnEnemy, step, hurt, createDuel, stepDuel, effDamage, DEFAULT_STATS, INVULN_TICKS,
-  REVIVE_HP, REVIVE_INVULN, NOVA_SHOTS, PANIC_BOOST, STILL_TICKS, ARMOR_MAX, ENEMY_SHOT_SPEED,
+  REVIVE_HP, REVIVE_INVULN, NOVA_SHOTS, PANIC_BOOST, STILL_TICKS, ARMOR_MAX, ENEMY_SHOT_SPEED, REACTION, blastAt, slowNear,
   type Input, type Player, type RoomState, type Stats,
 } from '../src/index';
 
@@ -105,6 +105,18 @@ describe('triggers after a hit (floor)', () => {
     step(room, idle, stats({ whistle: 1 }));
     expect(e.x).toBe(x);
   });
+  it('a whistle leaves the monsters frozen (not the bosses), so a blast shatters them', () => {
+    const room = quiet();
+    const e = spawnEnemy(room, 'orc', 40, 40);
+    const boss = spawnEnemy(room, 'ogre', 200, 40);
+    room.events = [];
+    bulletAtPlayer(room);
+    step(room, idle, stats({ whistle: 1 }));
+    expect(e.fx?.frozen ?? 0).toBeGreaterThan(30);
+    expect(boss.fx?.frozen ?? 0).toBe(0);
+    blastAt(room, e.x, e.y, 1, stats({ whistle: 1 }));
+    expect(room.events).toContainEqual(expect.objectContaining({ t: 'react', name: REACTION.shatter }));
+  });
   it('panic makes the player faster for a while after a hit', () => {
     const room = quiet();
     const s = stats({ panic: 1 });
@@ -129,6 +141,14 @@ describe('triggers after a hit (floor)', () => {
     expect(room.enemyBullets[0].vx).toBeCloseTo(-ENEMY_SHOT_SPEED * 0.6, 5);
     step(room, idle, stats({ slowBullets: 1 }));
     expect(room.enemyBullets[0].vx).toBeCloseTo(-ENEMY_SHOT_SPEED * 0.6, 5);
+  });
+  it('slow bullets also slow a bullet still held in place (it flies off slower) and a rocket (it tops out lower)', () => {
+    const held = { id: 1, x: 100, y: 70, vx: 0, vy: 0, ttl: 99, radius: 3, damage: 1, pierce: 0, hits: [], hold: { t: 20, speed: 75 } };
+    const rocket = { id: 2, x: 101, y: 70, vx: 40, vy: 0, ttl: 99, radius: 3, damage: 1, pierce: 0, hits: [], accel: 100, vmax: 120 };
+    slowNear([held, rocket], { x: 100, y: 70 });
+    expect(held.hold.speed).toBeCloseTo(45, 5);
+    expect(rocket.vmax).toBeCloseTo(72, 5);
+    expect(rocket.accel).toBeCloseTo(60, 5);
   });
 });
 

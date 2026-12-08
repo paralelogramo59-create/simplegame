@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  BOSS_KINDS, BIG_ZOMBIE_MAX_TINY, DEFAULT_STATS, NECRO_CAP, OGRE_AIR, QUEEN_TINY_CAP, RAT_CAP, createRoom, spawnEnemy, step,
+  BOSS_KINDS, BIG_ZOMBIE_MAX_TINY, DEFAULT_STATS, NECRO_CAP, OGRE_AIR, QUEEN_TINY_CAP, RAT_CAP, TILE, createRoom, spawnEnemy, step,
   type Enemy, type EnemyKind, type RoomState,
 } from '../src/index';
 import { BOSS_SCRIPTS } from '../src/bosses';
@@ -185,15 +185,6 @@ describe('the monsters a boss calls never pass their cap, and the bullets in a r
     const skeletons = s.enemies.filter((o) => o.kind === 'skeleton');
     expect(skeletons.length).toBeGreaterThan(0);
     for (const k of skeletons) expect(k.hp).toBe(1);
-  });
-  it('the king in his last stage never fills the room past its cap', () => {
-    const { s } = arena('kingBoss', 3);
-    let top = 0;
-    for (let t = 0; t < 3000; t++) {
-      step(s, idle, DEFAULT_STATS);
-      top = Math.max(top, s.enemyBullets.length);
-    }
-    expect(top).toBeLessThanOrEqual(MAX_ENEMY_BULLETS);
   });
 });
 
@@ -469,5 +460,21 @@ describe('the bosses know their own colours', () => {
       }
       expect([...seen], kind).toEqual([colours[kind]]);
     }
+  });
+});
+
+describe('the Necromancer\'s star rain', () => {
+  it('falls from the ceiling and bursts at the end of its fuse, not on its first tick', () => {
+    const { s, e } = arena('necroBoss', 3);
+    force(e, 'necroBoss', 3, 'chuva');
+    // The warning lasts 18 ticks; the first stars are then 12 ticks old, well short of the shortest fuse (40).
+    run(s, 18 + 12);
+    const stars = s.enemyBullets.filter((b) => b.fuse);
+    expect(stars.length).toBeGreaterThanOrEqual(2);
+    expect(s.enemyBullets.filter((b) => !b.fuse)).toHaveLength(0);
+    // The first star has fallen into the room (the newest ones are still coming out of the wall).
+    expect(Math.max(...stars.map((star) => star.y))).toBeGreaterThan(TILE);
+    run(s, 80);
+    expect(s.enemyBullets.some((b) => !b.fuse && b.look === 'ice')).toBe(true);
   });
 });

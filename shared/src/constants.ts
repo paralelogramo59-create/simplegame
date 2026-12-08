@@ -77,11 +77,11 @@ export const FIRE_DAMAGE = 2;
 export const OGRE_DASH_SPEED = 140;
 /**
  * Ticks in the air (the takeoff tick counts). Its shadow chases the player at OGRE_AIR_SPEED,
- * slower than any build walks, and stops for the last OGRE_AIR_LOCK ticks: a player who
- * moves away always gets out from under it.
+ * slower than any build walks (the speed cap's floor is 40), and stops for the last OGRE_AIR_LOCK
+ * ticks: a player who moves away always gets out from under it.
  */
 export const OGRE_AIR = 30;
-export const OGRE_AIR_SPEED = 45;
+export const OGRE_AIR_SPEED = 38;
 export const OGRE_AIR_LOCK = 10;
 export const SLAM_RADIUS = 16;
 export const SLAM_DAMAGE = 2;
@@ -212,6 +212,8 @@ export const HOMING_RANGE = 80;
 export const DODGE_GRACE = 12;
 export const REVIVE_HP = 2;
 export const REVIVE_INVULN = 90;
+/** One hit takes at most this much from a duelist, whatever the marks and reactions did to it: a fighter with the starting health is never knocked out by a single hit. */
+export const DUEL_HIT_CAP = 4;
 /** Escudo: ticks without being hit before the shield comes back. */
 export const SHIELD_RECHARGE = 240;
 /** Vampiro: landed hits per half heart healed, and at most one heal per VAMPIRE_COOLDOWN ticks. */

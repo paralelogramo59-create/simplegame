@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { createRoom, DEFAULT_STATS, ROOM_H, ROOM_W, TILE, ENEMY_SHOT_RADIUS, ENEMY_SHOT_RANGE, TICK_RATE, type RoomState } from '../src/index';
-import { MAX_ENEMY_BULLETS, aimOf, fan, rain, ring, shot, stepEnemyBullets, wall } from '../src/patterns';
+import { createRoom, DEFAULT_STATS, PLAYER_RADIUS, ROOM_H, ROOM_W, TILE, ENEMY_SHOT_RADIUS, ENEMY_SHOT_RANGE, TICK_RATE, type RoomState } from '../src/index';
+import { EDGE_SPAWN, MAX_ENEMY_BULLETS, aimOf, fan, rain, ring, shot, stepEnemyBullets, wall } from '../src/patterns';
 
 /** An empty room with the player tucked in the top-left corner, out of the way. */
 const room = (): RoomState => {
@@ -63,7 +63,7 @@ describe('shapes', () => {
     for (const b of bullets) {
       expect(b.vx).toBeCloseTo(50, 6);
       expect(b.vy).toBeCloseTo(0, 6);
-      expect(b.x).toBeLessThan(TILE + 4);
+      expect(b.x).toBe(EDGE_SPAWN);
       expect(Math.abs(b.y - 60)).toBeGreaterThanOrEqual(20);
     }
     // Spaced evenly all down the room except across the hole.
@@ -79,8 +79,52 @@ describe('shapes', () => {
     expect(s.enemyBullets.map((b) => b.x)).toEqual([60, 100, 180]);
     for (const b of s.enemyBullets) {
       expect(b.vy).toBeCloseTo(50, 6);
-      expect(b.y).toBeLessThan(TILE + 4);
+      expect(b.y).toBe(EDGE_SPAWN);
     }
+  });
+});
+
+describe('bullets born in a wall', () => {
+  /** The nearest a player can stand to the top wall. */
+  const hugging = (s: RoomState, x: number) => { s.player.x = x; s.player.y = TILE + PLAYER_RADIUS; };
+  it('come out of it instead of dying there, and the walls count once they are inside', () => {
+    const s = room();
+    const b = shot(s, { x: 120, y: EDGE_SPAWN }, Math.PI / 2, { speed: 48, r: 4 })!;
+    expect(b.emerge).toBe(true);
+    run(s, 4);
+    expect(s.enemyBullets).toHaveLength(1);
+    run(s, 30);
+    expect(s.enemyBullets[0].emerge).toBeUndefined();
+    expect(s.enemyBullets[0].y).toBeGreaterThan(TILE);
+    // Fired from the middle of the room, a bullet is not "born in a wall".
+    expect(shot(s, middle, 0, { speed: 40 })!.emerge).toBeUndefined();
+  });
+  it('rain hits a player pressed against the wall right under it', () => {
+    const s = room();
+    hugging(s, 120);
+    rain(s, [120], { speed: 48, r: 3 });
+    expect(s.enemyBullets).toHaveLength(1);
+    let reached = false;
+    for (let i = 0; i < 40 && !reached; i++) {
+      stepEnemyBullets(s, []);
+      const b = s.enemyBullets[0];
+      reached = b !== undefined && Math.hypot(b.x - s.player.x, b.y - s.player.y) < b.radius + PLAYER_RADIUS;
+    }
+    expect(reached).toBe(true);
+  });
+  it('a wall of bullets drops none of its bullets when the player stands at its edge', () => {
+    const open = room();
+    wall(open, 'down', [], 0, 14, { speed: 50 });
+    const pressed = room();
+    hugging(pressed, 120);
+    wall(pressed, 'down', [], 0, 14, { speed: 50 });
+    expect(pressed.enemyBullets).toHaveLength(open.enemyBullets.length);
+  });
+  it('a bullet fired outward from a wall never comes back in', () => {
+    const s = room();
+    shot(s, { x: 120, y: EDGE_SPAWN }, -Math.PI / 2, { speed: 48, r: 3 });
+    run(s, 200);
+    expect(s.enemyBullets).toHaveLength(0);
   });
 });
 

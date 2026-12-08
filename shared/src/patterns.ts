@@ -47,6 +47,13 @@ export const aimOf = (from: Point, to: Point): number => Math.atan2(to.y - from.
 /** A bullet never appears on top of the player: no one can dodge what is born inside them. */
 const SPAWN_CLEARANCE = 4;
 
+/**
+ * How far from the room's edge (px) the bullets of a wall or of rain are born: inside the wall, so they come
+ * out of it, and far enough that a player pressed against the wall cannot be inside one at its birth (and so
+ * does not escape them by standing there).
+ */
+export const EDGE_SPAWN = 6;
+
 /** Fires one monster bullet; null when the room already holds the most it keeps or the player stands where it would appear. */
 export function shot(state: RoomState, from: Point, angle: number, spec: ShotSpec): Bullet | null {
   if (state.enemyBullets.length >= MAX_ENEMY_BULLETS) return null;
@@ -66,6 +73,7 @@ export function shot(state: RoomState, from: Point, angle: number, spec: ShotSpe
     pierce: 0,
     hits: [],
   };
+  if (from.x < TILE + radius || from.x > ROOM_W - TILE - radius || from.y < TILE + radius || from.y > ROOM_H - TILE - radius) b.emerge = true;
   if (spec.look) b.look = spec.look;
   if (spec.accel && spec.vmax) { b.accel = spec.accel; b.vmax = spec.vmax; }
   if (spec.curve) { b.curve = spec.curve; if (spec.flip) b.flip = spec.flip; }
@@ -105,15 +113,15 @@ export function wall(state: RoomState, dir: WallDir, holes: number[], holeW: num
   for (let at = lo; at < hi; at += spacing) {
     if (holes.some((h) => Math.abs(at - h) < holeW / 2)) continue;
     const from = across
-      ? { x: at, y: dir === 'down' ? TILE + 2 : ROOM_H - TILE - 2 }
-      : { x: dir === 'right' ? TILE + 2 : ROOM_W - TILE - 2, y: at };
+      ? { x: at, y: dir === 'down' ? EDGE_SPAWN : ROOM_H - EDGE_SPAWN }
+      : { x: dir === 'right' ? EDGE_SPAWN : ROOM_W - EDGE_SPAWN, y: at };
     shot(state, from, angle, { ...spec, range: spec.range ?? crossing });
   }
 }
 
 /** Bullets falling from the top of the room at each of the x positions. */
 export function rain(state: RoomState, xs: number[], spec: ShotSpec): void {
-  for (const x of xs) shot(state, { x, y: TILE + 2 }, Math.PI / 2, { ...spec, range: spec.range ?? ROOM_H });
+  for (const x of xs) shot(state, { x, y: EDGE_SPAWN }, Math.PI / 2, { ...spec, range: spec.range ?? ROOM_H });
 }
 
 /**

@@ -1,0 +1,92 @@
+import { describe, expect, it } from 'vitest';
+import {
+  BURN_EVERY, DEFAULT_STATS, DUEL_HIT_CAP, REVIVE_HP, createDuel, stepDuel,
+  type DuelSim, type Input, type Stats,
+} from '../src/index';
+
+const idle: Input = { moveX: 0, moveY: 0, aimX: 0, aimY: 0 };
+const duel = (a: Partial<Stats>, b: Partial<Stats> = {}): DuelSim => {
+  const sim = createDuel([{ id: 'a', stats: { ...DEFAULT_STATS, ...a } }, { id: 'b', stats: { ...DEFAULT_STATS, ...b } }]);
+  sim.obstacles = [];
+  sim.players[0].x = 100; sim.players[0].y = 72;
+  sim.players[1].x = 150; sim.players[1].y = 72;
+  return sim;
+};
+const player = (sim: DuelSim, id: string) => sim.players.find((p) => p.id === id)!;
+const run = (sim: DuelSim, n: number, inputs: Record<string, Input> = {}) => { for (let i = 0; i < n && !sim.over; i++) stepDuel(sim, inputs); };
+/** A bullet from `owner` right beside `target`, flying into it. */
+const shoot = (sim: DuelSim, owner: string, target: string, damage: number) => {
+  const t = player(sim, target);
+  sim.bullets.push({ id: sim.nextId++, owner, x: t.x - 6, y: t.y, vx: 140, vy: 0, ttl: 10, radius: 2, damage, pierce: 0, hits: [] });
+};
+
+describe('freezing a duelist', () => {
+  it('a wet, icy build cannot keep the rival from ever shooting again', () => {
+    const sim = duel({ wet: 1, ice: 1 });
+    let frozenTicks = 0, rivalShots = 0;
+    const seen = new Set<number>();
+    for (let i = 0; i < 240 && !sim.over; i++) {
+      stepDuel(sim, { a: { ...idle, aimX: 1 }, b: { ...idle, aimX: -1 } });
+      if ((player(sim, 'b').fx?.frozen ?? 0) > 0) frozenTicks++;
+      for (const bullet of sim.bullets) if (bullet.owner === 'b' && !seen.has(bullet.id)) { seen.add(bullet.id); rivalShots++; }
+    }
+    expect(frozenTicks).toBeGreaterThan(0);
+    expect(frozenTicks).toBeLessThan(240);
+    expect(rivalShots).toBeGreaterThan(0);
+  });
+});
+
+describe('one hit on a duelist', () => {
+  it('never takes more than DUEL_HIT_CAP, however the reactions multiply it', () => {
+    // Wet plus shock is a short circuit (x2.5): 3.2 would be 8, more than a whole starting health bar.
+    const sim = duel({ damage: 3.2, wet: 1, shock: 1 });
+    expect(player(sim, 'b').hp).toBe(DEFAULT_STATS.maxHp);
+    shoot(sim, 'a', 'b', 3.2);
+    run(sim, 1);
+    expect(player(sim, 'b').hp).toBe(DEFAULT_STATS.maxHp - DUEL_HIT_CAP);
+    expect(sim.over).toBe(false);
+  });
+  it('does not touch a hit that was already below the cap', () => {
+    const sim = duel({});
+    shoot(sim, 'a', 'b', 1);
+    run(sim, 1);
+    expect(player(sim, 'b').hp).toBe(DEFAULT_STATS.maxHp - 1);
+  });
+});
+
+describe('burn and poison against a come-back from the dead', () => {
+  it('a duelist who would burn to death comes back instead, clean of the burn', () => {
+    const sim = duel({}, { revive: 1 });
+    const b = player(sim, 'b');
+    b.hp = 1;
+    b.dot = 0.5;
+    b.fx = { burn: BURN_EVERY, poison: 90, poisonN: 2 };
+    run(sim, 1);
+    expect(sim.over).toBe(false);
+    expect(b.revived).toBe(true);
+    expect(b.hp).toBe(REVIVE_HP);
+    expect(b.fx).toBeUndefined();
+    run(sim, 150);
+    expect(sim.over).toBe(false);
+    expect(b.hp).toBe(REVIVE_HP);
+  });
+  it('without a come-back the same burn is a knockout', () => {
+    const sim = duel({}, {});
+    const b = player(sim, 'b');
+    b.hp = 1;
+    b.dot = 0.5;
+    b.fx = { burn: BURN_EVERY };
+    run(sim, 1);
+    expect(sim.over).toBe(true);
+    expect(sim.winner).toBe('a');
+  });
+});
+
+describe('a burst of speed after a hit', () => {
+  it('is for the floor: in a duel the phone predicts its own movement, so the server never speeds anyone up', () => {
+    const sim = duel({}, { panic: 1 });
+    shoot(sim, 'a', 'b', 1);
+    run(sim, 2);
+    expect(player(sim, 'b').panic ?? 0).toBe(0);
+  });
+});

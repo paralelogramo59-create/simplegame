@@ -1,4 +1,10 @@
-import type { FloorState, RoomKind } from '@simplegame/shared';
+import { priceOf, type FloorState, type RoomKind, type Stats } from '@simplegame/shared';
+
+/** What a pickup on offer really costs this player, as its tag shows it: coins are cheaper with a discount, hearts never are. */
+export function priceShown(stats: Stats, pick: { price?: number; pay?: 'coin' | 'heart' }): { amount: number; pay: 'coin' | 'heart' } | undefined {
+  if (pick.price === undefined) return undefined;
+  return pick.pay === 'heart' ? { amount: pick.price, pay: 'heart' } : { amount: priceOf(stats, pick.price), pay: 'coin' };
+}
 
 export interface MinimapCell {
   gx: number;

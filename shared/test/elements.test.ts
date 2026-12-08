@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  DEFAULT_STATS, prepareHit, tickFx, BURN_TICKS, BURN_EVERY, BURN_DAMAGE, POISON_MAX, REACTION, REACT_COOLDOWN, FREEZE_TICKS,
+  DEFAULT_STATS, prepareHit, tickFx, BURN_TICKS, BURN_EVERY, BURN_DAMAGE, POISON_MAX, REACTION, REACT_COOLDOWN, FREEZE_TICKS, THAW_TICKS,
   type Fx, type SimEvent, type Stats,
 } from '../src/index';
 
@@ -147,5 +147,28 @@ describe('reactions', () => {
   });
   it('a bolt carries shock of its own', () => {
     expect(hit({}, { wet: 50 }, 1, { el: 'shock' }).dmg).toBeCloseTo(2.5);
+  });
+});
+
+describe('thawing', () => {
+  const frozen = (): Fx => ({ frozen: 2 });
+  it('a body that has just thawed cannot be frozen again until THAW_TICKS have passed', () => {
+    const fx = frozen();
+    tickFx(fx, () => {});
+    tickFx(fx, () => {});
+    expect(fx.frozen).toBe(0);
+    expect(fx.thaw).toBe(THAW_TICKS);
+    // Wet plus ice would freeze it on the spot, but it has only just thawed.
+    hit({ ice: 1, wet: 1 }, fx);
+    expect(fx.frozen ?? 0).toBe(0);
+    for (let i = 0; i < THAW_TICKS; i++) tickFx(fx, () => {});
+    expect(fx.thaw).toBe(0);
+    hit({ ice: 1, wet: 1 }, fx);
+    expect(fx.frozen).toBeGreaterThan(0);
+  });
+  it('freezing one that is still frozen does not start the thaw clock', () => {
+    const fx: Fx = { frozen: 30 };
+    tickFx(fx, () => {});
+    expect(fx.thaw ?? 0).toBe(0);
   });
 });

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { DEFAULT_STATS, computeStats, createFloor, enterRoom } from '@simplegame/shared';
-import { minimapAlpha, minimapCells, minimapLinks } from '../src/hud';
+import { DEFAULT_STATS, SHOP_ITEM_PRICE, computeStats, createFloor, enterRoom } from '@simplegame/shared';
+import { minimapAlpha, minimapCells, minimapLinks, priceShown } from '../src/hud';
 
 describe('minimapCells', () => {
   it('shows the start room and its neighbours on a new floor', () => {
@@ -60,5 +60,20 @@ describe('minimapAlpha', () => {
     expect(minimapAlpha([{ x: 120, y: 72 }])).toBe(0.85);
     expect(minimapAlpha([{ x: 120, y: 72 }, { x: 200, y: 40 }])).toBe(0.25);
     expect(minimapAlpha([{ x: 200, y: 90 }])).toBe(0.85);
+  });
+});
+
+describe('priceShown', () => {
+  const cheap = { ...DEFAULT_STATS, discount: 1 };
+  it('says nothing for something that is not for sale', () => {
+    expect(priceShown(DEFAULT_STATS, {})).toBeUndefined();
+  });
+  it('shows the price the floor will really charge in coins, with the discount', () => {
+    expect(priceShown(DEFAULT_STATS, { price: SHOP_ITEM_PRICE, pay: 'coin' })).toEqual({ amount: SHOP_ITEM_PRICE, pay: 'coin' });
+    expect(priceShown(cheap, { price: SHOP_ITEM_PRICE, pay: 'coin' })).toEqual({ amount: SHOP_ITEM_PRICE - 1, pay: 'coin' });
+    expect(priceShown(cheap, { price: SHOP_ITEM_PRICE })).toEqual({ amount: SHOP_ITEM_PRICE - 1, pay: 'coin' });
+  });
+  it('never takes a discount off a price paid in hearts', () => {
+    expect(priceShown(cheap, { price: 2, pay: 'heart' })).toEqual({ amount: 2, pay: 'heart' });
   });
 });

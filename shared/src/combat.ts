@@ -28,6 +28,8 @@ export const POISON_MAX = 4;
 export const ICE_TICKS = 90;
 export const ICE_HITS = 3;
 export const FREEZE_TICKS = 45;
+/** After a freeze ends, a body cannot be frozen again for this long (or a wet, icy build would never let a duelist shoot again). */
+export const THAW_TICKS = 60;
 export const SHOCK_TICKS = 24;
 export const WET_TICKS = 150;
 export const OIL_TICKS = 180;
@@ -64,7 +66,7 @@ export function elementsOf(stats: Stats, extra?: Element): Element[] {
   return out;
 }
 
-const TIMED: (keyof Fx)[] = ['ice', 'shock', 'wet', 'oil', 'mark', 'fear', 'frozen', 'react', 'orb'];
+const TIMED: (keyof Fx)[] = ['ice', 'shock', 'wet', 'oil', 'mark', 'fear', 'frozen', 'react', 'orb', 'thaw'];
 
 /** The statuses a body can show, most telling first (also the bit order of `statusMask`). */
 export const STATUSES = ['frozen', 'burn', 'poison', 'shock', 'ice', 'mark', 'fear', 'oil', 'wet'] as const;
@@ -127,15 +129,19 @@ export function prepareHit(
   const iced = (fx.ice ?? 0) > 0, frozen = (fx.frozen ?? 0) > 0, poisoned = (fx.poison ?? 0) > 0;
   const wetIn = wet || inc.has('wet'), oilIn = oiled || inc.has('oil');
   type Eff = () => void;
+  /** Freezes the body for at least `ticks`, unless it cannot be (a boss, or one that has only just thawed). */
+  const freeze = (ticks: number): void => {
+    if (!opts.boss && (fx.thaw ?? 0) <= 0) fx.frozen = Math.max(fx.frozen ?? 0, ticks);
+  };
   let react: Eff | undefined;
   if ((fx.react ?? 0) <= 0) {
     if (inc.has('shock') && wetIn) {
       name = REACTION.shortCircuit;
       dmg *= 2.5;
-      react = () => { if (!opts.boss) fx.frozen = Math.max(fx.frozen ?? 0, 15); fx.wet = 0; inc.delete('wet'); };
+      react = () => { freeze(15); fx.wet = 0; inc.delete('wet'); };
     } else if (inc.has('ice') && wetIn) {
       name = REACTION.deepFreeze;
-      react = () => { if (!opts.boss) fx.frozen = FREEZE_TICKS + 15; fx.wet = 0; inc.delete('wet'); };
+      react = () => { freeze(FREEZE_TICKS + 15); fx.wet = 0; inc.delete('wet'); };
     } else if (inc.has('fire') && oilIn) {
       name = REACTION.combustion;
       dmg *= 1.5;
@@ -176,7 +182,7 @@ export function prepareHit(
         fx.iceHits = (fx.iceHits ?? 0) + 1;
         if (fx.iceHits >= ICE_HITS) {
           fx.iceHits = 0;
-          if (!opts.boss) fx.frozen = Math.max(fx.frozen ?? 0, FREEZE_TICKS);
+          freeze(FREEZE_TICKS);
         }
       } else if (e === 'shock') fx.shock = SHOCK_TICKS;
       else if (e === 'wet') fx.wet = WET_TICKS + 30 * (level - 1);
@@ -204,7 +210,9 @@ export function tickFx(fx: Fx | undefined, dot: (damage: number) => void): void 
     if (fx.poison! % POISON_EVERY === 0) dot(POISON_DAMAGE * (fx.poisonN ?? 1));
     if (--fx.poison! === 0) fx.poisonN = 0;
   }
+  const wasFrozen = (fx.frozen ?? 0) > 0;
   for (const k of TIMED) if (((fx[k] as number | undefined) ?? 0) > 0) (fx[k] as number)--;
+  if (wasFrozen && (fx.frozen ?? 0) <= 0) fx.thaw = THAW_TICKS;
 }
 
 /** A hit on a floor monster through the build's elements. Returns the damage dealt. */

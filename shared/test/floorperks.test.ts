@@ -146,7 +146,7 @@ describe('graze', () => {
     const room = quiet();
     const s = stats({ grazeDmg: 1 });
     flyBy(room);
-    for (let i = 0; i < 12; i++) step(room, idle, s);
+    for (let i = 0; i < 30; i++) step(room, idle, s);
     expect(room.player.grazeBoost).toBeGreaterThan(0);
   });
   it('sends a bolt at the nearest monster', () => {
@@ -154,8 +154,30 @@ describe('graze', () => {
     const e = target(room, 50, 0, 9);
     const s = stats({ grazeShock: 1 });
     flyBy(room);
-    for (let i = 0; i < 12; i++) step(room, idle, s);
+    for (let i = 0; i < 30; i++) step(room, idle, s);
     expect(e.hp).toBeLessThan(9);
+  });
+  it('counts when the bullet leaves the ring, not when it comes in', () => {
+    const room = quiet();
+    const s = stats({ grazeHeal: 1 });
+    flyBy(room);
+    // The bullet starts 20 px behind and 8 px beside the player: a few ticks in, it is inside the ring but has not passed.
+    for (let i = 0; i < 6; i++) step(room, idle, s);
+    expect(room.enemyBullets).toHaveLength(1);
+    expect(room.player.graze ?? 0).toBe(0);
+    for (let i = 0; i < 24; i++) step(room, idle, s);
+    expect(room.player.graze).toBe(1);
+  });
+  it('a bullet that hits, or is stopped by invulnerability, was no close call', () => {
+    const room = quiet();
+    const s = stats({ grazeHeal: 1 });
+    room.player.invuln = 1e9;
+    for (let i = 0; i < 5; i++) {
+      room.enemyBullets.push({ id: room.nextId++, x: room.player.x - 24, y: room.player.y, vx: ENEMY_SHOT_SPEED, vy: 0, ttl: 60, radius: 2, damage: 1, pierce: 0, hits: [] });
+      for (let t = 0; t < 30; t++) step(room, idle, s);
+    }
+    expect(room.enemyBullets).toHaveLength(0);
+    expect(room.player.graze ?? 0).toBe(0);
   });
   it('means nothing without a graze item', () => {
     const room = quiet();

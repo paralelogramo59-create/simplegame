@@ -200,7 +200,10 @@ export function step(state: RoomState, input: Input, stats: Stats): void {
     afterHurt(p, stats, {
       bullets: (list) => { state.bullets.push(...list); },
       eraseBullets: () => { state.enemyBullets = []; },
-      freezeMonsters: (ticks) => { state.grace = Math.max(state.grace, ticks); },
+      freezeMonsters: (ticks) => {
+        state.grace = Math.max(state.grace, ticks);
+        for (const e of state.enemies) if (!isBoss(e.kind)) (e.fx ??= {}).frozen = Math.max(e.fx.frozen ?? 0, ticks);
+      },
       nextId: () => state.nextId++,
       proc: (name) => { state.events?.push({ t: 'proc', name, x: p.x, y: p.y }); },
     });
@@ -468,6 +471,11 @@ export function moveBullets(
     const minX = TILE + b.radius, maxX = ROOM_W - TILE - b.radius;
     const minY = TILE + b.radius, maxY = ROOM_H - TILE - b.radius;
     const outX = b.x < minX || b.x > maxX, outY = b.y < minY || b.y > maxY;
+    if (b.emerge) {
+      // Born inside a wall, it comes out of it; once it is in the room the walls count for it too.
+      if (outX || outY) return true;
+      b.emerge = undefined;
+    }
     if (!outX && !outY) return true;
     if ((b.bounces ?? 0) <= 0) return stop(b, clamp(b.x, minX, maxX), clamp(b.y, minY, maxY));
     b.bounces = (b.bounces ?? 0) - 1;
@@ -622,14 +630,22 @@ export function hurt(p: Player, damage: number, stats: Stats, rng?: { rng: numbe
   p.taken = (p.taken ?? 0) + 1;
   p.hurtFlag = 1;
   if (p.growth) p.growth = 0;
-  // Once per run a build with a revive comes back with a heart and a long moment of grace.
-  if (p.hp <= 0 && stats.revive > 0 && !p.revived) {
-    p.revived = true;
-    p.hp = Math.min(REVIVE_HP, stats.maxHp);
-    p.invuln = REVIVE_INVULN;
-    p.hurtFlag = 2;
-  }
+  tryRevive(p, stats);
   if (stats.rage > 0) p.rage = RAGE_TICKS;
+  return true;
+}
+
+/**
+ * Once per run a build with a revive comes back from the dead with a heart and a long moment of grace
+ * (and without the burn and poison that might have killed it). Returns whether it did.
+ */
+export function tryRevive(p: Player, stats: Stats): boolean {
+  if (p.hp > 0 || stats.revive <= 0 || p.revived) return false;
+  p.revived = true;
+  p.hp = Math.min(REVIVE_HP, stats.maxHp);
+  p.invuln = REVIVE_INVULN;
+  p.hurtFlag = 2;
+  p.fx = undefined;
   return true;
 }
 

@@ -33,7 +33,7 @@ import {
   type Input,
   type ItemId,
   RUSH_LEVELS, heartsLost, familyTrios, newCombos, SYNERGY_BY_ID } from '@simplegame/shared';
-import { minimapAlpha, minimapCells, minimapLinks } from '../hud';
+import { minimapAlpha, minimapCells, minimapLinks, priceShown } from '../hud';
 import { PickupFeed } from '../ui/pickup';
 import { Mochila } from '../ui/mochila';
 import { BossFrame, CoinPill, ItemStrip, drawMinimap, makeArmorHearts, syncArmorRow } from '../ui/hudKit';
@@ -848,7 +848,9 @@ export class GameScene extends Phaser.Scene {
     }
     this.dress?.update(this.time.now, {
       px: p.x, py: p.y, coins: f.coins,
-      offers: s.pickups.filter((o) => o.kind !== 'exit' && o.kind !== 'coin' && (o.choice !== undefined || o.price !== undefined)),
+      offers: s.pickups
+        .filter((o) => o.kind !== 'exit' && o.kind !== 'coin' && (o.choice !== undefined || o.price !== undefined))
+        .map((o) => ({ ...o, price: priceShown(f.stats, o)?.amount })),
     });
     let sparks = 0;
     for (const [id, body] of this.bodies) {
@@ -929,7 +931,7 @@ export class GameScene extends Phaser.Scene {
     body.label?.destroy();
     body.label = undefined;
     const x = (ROOM_OFFSET_X + pick.x) * ZOOM, y = (pick.y + 14) * ZOOM;
-    const price = pick.price !== undefined ? { amount: pick.price, pay: pick.pay === 'heart' ? 'heart' as const : 'coin' as const } : undefined;
+    const price = priceShown(this.floor.stats, pick);
     if (card && pick.item) {
       const fresh = newCombos(this.floor.items, pick.item);
       const combos = { good: fresh.filter((c) => c.good).length, bad: fresh.filter((c) => !c.good).length };

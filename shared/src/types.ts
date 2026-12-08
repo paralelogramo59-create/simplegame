@@ -127,6 +127,8 @@ export interface Fx {
   orb?: number;
   /** A burn made hotter by oil. */
   blaze?: boolean;
+  /** Ticks after a freeze ended during which the body cannot be frozen again. */
+  thaw?: number;
 }
 
 /** Every item id, taken from the catalogue (itemData.ts). */
@@ -294,8 +296,12 @@ export interface Bullet {
   el?: 'fire' | 'poison' | 'ice' | 'shock';
   /** A critical shot: it already does double damage. */
   crit?: boolean;
+  /** A monster bullet that has been inside the close-call ring; it counts as a close call when it leaves the ring without touching. */
+  near?: boolean;
   /** A monster bullet already counted as a close call. */
   grazed?: boolean;
+  /** A bullet born inside a wall: it comes out of it without dying there. */
+  emerge?: boolean;
   /** A monster bullet already slowed by Câmera Lenta. */
   slowed?: boolean;
 }

@@ -10,7 +10,7 @@ import {
   PUDDLE_RADIUS, PUDDLE_TTL, PUDDLE_TTL_ENRAGED, QUEEN_TINY_CAP, RAT_CAP, ROOM_H, ROOM_W, SLAM_DAMAGE, SLAM_RADIUS, SPIT_SPREAD, SPIT_WARN, TICK_RATE, TILE, TRAIL_RADIUS, TRAIL_TTL,
 } from './constants';
 import { aimAtPlayer, dash, randomSpot, spawnBeside } from './enemies';
-import { aimOf, fan, rain, ring, shot, wall, type ShotSpec, type WallDir } from './patterns';
+import { EDGE_SPAWN, aimOf, fan, rain, ring, shot, wall, type ShotSpec, type WallDir } from './patterns';
 import { rand } from './rng';
 import { clamp, radiusOf } from './sim';
 import type { Attack, BossScript, Ctx, Stage } from './bossScript';
@@ -290,7 +290,7 @@ const NECRO_STARS: Attack = {
     if (c.t % 10 !== 0) return;
     for (let i = 0; i < 2; i++) {
       const x = TILE + 12 + rand(c.state) * (ROOM_W - 2 * (TILE + 12));
-      shot(c.state, { x, y: TILE + 2 }, Math.PI / 2, { speed: 48, r: 4, look: 'ice', fuse: { ticks: 40 + Math.floor(rand(c.state) * 26), shards: 6, speed: 52 } });
+      shot(c.state, { x, y: EDGE_SPAWN }, Math.PI / 2, { speed: 48, r: 4, look: 'ice', fuse: { ticks: 40 + Math.floor(rand(c.state) * 26), shards: 6, speed: 52 } });
     }
   },
 };

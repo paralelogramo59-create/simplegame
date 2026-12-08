@@ -12,7 +12,7 @@ import { BLEED, VIEW_H, VIEW_W, fitCameras, uiText } from '../view';
 import { DESCENT_FLOORS, RUSH_LEVELS, type ItemId } from '@simplegame/shared';
 import { ACHIEVEMENTS, readUnlocked } from '../achievements';
 import { STICK_SIZES, VOLUMES, nextIn, settings, updateSettings } from '../settings';
-import { FramedButton, PAL, css, iconPlate, panel } from '../ui/skin';
+import { FramedButton, PAL, chip, css, hitZone, iconPlate, panel } from '../ui/skin';
 
 const NICK_KEY = 'simplegame.nick';
 const MAX_LISTED = 5;
@@ -227,20 +227,24 @@ export class MenuScene extends Phaser.Scene {
 
   /** Invite a friend: pick the match type; the room stays out of the list and is shared by link. */
   private showInvite() {
-    const shade = this.shade();
-    const title = this.add.text(VIEW_W / 2, 110, 'Convidar amigo', uiText(48)).setOrigin(0.5);
-    const body = this.add.text(VIEW_W / 2, 180, 'A sala não aparece na lista: só entra quem tiver o link.', uiText(24, '#ffffff'))
-      .setOrigin(0.5);
-    const panel = this.add.container(0, 0, [shade, title, body]).setDepth(200);
-    const buttons = [
-      this.button(VIEW_W / 2 - 170, 290, '1 rodada', 30, () => this.startDuel({ mode: 'single', invite: true })),
-      this.button(VIEW_W / 2 + 170, 290, 'Melhor de 3', 30, () => this.startDuel({ mode: 'bo3', invite: true })),
-      this.button(VIEW_W / 2, 420, 'Cancelar', 28, () => {
-        panel.destroy();
-        buttons.forEach((b) => b.destroy());
+    const box = this.add.container(0, 0).setDepth(200);
+    // The online panel under it is hidden so it does not show through.
+    this.onlinePanel.setVisible(false);
+    box.add(this.shade());
+    const w = 640, h = 340, x = (VIEW_W - w) / 2, y = 120;
+    const g = this.add.graphics();
+    panel(g, x, y, w, h, { accent: PAL.gold, alpha: 0.97 });
+    box.add([
+      g,
+      this.add.text(VIEW_W / 2, y + 50, 'Convidar amigo', uiText(44, css(PAL.goldHi))).setOrigin(0.5),
+      this.add.text(VIEW_W / 2, y + 108, 'A sala não aparece na lista: só entra quem tiver o link.', { ...uiText(20, PAL.soft), strokeThickness: 2 }).setOrigin(0.5),
+      new FramedButton(this, VIEW_W / 2 - 150, y + 190, '1 rodada', () => this.startDuel({ mode: 'single', invite: true }), PAL.plate, 240),
+      new FramedButton(this, VIEW_W / 2 + 150, y + 190, 'Melhor de 3', () => this.startDuel({ mode: 'bo3', invite: true }), PAL.plate, 240),
+      new FramedButton(this, VIEW_W / 2, y + 276, 'Cancelar', () => {
+        box.destroy();
+        this.onlinePanel.setVisible(true);
       }),
-    ];
-    buttons.forEach((b) => b.setDepth(201));
+    ]);
   }
 
   private startDuel(target: { mode: 'single' | 'bo3'; invite?: boolean } | { roomId: string }) {
@@ -330,23 +334,34 @@ export class MenuScene extends Phaser.Scene {
     return this.add.rectangle(-BLEED, -BLEED, VIEW_W + 2 * BLEED, VIEW_H + 2 * BLEED, 0x1b1420, 0.94).setOrigin(0).setInteractive();
   }
 
-  /** "Jogar online": make a room, invite a friend, or join one from the live list of open rooms. */
+  /** "Jogar online": a card to make a room or invite a friend, and a card with the live list of open rooms. */
   private buildOnlinePanel(): Phaser.GameObjects.Container {
-    const panel = this.add.container(0, 0).setDepth(200).setVisible(false);
-    panel.add(this.shade());
-    panel.add(this.add.text(VIEW_W / 2, 56, 'Jogar online', uiText(52)).setOrigin(0.5));
-    panel.add(this.button(260, 170, 'Criar sala · 1 rodada', 26, () => this.startDuel({ mode: 'single' })));
-    panel.add(this.button(260, 245, 'Criar sala · Melhor de 3', 26, () => this.startDuel({ mode: 'bo3' })));
-    panel.add(this.button(260, 320, 'Convidar amigo', 26, () => this.showInvite()));
-    panel.add(this.add.text(470, 150, 'Salas abertas', uiText(36)).setOrigin(0, 0.5));
-    this.list = this.add.container(470, 200);
-    this.status = this.add.text(470, 200, SEARCHING, uiText(26, '#cfc6b8'));
-    panel.add([this.list, this.status]);
+    const box = this.add.container(0, 0).setDepth(200).setVisible(false);
+    box.add(this.shade());
+    box.add(this.add.text(VIEW_W / 2, 42, 'Jogar online', uiText(52)).setOrigin(0.5));
+    const top = 92, h = 400, make = { x: 44, w: 340 }, open = { x: 408, w: 572 };
+    const card = (x: number, w: number, accent: number, title: string) => {
+      const g = this.add.graphics();
+      panel(g, x, top, w, h, { accent, alpha: 0.97 });
+      box.add([g, this.add.text(x + 28, top + 40, title, uiText(32, css(PAL.goldHi))).setOrigin(0, 0.5)]);
+    };
+    card(make.x, make.w, PAL.gold, 'Criar sala');
+    const cx = make.x + make.w / 2;
+    box.add([
+      new FramedButton(this, cx, top + 118, '1 rodada', () => this.startDuel({ mode: 'single' }), PAL.plate, 280),
+      new FramedButton(this, cx, top + 190, 'Melhor de 3', () => this.startDuel({ mode: 'bo3' }), PAL.plate, 280),
+      this.add.text(cx, top + 262, 'Sala fechada: só entra quem tiver o link.', { ...uiText(18, PAL.soft), strokeThickness: 2 }).setOrigin(0.5).setWordWrapWidth(make.w - 56).setAlign('center'),
+      new FramedButton(this, cx, top + 332, 'Convidar amigo', () => this.showInvite(), PAL.plate, 280),
+    ]);
+    card(open.x, open.w, PAL.good, 'Salas abertas');
+    this.list = this.add.container(0, 0);
+    this.status = this.add.text(open.x + open.w / 2, top + h / 2, SEARCHING, uiText(26, PAL.soft)).setOrigin(0.5).setAlign('center');
+    box.add([this.list, this.status]);
     this.time.delayedCall(SLOW_LOBBY_MS, () => {
       if (this.status.text === SEARCHING) this.status.setText('Conectando ao servidor...\npode levar até 1 minuto');
     });
-    panel.add(this.button(VIEW_W / 2, VIEW_H - 60, 'Voltar', 28, () => panel.setVisible(false)));
-    return panel;
+    box.add(new FramedButton(this, VIEW_W / 2, VIEW_H - 40, 'Voltar', () => box.setVisible(false)));
+    return box;
   }
 
   /** "Jogar sozinho": one card for each way to play alone. */
@@ -384,14 +399,24 @@ export class MenuScene extends Phaser.Scene {
     return box;
   }
 
+  /** One framed strip for each open room; the whole strip is the button. */
   private showRooms(all: ListedRoom[]) {
     this.list.removeAll(true);
     const rooms = openRooms(all).slice(0, MAX_LISTED);
-    this.status.setText('Nenhuma sala aberta. Crie uma!').setVisible(rooms.length === 0);
+    this.status.setText('Nenhuma sala aberta.\nCrie uma!').setVisible(rooms.length === 0);
+    const x = 408 + 20, w = 572 - 40, h = ROW_H - 10;
     rooms.forEach((r, i) => {
-      const y = i * ROW_H;
-      this.list.add(this.add.text(0, y, roomLabel(r), uiText(24, '#ffffff')).setOrigin(0, 0.5));
-      this.list.add(this.button(370, y, 'Entrar', 24, () => this.startDuel({ roomId: r.roomId }), 0));
+      const y = 92 + 84 + i * ROW_H;
+      const g = this.add.graphics();
+      panel(g, x, y, w, h, { accent: PAL.good, alpha: 0.97, shadow: false });
+      const join = chip(this, 0, 0, 'Entrar', PAL.gold, css(PAL.ink), 18);
+      join.obj.setPosition(x + w - join.w - 18, y + (h - join.h) / 2);
+      const zone = hitZone(this, x + w / 2, y + h / 2, w, h);
+      onPress(zone, () => {
+        play('click');
+        this.startDuel({ roomId: r.roomId });
+      });
+      this.list.add([g, this.add.text(x + 24, y + h / 2, roomLabel(r), uiText(24)).setOrigin(0, 0.5), join.obj, zone]);
     });
   }
 

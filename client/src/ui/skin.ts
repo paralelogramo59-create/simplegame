@@ -125,7 +125,7 @@ export class FramedButton extends Phaser.GameObjects.Container {
   private caption: Phaser.GameObjects.Text;
   private zone: Phaser.GameObjects.Zone;
 
-  constructor(scene: Phaser.Scene, cx: number, cy: number, label: string, press: () => void, private fill: number = PAL.plate) {
+  constructor(scene: Phaser.Scene, cx: number, cy: number, label: string, press: () => void, private fill: number = PAL.plate, private minWidth = 220) {
     super(scene, cx, cy);
     this.plate = scene.add.graphics();
     this.caption = scene.add.text(0, 1, label, uiText(28, PAL.text)).setOrigin(0.5);
@@ -147,7 +147,7 @@ export class FramedButton extends Phaser.GameObjects.Container {
   }
 
   private fit(): void {
-    const w = Math.max(220, Math.ceil(this.caption.width) + 60), h = 58;
+    const w = Math.max(this.minWidth, Math.ceil(this.caption.width) + 60), h = 58;
     this.plate.clear();
     panel(this.plate, -w / 2, -h / 2, w, h, { fill: this.fill, alpha: 0.92, shadow: false });
     this.zone.setSize(w, h);

@@ -93,7 +93,7 @@ Each part ends with typecheck + tests + build + a headless look; a fable reviewe
 
 ## Status on 2026-12-08 (what the branch really does; the sections above are the plan)
 
-Built and committed locally on `isaac-pack` (nothing pushed): the engine (stats, hit pipeline, statuses with reactions, orbiting bodies, armor, graze), 130 items (30 old, 100 new, 10 rare, 13 floor-only) with quips, a Mochila screen, 124 named synergies (97 good, 27 bad) and 13 families, the pattern library and three-stage scripts for the bosses with a dodger-based fairness test, the HUD, designed rooms, protocol 12, the balance pass and the Descida.
+Built and committed locally on `isaac-pack` (nothing pushed): the engine (stats, hit pipeline, statuses with reactions, orbiting bodies, armor, graze), 130 items (30 old, 100 new, 10 rare, 13 floor-only) with quips, a Mochila screen, 124 named synergies (97 good, 27 bad) and 13 families, the pattern library and three-stage scripts for the bosses with a dodger-based fairness test, the HUD, designed rooms, menu panels in the same framed look (solo, online, invite, help, achievements, options), protocol 12, the balance pass and the Descida.
 
 ### Calls made while the owner was away (all can be overruled)
 
@@ -101,6 +101,7 @@ Built and committed locally on `isaac-pack` (nothing pushed): the engine (stats,
 - Rooms, props, orbs, status icons and the "reaction words" are **drawn in code** for now. Item icons still use the code-drawn fallbacks: `npm run art -w tools/art -- fallbacks` must print an empty list before this reaches `main`. Codex (the image tool) was out of quota until 2026-12-11, so no art was generated; the owner's rule is "no placeholder art on main".
 - Duels: a frozen fighter cannot be frozen again until it has thawed for `THAW_TICKS` (90); no single hit takes more than `DUEL_HIT_CAP` (4 half-hearts); burn and poison hurt a duelist `DUEL_DOT_SCALE` (0.5) of what they hurt a monster; the "come back from the dead" (Konami) cancels burn and poison on the revived fighter.
 - Reaction names print on the floor only: a duel's state carries no events.
+- Descida: the one come-back from the dead is spent for the whole descent; counters that restart per floor (damage that grows with rooms cleared, the kill chain, graze) restart on each floor; "Sem enrolar" (a floor in under three minutes) counts the floors of a descent too, though a carried build makes them easier.
 - Bullets spawned inside a wall come out of it (`emerge`) instead of dying there; wall and rain stars spawn at the edge.
 
 ### Balance (measured, with one bot)
@@ -115,4 +116,4 @@ Four floors, one per phase; the items, coins, armor, health (at least half of th
 
 ### Not verified
 
-Nothing was played by hand on a phone; frame rate with many bullets is unmeasured (flames redraw at 12 fps as a precaution); the difficulty of the four Descida floors is untested; an online duel was checked once with two headless browser clients against a local server (the floor, then the duel, the arena, shots, hearts and armor on both screens, no console errors), but the statuses, circling bodies and reactions were not seen in an online duel (the builds were whatever the seeds offered); they are covered by the server test and by the solo-duel scene; about 119 of the 124 synergy texts were not checked against their behaviour one by one (the test that fails on a text quoting a wrong number covers only the numbers it knows).
+Nothing was played by hand on a phone; frame rate on a phone is unmeasured (flames redraw at 12 fps as a precaution); the sim keeps the load small: with a perfect dodger the most enemy bullets alive at once in a boss fight was 70 (Necromante, third stage) and usually 20 to 45, not counting the player's own shots or the minions; the difficulty of the four Descida floors is untested; an online duel was checked once with two headless browser clients against a local server (the floor, then the duel, the arena, shots, hearts and armor on both screens, no console errors; also a room made by one client showing in the other's list and joined by tapping its row), but the statuses, circling bodies and reactions were not seen in an online duel (the builds were whatever the seeds offered); they are covered by the server test and by the solo-duel scene; about 119 of the 124 synergy texts were not checked against their behaviour one by one (the test that fails on a text quoting a wrong number covers only the numbers it knows).

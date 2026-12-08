@@ -7,3 +7,9 @@ https://0x72.itch.io/dungeontileset-ii — Creative Commons Zero v1.0 Universal 
 The characters, rooms, doors and hearts were redrawn from those originals, and the
 item icons and shot looks were drawn new, with OpenAI image generation through the
 Codex CLI, then processed into this atlas (tools/art) at 4 texels per original pixel.
+
+The 100 item icons added with the Isaac-style update (the second block of item icons)
+were drawn with FLUX.1 [schnell] by Black Forest Labs (Apache License 2.0), run on the
+volunteer GPUs of the AI Horde (https://aihorde.net), from the descriptions in
+tools/art/src/itemIcons.ts; two candidates per item, the best picked by eye, then
+cleared of their background and fitted to 64x64 with tools/art.

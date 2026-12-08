@@ -56,7 +56,7 @@ export const NEW_ITEM_ICONS: [id: string, description: string][] = [
   ['trena', 'a yellow tape measure with the steel tape pulled out and a metal hook, paint splashes'],
   ['capacete', 'a yellow hard hat construction helmet with a dent, a crack and a bit of cement'],
   ['colete', 'a neon orange reflective safety vest with two silver stripes and a stain'],
-  ['arame', 'a coil of rusty barbed wire with sharp barbs and a tuft of fabric stuck on it'],
+  ['arame', 'a short length of rusty orange-brown barbed wire bent in a wavy zigzag with sharp barbs, a scrap of torn cloth caught on it'],
   ['fio', 'a thick frayed electrical cable with exposed copper strands and a blue spark at the end'],
   ['pararaio', 'a short iron lightning rod on a small base with a pointed copper tip and a yellow lightning bolt striking it'],
   ['betoneira', 'a small orange cement mixer drum on a stand with wet grey cement dripping from its mouth'],

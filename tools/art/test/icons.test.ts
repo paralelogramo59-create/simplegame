@@ -69,6 +69,23 @@ describe('removeChromaBackground', () => {
     expect(alphaAt(cleared, 255, 230)).toBe(0);
     expect(alphaAt(cleared, 200, 150)).toBe(255);
   });
+  it('clears the shadow that lies against a cleared gap, inside a ring', () => {
+    const img = rawIcon();
+    fill(img, 220, 200, 290, 215, [45, 105, 90]);
+    const cleared = removeChromaBackground(img);
+    expect(alphaAt(cleared, 255, 207)).toBe(0);
+    expect(alphaAt(cleared, 255, 230)).toBe(0);
+  });
+  it('keeps green paint behind the outline of a gap, though the gap is cleared', () => {
+    const img = rawIcon();
+    fill(img, 220, 200, 290, 215, [10, 20, 15]);
+    fill(img, 220, 215, 290, 240, [50, 160, 70]);
+    fill(img, 220, 240, 290, 246, [10, 20, 15]);
+    const cleared = removeChromaBackground(img);
+    expect(alphaAt(cleared, 255, 207)).toBe(255);
+    expect(alphaAt(cleared, 255, 228)).toBe(255);
+    expect(alphaAt(cleared, 255, 252)).toBe(0);
+  });
   it('leaves a speck of screen colour inside the object alone', () => {
     const img = rawIcon();
     fill(img, 300, 150, 304, 154, GREEN);

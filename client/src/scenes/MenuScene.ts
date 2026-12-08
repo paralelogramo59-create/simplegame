@@ -9,9 +9,10 @@ import { isMuted, play, setMuted } from '../sfx';
 import { isMusicOn, setMood, setMusicOn } from '../music';
 import { onTap as onPress } from '../press';
 import { BLEED, VIEW_H, VIEW_W, fitCameras, uiText } from '../view';
-import { DESCENT_FLOORS, RUSH_LEVELS } from '@simplegame/shared';
+import { DESCENT_FLOORS, RUSH_LEVELS, type ItemId } from '@simplegame/shared';
 import { ACHIEVEMENTS, readUnlocked } from '../achievements';
 import { STICK_SIZES, VOLUMES, nextIn, settings, updateSettings } from '../settings';
+import { FramedButton, PAL, css, iconPlate, panel } from '../ui/skin';
 
 const NICK_KEY = 'simplegame.nick';
 const MAX_LISTED = 5;
@@ -121,74 +122,107 @@ export class MenuScene extends Phaser.Scene {
     this.time.delayedCall(LOBBY_RETRY_MS, () => this.connectLobby());
   }
 
-  /** How to play: controls and how a match goes, on a panel over the menu. */
-  private showHelp() {
-    const lines = [
-      'Controles: polegar esquerdo move, polegar direito mira e atira.',
-      'No computador: WASD move, setas miram e atiram.',
-      '',
-      'Partida: os dois jogam o mesmo andar da masmorra.',
-      'Limpe as salas, pegue itens e vença o chefe para descer a escada.',
-      'Depois vem o duelo 1x1 com os itens que você encontrou.',
-      'Morreu no andar? Você duela com metade da vida.',
-      'Melhor de 3: um andar novo a cada rodada, cada uma numa fase mais funda.',
-      'Descida: sozinho, 4 andares seguidos; itens, vida e moedas descem com você.',
-      'Boss rush: sozinho, os 6 chefes em sequência, com um item entre eles.',
-    ];
-    const shade = this.shade();
-    const title = this.add.text(VIEW_W / 2, 70, 'Como jogar', uiText(48)).setOrigin(0.5);
-    const body = this.add.text(VIEW_W / 2, 280, lines.join('\n'), uiText(24, '#ffffff'))
-      .setOrigin(0.5).setAlign('center').setLineSpacing(8);
-    const panel = this.add.container(0, 0, [shade, title, body]).setDepth(200);
-    const close = this.button(VIEW_W / 2, VIEW_H - 60, 'Fechar', 28, () => {
-      panel.destroy();
-      close.destroy();
-    });
-    close.setDepth(201);
+  /** A framed card with a coloured edge, a heading and bullet lines. */
+  private textCard(box: Phaser.GameObjects.Container, x: number, y: number, w: number, h: number, accent: number, title: string, lines: string[]) {
+    const g = this.add.graphics();
+    panel(g, x, y, w, h, { accent, alpha: 0.97 });
+    box.add(g);
+    box.add(this.add.text(x + 28, y + 40, title, uiText(32, css(PAL.goldHi))).setOrigin(0, 0.5));
+    let ty = y + 84;
+    for (const line of lines) {
+      g.fillStyle(accent, 1).fillRect(x + 28, ty + 8, 6, 6);
+      const t = this.add.text(x + 46, ty, line, { ...uiText(19, PAL.soft), strokeThickness: 2 }).setWordWrapWidth(w - 70);
+      box.add(t);
+      ty += t.height + 12;
+    }
   }
 
-  /** The local achievements: what each asks for, ticked when earned. */
+  /** How to play: three cards over the menu. */
+  private showHelp() {
+    const box = this.add.container(0, 0).setDepth(200);
+    box.add(this.shade());
+    box.add(this.add.text(VIEW_W / 2, 42, 'Como jogar', uiText(52)).setOrigin(0.5));
+    const sections: [string, number, string[]][] = [
+      ['Controles', PAL.gold, [
+        'Celular: o polegar esquerdo move; o direito mira e atira.',
+        'Computador: WASD move, as setas miram e atiram.',
+        'O botão Mochila (tecla [I]) mostra seus itens e as combinações que eles formam.',
+      ]],
+      ['Online', PAL.good, [
+        'Cada um joga o seu andar: limpe as salas e vença o chefe.',
+        'Depois, duelo 1x1 com os itens que você achou.',
+        'Morreu no andar? Você duela com metade da vida.',
+        'Melhor de 3: um andar novo a cada rodada.',
+      ]],
+      ['Sozinho', PAL.hurt, [
+        'Treino: um andar e um duelo contra o computador.',
+        `Descida: ${DESCENT_FLOORS} andares seguidos; itens, moedas e vida descem com você.`,
+        'Boss rush: seis chefes e o Rei, com um item entre eles.',
+      ]],
+    ];
+    const w = 296, h = 400, gap = 24, left = (VIEW_W - (3 * w + 2 * gap)) / 2;
+    sections.forEach(([title, accent, lines], i) => this.textCard(box, left + i * (w + gap), 80, w, h, accent, title, lines));
+    box.add(new FramedButton(this, VIEW_W / 2, VIEW_H - 50, 'Fechar', () => box.destroy()));
+  }
+
+  /** The local achievements: a medal for each, gold with a tick when earned. */
   private showAchievements() {
     const have = readUnlocked(localStore());
-    const shade = this.shade();
-    const title = this.add.text(VIEW_W / 2, 50, `Conquistas ${have.size}/${ACHIEVEMENTS.length}`, uiText(44)).setOrigin(0.5);
-    const lines = ACHIEVEMENTS.map((a) => `${have.has(a.id) ? '[x]' : '[ ]'} ${a.name}: ${a.text}`);
-    const body = this.add.text(VIEW_W / 2 - 400, 100, lines.join('\n'), uiText(22, '#ffffff')).setLineSpacing(10);
-    const panel = this.add.container(0, 0, [shade, title, body]).setDepth(200);
-    const close = this.button(VIEW_W / 2, VIEW_H - 40, 'Fechar', 26, () => {
-      panel.destroy();
-      close.destroy();
-    }).setDepth(201);
+    const box = this.add.container(0, 0).setDepth(200);
+    box.add(this.shade());
+    box.add(this.add.text(VIEW_W / 2, 42, `Conquistas ${have.size}/${ACHIEVEMENTS.length}`, uiText(52)).setOrigin(0.5));
+    const rows = Math.ceil(ACHIEVEMENTS.length / 2), w = 452, h = 66, gap = 14, colGap = 24;
+    const left = (VIEW_W - (2 * w + colGap)) / 2;
+    ACHIEVEMENTS.forEach((a, i) => {
+      const x = left + Math.floor(i / rows) * (w + colGap), y = 92 + (i % rows) * (h + gap);
+      const got = have.has(a.id);
+      const g = this.add.graphics();
+      panel(g, x, y, w, h, { accent: got ? PAL.good : PAL.plateHi, alpha: 0.97 });
+      const mx = x + 42, my = y + h / 2;
+      if (got) {
+        g.fillStyle(PAL.ink, 1).fillCircle(mx, my, 18).fillStyle(PAL.gold, 1).fillCircle(mx, my, 15);
+        g.lineStyle(4, PAL.ink, 1).beginPath().moveTo(mx - 7, my).lineTo(mx - 2, my + 6).lineTo(mx + 8, my - 6).strokePath();
+      } else {
+        g.lineStyle(3, PAL.plateHi, 1).strokeCircle(mx, my, 15);
+      }
+      box.add([
+        g,
+        this.add.text(x + 74, y + 21, a.name, uiText(22, got ? css(PAL.goldHi) : PAL.dim)).setOrigin(0, 0.5),
+        this.add.text(x + 74, y + 46, a.text, { ...uiText(15, got ? PAL.soft : PAL.dim), strokeThickness: 2 }).setOrigin(0, 0.5),
+      ]);
+    });
+    box.add(new FramedButton(this, VIEW_W / 2, VIEW_H - 50, 'Fechar', () => box.destroy()));
   }
 
-  /** Options: effects and music volume, touch stick size, auto-aim; each button cycles its value and saves it. */
+  /** Options: effects and music volume, touch stick size, auto-aim; each value button cycles it and saves it. */
   private showOptions() {
-    const shade = this.shade();
-    const title = this.add.text(VIEW_W / 2, 70, 'Opções', uiText(48)).setOrigin(0.5);
-    const note = this.add.text(VIEW_W / 2, 440, 'Mira automática: no celular, com o polegar da mira parado, atira no inimigo mais perto.', uiText(20, '#cfc6b8')).setOrigin(0.5);
-    const panel = this.add.container(0, 0, [shade, title, note]).setDepth(200);
-    let rows: Phaser.GameObjects.Container[] = [];
+    const box = this.add.container(0, 0).setDepth(200);
+    box.add(this.shade());
+    box.add(this.add.text(VIEW_W / 2, 48, 'Opções', uiText(52)).setOrigin(0.5));
     const pct = (v: number) => (v === 0 ? 'desligado' : `${Math.round(v * 100)}%`);
     const size = () => STICK_SIZES.find((x) => x.scale === settings().stick) ?? STICK_SIZES[1];
-    const draw = () => {
-      rows.forEach((r) => r.destroy());
-      const row = (y: number, label: string, change: () => void) => this.button(VIEW_W / 2, y, label, 30, () => {
-        change();
-        draw();
-      }).setDepth(201);
-      rows = [
-        row(160, `Efeitos: ${pct(settings().sfx)}`, () => updateSettings({ sfx: nextIn(VOLUMES, settings().sfx) })),
-        row(235, `Música: ${pct(settings().music)}`, () => updateSettings({ music: nextIn(VOLUMES, settings().music) })),
-        row(310, `Botões do toque: ${size().name}`, () => updateSettings({ stick: nextIn(STICK_SIZES, size()).scale })),
-        row(385, `Mira automática: ${settings().autoAim ? 'ligada' : 'desligada'}`, () => updateSettings({ autoAim: !settings().autoAim })),
-      ];
-    };
-    draw();
-    const close = this.button(VIEW_W / 2, VIEW_H - 50, 'Fechar', 28, () => {
-      panel.destroy();
-      close.destroy();
-      rows.forEach((r) => r.destroy());
-    }).setDepth(201);
+    const rows: { label: string; value: () => string; change: () => void }[] = [
+      { label: 'Efeitos', value: () => pct(settings().sfx), change: () => updateSettings({ sfx: nextIn(VOLUMES, settings().sfx) }) },
+      { label: 'Música', value: () => pct(settings().music), change: () => updateSettings({ music: nextIn(VOLUMES, settings().music) }) },
+      { label: 'Botões do toque', value: () => size().name, change: () => updateSettings({ stick: nextIn(STICK_SIZES, size()).scale }) },
+      { label: 'Mira automática', value: () => (settings().autoAim ? 'ligada' : 'desligada'), change: () => updateSettings({ autoAim: !settings().autoAim }) },
+    ];
+    const w = 700, h = 70, left = (VIEW_W - w) / 2;
+    const buttons: FramedButton[] = [];
+    rows.forEach((r, i) => {
+      const y = 104 + i * 84;
+      const g = this.add.graphics();
+      panel(g, left, y, w, h, { accent: PAL.gold, alpha: 0.97 });
+      box.add([g, this.add.text(left + 34, y + h / 2, r.label, uiText(28)).setOrigin(0, 0.5)]);
+      const b = new FramedButton(this, left + w - 34 - 120, y + h / 2, r.value(), () => {
+        r.change();
+        b.setText(r.value());
+      });
+      buttons.push(b);
+      box.add(b);
+    });
+    box.add(this.add.text(VIEW_W / 2, 462, 'Mira automática: no celular, com o polegar da mira parado, atira no inimigo mais perto.', { ...uiText(19, PAL.soft), strokeThickness: 2 }).setOrigin(0.5));
+    box.add(new FramedButton(this, VIEW_W / 2, VIEW_H - 50, 'Fechar', () => box.destroy()));
   }
 
   /** Invite a friend: pick the match type; the room stays out of the list and is shared by link. */
@@ -315,21 +349,39 @@ export class MenuScene extends Phaser.Scene {
     return panel;
   }
 
-  /** "Jogar sozinho": train on a floor, or run the six bosses. */
+  /** "Jogar sozinho": one card for each way to play alone. */
   private buildSoloPanel(): Phaser.GameObjects.Container {
-    const panel = this.add.container(0, 0).setDepth(200).setVisible(false);
-    panel.add(this.shade());
-    panel.add(this.add.text(VIEW_W / 2, 46, 'Jogar sozinho', uiText(52)).setOrigin(0.5));
-    panel.add(this.button(VIEW_W / 2, 118, 'Treinar sozinho', 32, () => this.scene.start('GameScene', { online: false })));
-    panel.add(this.add.text(VIEW_W / 2, 164, 'Um andar, depois um duelo contra o computador', uiText(20, '#cfc6b8')).setOrigin(0.5));
-    panel.add(this.add.text(VIEW_W / 2, 214, 'Descida', uiText(32)).setOrigin(0.5));
-    panel.add(this.button(VIEW_W / 2, 262, 'Descer', 28, () => this.scene.start('GameScene', { descent: { seed: Date.now() >>> 0, n: 1, ticks: 0 } })));
-    panel.add(this.add.text(VIEW_W / 2, 306, `${DESCENT_FLOORS} andares seguidos: itens, vida e moedas descem com você`, uiText(18, '#cfc6b8')).setOrigin(0.5));
-    panel.add(this.add.text(VIEW_W / 2, 354, 'Boss rush', uiText(32)).setOrigin(0.5));
-    RUSH_LEVELS.forEach((l, level) => panel.add(this.button(VIEW_W / 2 + (level - 1) * 190, 402, l.name, 26, () => this.scene.start('GameScene', { online: false, rush: true, level }))));
-    panel.add(this.add.text(VIEW_W / 2, 446, 'Seis chefes sorteados em sequência, com um item entre eles. Mais difícil: chefes mais fortes e menos corações', uiText(18, '#cfc6b8')).setOrigin(0.5));
-    panel.add(this.button(VIEW_W / 2, VIEW_H - 60, 'Voltar', 28, () => panel.setVisible(false)));
-    return panel;
+    const box = this.add.container(0, 0).setDepth(200).setVisible(false);
+    box.add(this.shade());
+    box.add(this.add.text(VIEW_W / 2, 42, 'Jogar sozinho', uiText(52)).setOrigin(0.5));
+    const start = (data: object) => () => this.scene.start('GameScene', data);
+    const cards: { icon: ItemId; title: string; accent: number; text: string; buttons: [string, () => void][] }[] = [
+      { icon: 'cafe', title: 'Treino', accent: PAL.gold, text: 'Um andar e, no fim, um duelo contra o computador.', buttons: [['Treinar', start({ online: false })]] },
+      {
+        icon: 'bota', title: 'Descida', accent: PAL.good, text: `${DESCENT_FLOORS} andares seguidos: itens, moedas e vida descem com você.`,
+        buttons: [['Descer', () => this.scene.start('GameScene', { descent: { seed: Date.now() >>> 0, n: 1, ticks: 0 } })]],
+      },
+      {
+        icon: 'coroa', title: 'Boss rush', accent: PAL.hurt, text: 'Seis chefes e o Rei, com um item entre eles.',
+        buttons: RUSH_LEVELS.map((l, level): [string, () => void] => [l.name, start({ online: false, rush: true, level })]),
+      },
+    ];
+    const w = 296, h = 400, gap = 24, top = 80, left = (VIEW_W - (3 * w + 2 * gap)) / 2;
+    cards.forEach((c, i) => {
+      const x = left + i * (w + gap);
+      const g = this.add.graphics();
+      panel(g, x, top, w, h, { accent: c.accent, alpha: 0.97 });
+      box.add(g);
+      box.add(iconPlate(this, c.icon, x + 62, top + 56, 64));
+      box.add(this.add.text(x + 104, top + 56, c.title, uiText(32, css(PAL.goldHi))).setOrigin(0, 0.5));
+      box.add(this.add.text(x + 28, top + 108, c.text, { ...uiText(20, PAL.soft), strokeThickness: 2 }).setWordWrapWidth(w - 52));
+      c.buttons.forEach(([label, press], k) => {
+        const fromBottom = c.buttons.length - 1 - k;
+        box.add(new FramedButton(this, x + w / 2, top + h - 49 - fromBottom * 66, label, press));
+      });
+    });
+    box.add(new FramedButton(this, VIEW_W / 2, VIEW_H - 50, 'Voltar', () => box.setVisible(false)));
+    return box;
   }
 
   private showRooms(all: ListedRoom[]) {

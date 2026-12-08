@@ -17,7 +17,6 @@ import {
   stepFloor,
   DOOR_TILE,
   ENEMY,
-  FLOOR_GRID,
   ITEMS,
   OGRE_AIR,
   PLAYER_RADIUS,
@@ -43,7 +42,6 @@ import { backpackIcon, bigButton, labelButton } from '../ui/skin';
 import { resultCard } from '../ui/resultCard';
 import { play } from '../sfx';
 import { puff } from '../fx';
-import { onTap } from '../press';
 import { createTapConfirm } from '../match';
 import { BOSS_NAME, WINDUP_PHASE } from '../names';
 import { LEVEL_LABEL, readBotLevel, saveBotLevel } from '../botLevel';
@@ -54,6 +52,8 @@ import { COIN_FRAME } from '../frames';
 import { settings, withAutoAim } from '../settings';
 import { earned, unlock, type RunFacts } from '../achievements';
 import { artScale } from '../art';
+import { Plinth, RoomDress } from '../dressing';
+import { planRoom } from '../dressPlan';
 import { destroyShot, makeShot, placeShot, type ShotView } from '../shotView';
 import { shotLook } from '../shots';
 import { readKeyboard, type KeyState } from '../input/keyboard';
@@ -65,7 +65,7 @@ import { makeChargeGlow, placeChargeGlow, showBeam } from '../beamView';
 import { damageLabel } from '../damageView';
 import { makeReticle, placeReticle, shotBlockers, type Reticle } from '../reticle';
 import { facesLeft, isMoving } from '../facing';
-import { BLEED, VIEW_H, VIEW_W, WORLD_W, ZOOM, fitCameras, uiText } from '../view';
+import { BLEED, VIEW_H, VIEW_W, ZOOM, fitCameras, uiText } from '../view';
 import { drawBackdrop } from '../backdrop';
 
 /** The room is 240 px wide; the world is 256. */
@@ -89,6 +89,9 @@ const HOLD_WARN = 14;
 /** More monster bullets than this on screen: the ones that end stop getting a spark, past MAX_SPARKS a frame. */
 const CROWDED = 60;
 const MAX_SPARKS = 3;
+/** How close (world px) the player comes to an item on offer to see its card, and how far they must walk off for it to fold up again. */
+const CARD_IN = 56;
+const CARD_OUT = 66;
 /** Where a boss's stages change, as a share of its health. */
 const BOSS_STAGE_MARKS = [0.5, 0.25];
 
@@ -96,12 +99,19 @@ const BOSS_STAGE_MARKS = [0.5, 0.25];
 interface Body {
   sprite: Phaser.GameObjects.Sprite | Phaser.GameObjects.Image;
   shadow?: Phaser.GameObjects.Ellipse;
-  /** The card under an item on offer (or a price tag under something for sale), and how many items the player held when it was built. */
+  /** The card under an item on offer (or a price tag under something for sale), how many items the player held when it was built, and whether it is the full card. */
   label?: Phaser.GameObjects.Container;
   labelFor?: number;
+  labelCard?: boolean;
   /** A shot: its look and, for an enemy shot, the purple outline. */
   shot?: ShotView;
+  /** The stone under a pickup on offer. */
+  plinth?: Plinth;
 }
+
+/** A pickup on offer: a choice, or something for sale with coins (the sacrifice altar has its own look). */
+const onOffer = (p: { kind: string; choice?: number; price?: number; pay?: string }): boolean =>
+  p.kind !== 'exit' && p.kind !== 'coin' && (p.choice !== undefined || (p.price !== undefined && p.pay !== 'heart'));
 
 export class GameScene extends Phaser.Scene {
   floor!: FloorState;
@@ -112,6 +122,8 @@ export class GameScene extends Phaser.Scene {
   private uiCam!: Phaser.Cameras.Scene2D.Camera;
   /** Tiles and doors of the room on screen; replaced on every room change. */
   private roomView: Phaser.GameObjects.GameObject[] = [];
+  /** The torches, rugs and folk of the room on screen. */
+  private dress: RoomDress | null = null;
   /** One per block of the shown room, in the same order: what is drawn and the crate health it shows. */
   private blockViews: { kind: BlockKind; hp?: number; img: Phaser.GameObjects.Image }[] = [];
   /** Whether the shown room's traps were already off at the last frame (for the button feedback). */
@@ -483,6 +495,8 @@ export class GameScene extends Phaser.Scene {
 
   /** Replaces the tiles, doors and every room object on screen with the current room's. */
   private showRoom() {
+    this.dress?.destroy();
+    this.dress = null;
     for (const obj of this.roomView) obj.destroy();
     for (const hv of this.hazardViews.values()) hv.view.destroy();
     this.hazardViews.clear();
@@ -496,6 +510,7 @@ export class GameScene extends Phaser.Scene {
       else body.sprite.destroy();
       body.shadow?.destroy();
       body.label?.destroy();
+      body.plinth?.destroy();
     }
     this.bodies.clear();
     this.enemyHp.clear();
@@ -512,11 +527,13 @@ export class GameScene extends Phaser.Scene {
     const doors = Object.fromEntries(Object.keys(spec.doors).map((d) => [d, true])) as Partial<Record<Dir, boolean>>;
     const rng = new Phaser.Math.RandomDataGenerator([`${f.layout.seed}:${f.roomId}`]);
     this.roomView = [];
+    const plan = planRoom({ kind: spec.kind, doors: Object.keys(spec.doors) as Dir[], blocks: spec.blocks, seed: f.layout.seed, roomId: f.roomId, phase: this.currentPhase });
     roomTiles(ROOM_COLS, ROOM_ROWS, () => rng.frac(), doors, this.currentPhase).forEach((row, r) => row.forEach((frame, c) => {
       this.roomView.push(this.toWorld(
-        this.add.image(ROOM_OFFSET_X + c * TILE, r * TILE, TEX.atlas, frame).setOrigin(0).setScale(artScale()).setDepth(0),
+        this.add.image(ROOM_OFFSET_X + c * TILE, r * TILE, TEX.atlas, frame).setOrigin(0).setScale(artScale()).setDepth(0).setTint(plan.tint[r][c]),
       ));
     }));
+    this.dress = new RoomDress(this, this.world, this.ui, ROOM_OFFSET_X, plan);
     this.closedDoors = (Object.keys(spec.doors) as Dir[]).map((dir) => {
       const { col, row } = DOOR_TILE[dir];
       const angle = dir === 'left' ? -90 : dir === 'right' ? 90 : dir === 'down' ? 180 : 0;
@@ -784,7 +801,12 @@ export class GameScene extends Phaser.Scene {
       const body = this.bodyFor(pick.id, () => {
         if (pick.kind === 'exit') return { sprite: this.toWorld(this.add.image(0, 0, TEX.atlas, FRAME.exit).setScale(artScale()).setDepth(2)) };
         const frame = pick.kind === 'coin' ? COIN_FRAME : pick.kind === 'heart' ? FRAME.heartFull : ITEM_FRAME[pick.item!];
-        return { shadow: this.makeShadow(10), sprite: this.toWorld(this.add.image(0, 0, TEX.atlas, frame).setScale(artScale())) };
+        const offer = onOffer(pick);
+        return {
+          shadow: offer ? undefined : this.makeShadow(10),
+          plinth: offer ? new Plinth(this, this.world, ROOM_OFFSET_X, pick.x, pick.y, { gold: pick.choice !== undefined, shaft: pick.choice !== undefined }) : undefined,
+          sprite: this.toWorld(this.add.image(0, 0, TEX.atlas, frame).setScale(artScale())),
+        };
       });
       this.syncLabel(body, pick);
       if (pick.kind === 'exit') {
@@ -792,8 +814,13 @@ export class GameScene extends Phaser.Scene {
       } else {
         body.sprite.setPosition(ROOM_OFFSET_X + pick.x, pick.y - 4 + bob).setDepth(100 + pick.y);
         body.shadow?.setPosition(ROOM_OFFSET_X + pick.x, pick.y + 4);
+        body.plinth?.update(this.time.now);
       }
     }
+    this.dress?.update(this.time.now, {
+      px: p.x, py: p.y, coins: f.coins,
+      offers: s.pickups.filter((o) => o.kind !== 'exit' && o.kind !== 'coin' && (o.choice !== undefined || o.price !== undefined)),
+    });
     let sparks = 0;
     for (const [id, body] of this.bodies) {
       if (live.has(id)) continue;
@@ -821,6 +848,7 @@ export class GameScene extends Phaser.Scene {
       else body.sprite.destroy();
       body.shadow?.destroy();
       body.label?.destroy();
+      body.plinth?.destroy();
       this.bodies.delete(id);
       this.enemyHp.delete(id);
       this.flashes.delete(id);
@@ -864,11 +892,15 @@ export class GameScene extends Phaser.Scene {
     const offered = pick.kind === 'item' && (pick.choice !== undefined || pick.price !== undefined);
     if (!offered && !(pick.price !== undefined && pick.kind !== 'exit')) return;
     const held = this.floor.items.length;
-    if (body.label && body.labelFor === held) return;
+    // The full card (name, joke, price) shows when you stand near; from afar only the price hangs there.
+    const me = this.floor.room.player;
+    const card = pick.item !== undefined && Math.hypot(me.x - pick.x, me.y - pick.y) < (body.labelCard ? CARD_OUT : CARD_IN);
+    if (body.label && body.labelFor === held && body.labelCard === card) return;
     body.label?.destroy();
+    body.label = undefined;
     const x = (ROOM_OFFSET_X + pick.x) * ZOOM, y = (pick.y + 14) * ZOOM;
     const price = pick.price !== undefined ? { amount: pick.price, pay: pick.pay === 'heart' ? 'heart' as const : 'coin' as const } : undefined;
-    if (pick.item) {
+    if (card && pick.item) {
       const fresh = newCombos(this.floor.items, pick.item);
       const combos = { good: fresh.filter((c) => c.good).length, bad: fresh.filter((c) => !c.good).length };
       body.label = this.toUi(itemCard(this, pick.item, x, y, { price, combos })).setDepth(65);
@@ -876,6 +908,7 @@ export class GameScene extends Phaser.Scene {
       body.label = this.toUi(priceTag(this, price, x, y)).setDepth(65);
     }
     body.labelFor = held;
+    body.labelCard = card;
   }
 
   /** One heart per two hit points of max health; rebuilt when max health changes. */

@@ -32,6 +32,14 @@ const ITEM_CHOICE_DX = 40;
 /** ...and above the side doors' row, so walking from a side door to the far one never crosses the near one. */
 const ITEM_CHOICE_Y = 40;
 
+/** Where the pickups on offer lie in each special room (room px), so the screen can dress the rooms around them. */
+export const CHOICE_SPOTS: readonly { x: number; y: number }[] = [
+  { x: ROOM_W / 2 - ITEM_CHOICE_DX, y: ITEM_CHOICE_Y },
+  { x: ROOM_W / 2 + ITEM_CHOICE_DX, y: ITEM_CHOICE_Y },
+];
+export const SHOP_SPOTS = { items: [{ x: ROOM_W / 2 - 50, y: 56 }, { x: ROOM_W / 2 + 50, y: 56 }], heart: { x: ROOM_W / 2, y: 96 } } as const;
+export const SACRIFICE_SPOT = { x: ROOM_W / 2, y: ROOM_H / 2 - 8 } as const;
+
 export interface FloorState {
   layout: FloorLayout;
   roomId: number;
@@ -79,21 +87,21 @@ function floorFromLayout(layout: FloorLayout): FloorState {
   const n = layout.rooms.length;
   const saved: FloorState['saved'] = layout.rooms.map(() => []);
   saved[layout.itemRoomId] = [
-    { kind: 'item', item: layout.items[0], x: ROOM_W / 2 - ITEM_CHOICE_DX, y: ITEM_CHOICE_Y, choice: 1 },
-    { kind: 'item', item: layout.items[1], x: ROOM_W / 2 + ITEM_CHOICE_DX, y: ITEM_CHOICE_Y, choice: 1 },
+    { kind: 'item', item: layout.items[0], ...CHOICE_SPOTS[0], choice: 1 },
+    { kind: 'item', item: layout.items[1], ...CHOICE_SPOTS[1], choice: 1 },
   ];
   // The optional extra rooms start with their pickups laid out: a shop (two items and a heart for coins)
   // and a sacrifice room (a rare item for a heart container).
   const [, , , , , shopA, shopB, sacrificeItem] = layout.items;
   if (layout.shopId !== undefined) {
     saved[layout.shopId] = [
-      { kind: 'item', item: shopA, x: ROOM_W / 2 - 50, y: 56, price: SHOP_ITEM_PRICE, pay: 'coin' },
-      { kind: 'item', item: shopB, x: ROOM_W / 2 + 50, y: 56, price: SHOP_ITEM_PRICE, pay: 'coin' },
-      { kind: 'heart', x: ROOM_W / 2, y: 96, price: SHOP_HEART_PRICE, pay: 'coin' },
+      { kind: 'item', item: shopA, ...SHOP_SPOTS.items[0], price: SHOP_ITEM_PRICE, pay: 'coin' },
+      { kind: 'item', item: shopB, ...SHOP_SPOTS.items[1], price: SHOP_ITEM_PRICE, pay: 'coin' },
+      { kind: 'heart', ...SHOP_SPOTS.heart, price: SHOP_HEART_PRICE, pay: 'coin' },
     ];
   }
   if (layout.sacrificeId !== undefined) {
-    saved[layout.sacrificeId] = [{ kind: 'item', item: sacrificeItem, x: ROOM_W / 2, y: ROOM_H / 2 - 8, price: SACRIFICE_HP, pay: 'heart' }];
+    saved[layout.sacrificeId] = [{ kind: 'item', item: sacrificeItem, ...SACRIFICE_SPOT, price: SACRIFICE_HP, pay: 'heart' }];
   }
   const player: Player = { x: ROOM_W / 2, y: ROOM_H / 2, hp: stats.maxHp, fireCooldown: 0, invuln: 0 };
   const f: FloorState = {
@@ -233,8 +241,8 @@ function dropRewards(f: FloorState): void {
     drop({ kind: 'heart', x: ROOM_W / 2, y: ROOM_H / 2 });
     if (!last) {
       const first = 2 + 2 * (f.roomId - 1);
-      drop({ kind: 'item', item: f.layout.items[first], x: ROOM_W / 2 - ITEM_CHOICE_DX, y: ITEM_CHOICE_Y, choice: f.roomId + 1 });
-      drop({ kind: 'item', item: f.layout.items[first + 1], x: ROOM_W / 2 + ITEM_CHOICE_DX, y: ITEM_CHOICE_Y, choice: f.roomId + 1 });
+      drop({ kind: 'item', item: f.layout.items[first], ...CHOICE_SPOTS[0], choice: f.roomId + 1 });
+      drop({ kind: 'item', item: f.layout.items[first + 1], ...CHOICE_SPOTS[1], choice: f.roomId + 1 });
     }
     drop({ kind: 'exit', x: ROOM_W / 2, y: ROOM_H - 40 });
   }

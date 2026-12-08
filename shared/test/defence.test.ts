@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  createRoom, spawnEnemy, step, hurt, createDuel, stepDuel, effDamage, DEFAULT_STATS, ROOM_W, ROOM_H, INVULN_TICKS,
+  createRoom, spawnEnemy, step, hurt, createDuel, stepDuel, effDamage, DEFAULT_STATS, INVULN_TICKS,
   REVIVE_HP, REVIVE_INVULN, NOVA_SHOTS, PANIC_BOOST, STILL_TICKS, ARMOR_MAX, ENEMY_SHOT_SPEED,
   type Input, type Player, type RoomState, type Stats,
 } from '../src/index';

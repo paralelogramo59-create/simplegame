@@ -162,7 +162,6 @@ function buildRoom(f: FloorState, roomId: number, player: Player, tick: number):
         // A rush's bosses grow tougher one after the other (room 1 is the first boss).
         e.hp = Math.round((RUSH_BOSS_HP[roomId - 1] ?? e.hp) * RUSH_LEVELS[f.layout.level ?? 0].bossHp);
         e.maxHp = e.hp;
-        if (e.kind === 'necroBoss') e.count = e.hp;
       }
       if (!isBoss(s.kind) && hpScale !== 1) {
         e.hp = Math.round(e.hp * hpScale);

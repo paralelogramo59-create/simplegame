@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   createRoom, step, hurt, stepHazards, spawnEnemy, isBoss, generateFloor,
-  BOSS_KINDS, DEFAULT_STATS, LAST_STAND_EVERY, LAST_STAND_RING, ENEMY, INVULN_TICKS, PLAYER_RADIUS,
+  BOSS_KINDS, DEFAULT_STATS, ENEMY, INVULN_TICKS, PLAYER_RADIUS,
   type Hazard, type RoomState,
 } from '../src/index';
 
@@ -86,41 +86,6 @@ describe('bosses', () => {
     s.bullets.push({ id: s.nextId++, x: 60, y: 72, vx: 0, vy: 0, ttl: 5, radius: 2, damage: 1, pierce: 0, hits: [] });
     step(s, idle, DEFAULT_STATS);
     expect(boss.enraged).toBe(true);
-  });
-});
-
-describe('the third stage', () => {
-  const stage = (hpShare: number) => {
-    const s = room();
-    s.player.invuln = 100000;
-    const boss = spawnEnemy(s, 'demon', 60, 72);
-    boss.maxHp = 100;
-    boss.hp = 100 * hpShare;
-    boss.enraged = true;
-    return { s, boss };
-  };
-  it('begins once a boss is down to a quarter of its health, with a burst, and not before', () => {
-    const a = stage(0.4);
-    step(a.s, idle, DEFAULT_STATS);
-    expect(a.boss.lastStand).toBeUndefined();
-    const b = stage(0.25);
-    const before = b.s.enemyBullets.length;
-    step(b.s, idle, DEFAULT_STATS);
-    expect(b.boss.lastStand).toBe(true);
-    expect(b.s.enemyBullets.length - before).toBeGreaterThanOrEqual(12);
-  });
-  it('keeps ringing the room with exactly one ring of shots each time its timer runs out', () => {
-    const { s, boss } = stage(0.2);
-    boss.timer = 1e6;
-    boss.timer2 = 1e6;
-    boss.timer3 = 1e6;
-    step(s, idle, DEFAULT_STATS);
-    expect(boss.lastStand).toBe(true);
-    s.enemyBullets = [];
-    boss.stand = 1;
-    step(s, idle, DEFAULT_STATS);
-    expect(s.enemyBullets).toHaveLength(LAST_STAND_RING);
-    expect(boss.stand).toBe(LAST_STAND_EVERY);
   });
 });
 

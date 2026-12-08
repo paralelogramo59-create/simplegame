@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  CHARGE_TICKS, GAS_DAMAGE, GAS_PULSE, GAS_TICKS, RAIO_RANGE, aimEnd, DEFAULT_STATS, ENEMY,
+  CHARGE_TICKS, GAS_DAMAGE, GAS_TICKS, RAIO_RANGE, aimEnd, DEFAULT_STATS, ENEMY,
   createFloor, createRoom, enterRoom, spawnEnemy, step,
   type Block, type Input, type RoomState, type ShotKind, type Stats,
 } from '../src/index';

@@ -1,22 +1,11 @@
 /** Enemy and boss behaviours: what each kind does on a tick of a room (sim.ts runs the tick). */
 import {
-  LAST_STAND_BURST, LAST_STAND_EVERY, LAST_STAND_RING, RAT_RING, RAT_RING_ENRAGED, RAT_SUMMON, RAT_SUMMON_ENRAGED, RAT_CAP, CROC_FAN_EVERY, CROC_FAN_SHOTS, FORGE_RING, FORGE_RING_ENRAGED,
-  LIBRARIAN_EVERY, LIBRARIAN_EVERY_ENRAGED, LIBRARIAN_CALL, GOLEM_INK, GOLEM_INK_ENRAGED, GOLEM_SHED,
   BAT_TURN_TICKS,
-  BIG_ZOMBIE_FIRE,
-  BIG_ZOMBIE_GOO,
-  BIG_ZOMBIE_MAX_TINY,
-  BIG_ZOMBIE_SUMMON,
-  BIG_ZOMBIE_SUMMON_ENRAGED,
-  BOSS_BURST,
   BRUTE_SHIELD,
   BRUTE_TURN,
-  BOSS_SHOTS,
-  BOSS_SHOT_SPEED,
   CHARGER_DASH,
   CHARGER_REST,
   CHARGER_WINDUP,
-  DEMON_RAIN_EVERY,
   DROWNED_LUNGE_SPEED,
   DROWNED_LUNGE_TICKS,
   DROWNED_NEAR,
@@ -24,33 +13,6 @@ import {
   DROWNED_WINDUP,
   DOC_THROW,
   CHORT_HOP,
-  CHORTB_REST,
-  CHORTB_RING,
-  CHORTB_WINDUP,
-  KING_FAN_EVERY,
-  KING_FAN_EVERY_ENRAGED,
-  KING_FAN_SHOTS,
-  KING_FAN_SHOTS_ENRAGED,
-  NECRO_CAP,
-  NECRO_CAP_ENRAGED,
-  NECRO_SKELETON_HP,
-  NECRO_RING_ENRAGED,
-  NECRO_RING_EVERY,
-  NECRO_SUMMON,
-  NECRO_SUMMON_ENRAGED,
-  NECRO_TELE_DAMAGE,
-  NECRO_TELE_ENRAGED,
-  NECRO_WARN,
-  QUEEN_CHARGE,
-  QUEEN_DASH,
-  QUEEN_DASH_SPEED,
-  QUEEN_FLOOD,
-  QUEEN_SPIT,
-  QUEEN_SPIT_ENRAGED,
-  QUEEN_TINY_CAP,
-  QUEEN_TINY_CAP_ENRAGED,
-  QUEEN_TRAIL,
-  QUEEN_WINDUP,
   CHORT_LAND,
   CHORT_REST,
   CHORT_SHOT_GAP,
@@ -70,46 +32,19 @@ import {
   WOGOL_RUSH,
   WOGOL_SPEED,
   WOGOL_WINDUP,
-  DEMON_RING_EVERY,
   DT,
   ENEMY,
   ENEMY_SHOT_RADIUS,
   ENEMY_SHOT_RANGE,
   ENEMY_SHOT_SPEED,
-  FIRE_COUNT,
-  FIRE_COUNT_ENRAGED,
-  FIRE_DAMAGE,
-  FIRE_RADIUS,
-  FIRE_SPREAD,
-  FIRE_WARN,
-  OGRE_AIR,
-  OGRE_AIR_LOCK,
-  OGRE_AIR_SPEED,
-  OGRE_DASHES,
-  OGRE_DASH_SPEED,
-  OGRE_DASH_TICKS,
-  OGRE_FAN,
-  OGRE_FAN_ENRAGED,
-  OGRE_FAN_SPREAD,
-  OGRE_LEAP_EVERY,
-  OGRE_REST,
   PLAYER_RADIUS,
-  PUDDLE_RADIUS,
-  PUDDLE_TTL,
-  PUDDLE_TTL_ENRAGED,
   ROOM_COLS,
   ROOM_H,
   ROOM_W,
   SHOOTER_DELAY,
   SKELETON_FIRE,
   SKELETON_TURN,
-  SLAM_DAMAGE,
-  SLAM_RADIUS,
-  SLAM_SHOTS,
   SLUG_TRAIL_EVERY,
-  SPIT_SPREAD,
-  SPIT_WARN,
-  SPREAD,
   SPREAD_WIDE,
   TICK_RATE,
   TILE,
@@ -119,6 +54,8 @@ import {
 } from './constants';
 import { clearLine, flowField, pushOut, walkObstacles, waypoint } from './blocks';
 import { grazed, grazeReach } from './floorperks';
+import { BOSS_SCRIPTS } from './bosses';
+import { runBoss } from './bossScript';
 import { rand } from './rng';
 import { Bullet, Enemy, EnemyKind, Obstacle, RoomState, Stats } from './types';
 import { clamp, spawnEnemy, moveBody, radiusOf, hurt } from './sim';
@@ -176,9 +113,6 @@ function actOne(state: RoomState, e: Enemy, nav: Nav | null): void {
     else if (e.kind === 'bat') flutter(state, e);
     else if (e.kind === 'shooter') shoot(state, e);
     else if (e.kind === 'charger') charge(state, e, nav);
-    else if (e.kind === 'demon') demon(state, e);
-    else if (e.kind === 'ogre') ogre(state, e, nav);
-    else if (e.kind === 'bigZombie') bigZombie(state, e);
     else if (e.kind === 'skeleton') skeleton(state, e, nav);
     else if (e.kind === 'tinyZombie' || e.kind === 'pumpkin' || e.kind === 'tinySlug') chase(state, e, ENEMY[e.kind].speed, nav);
     else if (e.kind === 'slug') slug(state, e, nav);
@@ -189,35 +123,11 @@ function actOne(state: RoomState, e: Enemy, nav: Nav | null): void {
     else if (e.kind === 'chort') chort(state, e, nav);
     else if (e.kind === 'wogol') wogol(state, e, nav);
     else if (e.kind === 'doc') doc(state, e);
-    else if (e.kind === 'necroBoss') necroBoss(state, e, nav);
-    else if (e.kind === 'queenSlug') queenSlug(state, e, nav);
-    else if (e.kind === 'chortBoss') chortBoss(state, e);
-    else if (e.kind === 'kingBoss') kingBoss(state, e);
     else if (e.kind === 'escriba') shoot(state, e);
     else if (e.kind === 'traca') chase(state, e, ENEMY.traca.speed, nav);
-    else if (e.kind === 'ratKing') ratKing(state, e, nav);
-    else if (e.kind === 'crocodilo' || e.kind === 'forjador') smith(state, e, nav);
-    else if (e.kind === 'bibliotecario') librarian(state, e, nav);
-    else if (e.kind === 'golemLivros') bookGolem(state, e, nav);
     else if (e.kind === 'orc') chase(state, e, e.enraged ? ENEMY.orc.speed * 2 : ENEMY.orc.speed, nav);
-    else if (isBoss(e.kind)) boss(state, e);
-    if (isBoss(e.kind)) lastStand(state, e);
+    else if (isBoss(e.kind)) runBoss(state, e, nav, BOSS_SCRIPTS[e.kind]!);
   }
-}
-
-/** A boss's third stage (a quarter of its health left): one burst, then a slow ring. */
-export function lastStand(state: RoomState, e: Enemy): void {
-  if (!e.lastStand) {
-    if (!e.enraged || e.hp > (e.maxHp ?? ENEMY[e.kind].hp) / 4) return;
-    e.lastStand = true;
-    e.stand = LAST_STAND_EVERY;
-    for (let i = 0; i < LAST_STAND_BURST; i++) enemyShot(state, e, (i * 2 * Math.PI) / LAST_STAND_BURST, BOSS_SHOT_SPEED);
-    return;
-  }
-  e.stand = (e.stand ?? LAST_STAND_EVERY) - 1;
-  if (e.stand > 0) return;
-  e.stand = LAST_STAND_EVERY;
-  for (let i = 0; i < LAST_STAND_RING; i++) enemyShot(state, e, (i * 2 * Math.PI) / LAST_STAND_RING, BOSS_SHOT_SPEED);
 }
 
 /** Ground enemies that get pushed apart. Shooters stand their ground; bats fly over everything. */
@@ -313,65 +223,6 @@ export function charge(state: RoomState, e: Enemy, nav: Nav | null): void {
   }
 }
 
-/** Walks at the player; every BOSS_BURST ticks fires a ring of bullets, rotated half a gap every other time. */
-export function boss(state: RoomState, e: Enemy): void {
-  chase(state, e);
-  if (--e.timer > 0) return;
-  const offset = e.phase * (Math.PI / BOSS_SHOTS);
-  for (let i = 0; i < BOSS_SHOTS; i++) {
-    enemyShot(state, e, offset + (i * 2 * Math.PI) / BOSS_SHOTS, BOSS_SHOT_SPEED);
-  }
-  e.phase = 1 - e.phase;
-  e.timer = BOSS_BURST;
-}
-
-/**
- * Demônio: walks at the player and fires a ring every DEMON_RING_EVERY ticks (rotated half
- * a gap every other time); Chuva de Fogo every DEMON_RAIN_EVERY ticks. Enraged: more fire,
- * one circle right on the player, and an aimed volley halfway between rings.
- */
-export function demon(state: RoomState, e: Enemy): void {
-  chase(state, e);
-  const p = state.player;
-  if (--e.timer <= 0) {
-    const offset = e.phase * (Math.PI / BOSS_SHOTS);
-    for (let i = 0; i < BOSS_SHOTS; i++) enemyShot(state, e, offset + (i * 2 * Math.PI) / BOSS_SHOTS, BOSS_SHOT_SPEED);
-    e.phase = 1 - e.phase;
-    e.timer = DEMON_RING_EVERY;
-  } else if (e.enraged && e.timer === DEMON_RING_EVERY / 2) {
-    const aim = Math.atan2(p.y - e.y, p.x - e.x);
-    for (let i = -1; i <= 1; i++) enemyShot(state, e, aim + i * SPREAD, ENEMY_SHOT_SPEED);
-  }
-  e.timer2 = (e.timer2 ?? DEMON_RAIN_EVERY) - 1;
-  if (e.timer2 > 0) return;
-  e.timer2 = DEMON_RAIN_EVERY;
-  const count = e.enraged ? FIRE_COUNT_ENRAGED : FIRE_COUNT;
-  for (let i = 0; i < count; i++) {
-    // Enraged, the first circle lands right where the player stands.
-    const onPlayer = e.enraged && i === 0;
-    const angle = rand(state) * Math.PI * 2;
-    const dist = onPlayer ? 0 : FIRE_RADIUS + rand(state) * (FIRE_SPREAD - FIRE_RADIUS);
-    const x = clamp(p.x + Math.cos(angle) * dist, TILE + FIRE_RADIUS, ROOM_W - TILE - FIRE_RADIUS);
-    const y = clamp(p.y + Math.sin(angle) * dist, TILE + FIRE_RADIUS, ROOM_H - TILE - FIRE_RADIUS);
-    state.hazards.push({ id: state.nextId++, kind: 'fire', x: onPlayer ? p.x : x, y: onPlayer ? p.y : y, radius: FIRE_RADIUS, warn: FIRE_WARN, ttl: 1, damage: FIRE_DAMAGE });
-  }
-}
-
-/**
- * Rei da Masmorra, the last boss of a rush: everything the Demônio does (rings, fire rain,
- * and enraged the aimed volley and the circle on the player) plus its own aimed fan on a short beat.
- */
-export function kingBoss(state: RoomState, e: Enemy): void {
-  demon(state, e);
-  const enraged = e.enraged === true;
-  e.timer3 = (e.timer3 ?? KING_FAN_EVERY) - 1;
-  if (e.timer3 > 0) return;
-  e.timer3 = enraged ? KING_FAN_EVERY_ENRAGED : KING_FAN_EVERY;
-  const shots = enraged ? KING_FAN_SHOTS_ENRAGED : KING_FAN_SHOTS;
-  const aim = Math.atan2(state.player.y - e.y, state.player.x - e.x);
-  for (let i = 0; i < shots; i++) enemyShot(state, e, aim + (i - (shots - 1) / 2) * SPREAD, ENEMY_SHOT_SPEED * 1.2);
-}
-
 /** Points the enemy's unit direction (vx, vy) at the player. */
 export function aimAtPlayer(state: RoomState, e: Enemy): void {
   const p = state.player;
@@ -379,137 +230,6 @@ export function aimAtPlayer(state: RoomState, e: Enemy): void {
   const dist = Math.hypot(dx, dy) || 1;
   e.vx = dx / dist;
   e.vy = dy / dist;
-}
-
-export function startLeap(e: Enemy): void {
-  e.phase = 3;
-  e.air = true;
-  e.timer = OGRE_AIR - 1;
-}
-
-/**
- * Ogro. Phase 0 rests; 1 winds up a dash aimed at the player; 2 dashes; after OGRE_DASHES
- * dashes it fires a fan. Phase 3 is Salto Esmagador: in the air (untouchable) its shadow
- * chases the player, then it lands with a slam and a ring of shots. Enraged: a wider fan
- * and two leaps in a row.
- */
-export function ogre(state: RoomState, e: Enemy, nav: Nav | null): void {
-  const p = state.player;
-  if (e.phase === 3) {
-    const dx = p.x - e.x, dy = p.y - e.y;
-    const dist = Math.hypot(dx, dy);
-    if (dist > 0 && e.timer > OGRE_AIR_LOCK) {
-      const travel = Math.min(OGRE_AIR_SPEED * DT, dist);
-      e.x += (dx / dist) * travel;
-      e.y += (dy / dist) * travel;
-    }
-    if (--e.timer > 0) return;
-    e.air = false;
-    state.hazards.push({ id: state.nextId++, kind: 'slam', x: e.x, y: e.y, radius: SLAM_RADIUS, warn: 0, ttl: 1, damage: SLAM_DAMAGE });
-    for (let i = 0; i < SLAM_SHOTS; i++) enemyShot(state, e, (i * 2 * Math.PI) / SLAM_SHOTS, BOSS_SHOT_SPEED);
-    e.count = (e.count ?? 1) - 1;
-    if (e.count > 0) return startLeap(e);
-    e.phase = 0;
-    e.timer = OGRE_REST;
-    return;
-  }
-  e.timer2 = (e.timer2 ?? OGRE_LEAP_EVERY) - 1;
-  if (e.timer2 <= 0 && e.phase === 0) {
-    e.timer2 = OGRE_LEAP_EVERY;
-    e.count = e.enraged ? 2 : 1;
-    return startLeap(e);
-  }
-  if (e.phase === 0) {
-    if (--e.timer > 0) return;
-    e.count = OGRE_DASHES;
-    e.phase = 1;
-    e.timer = CHARGER_WINDUP;
-    aimAtPlayer(state, e);
-    return;
-  }
-  if (e.phase === 1) {
-    if (--e.timer > 0) return;
-    e.phase = 2;
-    e.timer = OGRE_DASH_TICKS;
-    return;
-  }
-  const hitWall = dash(e, OGRE_DASH_SPEED * DT, nav);
-  if (--e.timer > 0 && !hitWall) return;
-  e.count = (e.count ?? 1) - 1;
-  if (e.count > 0) {
-    e.phase = 1;
-    e.timer = CHARGER_WINDUP;
-    aimAtPlayer(state, e);
-    return;
-  }
-  const aim = Math.atan2(p.y - e.y, p.x - e.x);
-  const n = e.enraged ? OGRE_FAN_ENRAGED : OGRE_FAN;
-  for (let i = 0; i < n; i++) enemyShot(state, e, aim + (i - (n - 1) / 2) * OGRE_FAN_SPREAD, ENEMY_SHOT_SPEED);
-  e.phase = 0;
-  e.timer = OGRE_REST;
-}
-
-/** Rei Rato: chases the player, throws a ring of shots and raises tiny zombies (never more than RAT_CAP); enraged: both come faster. */
-export function ratKing(state: RoomState, e: Enemy, nav: Nav | null): void {
-  chase(state, e, ENEMY.ratKing.speed, nav);
-  const enraged = e.enraged === true;
-  if (--e.timer <= 0) {
-    for (let i = 0; i < BOSS_SHOTS; i++) enemyShot(state, e, (i * 2 * Math.PI) / BOSS_SHOTS, BOSS_SHOT_SPEED);
-    e.timer = enraged ? RAT_RING_ENRAGED : RAT_RING;
-  }
-  if (--e.timer2! <= 0) {
-    e.timer2 = enraged ? RAT_SUMMON_ENRAGED : RAT_SUMMON;
-    if (state.enemies.filter((o) => o.kind === 'tinyZombie').length < RAT_CAP) spawnBeside(state, e, 'tinyZombie');
-  }
-}
-
-/**
- * Jacaré and Ferreiro: the Ogro's dashes and leaps (timers 1 and 2, `count`) with a second
- * attack on timer 3 while it stands on the ground: the Jacaré fires an aimed fan, the
- * Ferreiro a ring of shots. Enraged, the Ferreiro hammers faster.
- */
-export function smith(state: RoomState, e: Enemy, nav: Nav | null): void {
-  ogre(state, e, nav);
-  if (e.phase === 3 || --e.timer3! > 0) return;
-  if (e.kind === 'crocodilo') {
-    const aim = Math.atan2(state.player.y - e.y, state.player.x - e.x);
-    for (let i = 0; i < CROC_FAN_SHOTS; i++) enemyShot(state, e, aim + (i - (CROC_FAN_SHOTS - 1) / 2) * OGRE_FAN_SPREAD, ENEMY_SHOT_SPEED);
-    e.timer3 = CROC_FAN_EVERY;
-    return;
-  }
-  for (let i = 0; i < BOSS_SHOTS; i++) enemyShot(state, e, (i * 2 * Math.PI) / BOSS_SHOTS, BOSS_SHOT_SPEED);
-  e.timer3 = e.enraged ? FORGE_RING_ENRAGED : FORGE_RING;
-}
-
-/** Bibliotecário: walks slowly at the player throwing a fan of five books every LIBRARIAN_EVERY ticks and calling a scribe (never more than two). */
-export function librarian(state: RoomState, e: Enemy, nav: Nav | null): void {
-  chase(state, e, ENEMY.bibliotecario.speed, nav);
-  const enraged = e.enraged === true;
-  if (--e.timer <= 0) {
-    const aim = Math.atan2(state.player.y - e.y, state.player.x - e.x);
-    const n = enraged ? 7 : 5;
-    for (let i = 0; i < n; i++) enemyShot(state, e, aim + (i - (n - 1) / 2) * OGRE_FAN_SPREAD, ENEMY_SHOT_SPEED);
-    e.timer = enraged ? LIBRARIAN_EVERY_ENRAGED : LIBRARIAN_EVERY;
-  }
-  if (--e.timer2! <= 0) {
-    e.timer2 = LIBRARIAN_CALL;
-    if (state.enemies.filter((o) => o.kind === 'escriba').length < 2) spawnBeside(state, e, 'escriba');
-  }
-}
-
-/** Golem de Livros: chases the player, drops warned ink puddles under them and sheds bookworms (never more than four). */
-export function bookGolem(state: RoomState, e: Enemy, nav: Nav | null): void {
-  chase(state, e, ENEMY.golemLivros.speed, nav);
-  const enraged = e.enraged === true;
-  if (--e.timer <= 0) {
-    const p = state.player;
-    state.hazards.push({ id: state.nextId++, kind: 'flask', x: p.x, y: p.y, radius: 14, warn: 30, ttl: 1, damage: 1, puddleTtl: enraged ? 300 : 180 });
-    e.timer = enraged ? GOLEM_INK_ENRAGED : GOLEM_INK;
-  }
-  if (--e.timer2! <= 0) {
-    e.timer2 = GOLEM_SHED;
-    if (state.enemies.filter((o) => o.kind === 'traca').length < 4) spawnBeside(state, e, 'traca');
-  }
 }
 
 /** Lesma Gosmenta: crawls at the player leaving a hurting trail puddle behind it. */
@@ -734,162 +454,6 @@ export function spawnBeside(state: RoomState, boss: Enemy, kind: EnemyKind): Ene
   return spawnEnemy(state, kind, clamp(boss.x + side * (radiusOf(boss) + r + 2), TILE + r, ROOM_W - TILE - r), clamp(boss.y, TILE + r, ROOM_H - TILE - r));
 }
 
-/**
- * Necromante Supremo. Phase 0 walks slowly, fires rings of 8 (rotated half a gap every other
- * time) and raises skeletons; phase 1 is the blink before it teleports away from the player,
- * after losing enough health since its last teleport (`count` keeps that health).
- */
-export function necroBoss(state: RoomState, e: Enemy, nav: Nav | null): void {
-  const enraged = e.enraged === true;
-  if (e.phase === 1) {
-    if (--e.timer > 0) return;
-    const spot = randomSpot(state, radiusOf(e), 70, nav);
-    if (spot) {
-      e.x = spot.x;
-      e.y = spot.y;
-    }
-    e.count = e.hp;
-    e.phase = 0;
-    return;
-  }
-  chase(state, e, ENEMY.necroBoss.speed, nav);
-  if (e.hp <= (e.count ?? e.hp) - (enraged ? NECRO_TELE_ENRAGED : NECRO_TELE_DAMAGE)) {
-    e.phase = 1;
-    e.timer = NECRO_WARN;
-    return;
-  }
-  if (--e.timer <= 0) {
-    const flip = e.timer3 ?? 0;
-    for (let i = 0; i < BOSS_SHOTS; i++) enemyShot(state, e, flip * (Math.PI / BOSS_SHOTS) + (i * 2 * Math.PI) / BOSS_SHOTS, BOSS_SHOT_SPEED);
-    e.timer3 = 1 - flip;
-    e.timer = enraged ? NECRO_RING_ENRAGED : NECRO_RING_EVERY;
-  }
-  e.timer2 = (e.timer2 ?? NECRO_SUMMON) - 1;
-  if (e.timer2 > 0) return;
-  e.timer2 = enraged ? NECRO_SUMMON_ENRAGED : NECRO_SUMMON;
-  if (state.enemies.filter((o) => o.kind === 'skeleton').length < (enraged ? NECRO_CAP_ENRAGED : NECRO_CAP)) spawnBeside(state, e, 'skeleton').hp = NECRO_SKELETON_HP;
-}
-
-/**
- * Rainha Lesma. Phase 0 crawls at the player dripping trail puddles, spits tiny slugs and,
- * every QUEEN_CHARGE ticks, winds up (phase 1) and charges (phase 2), dripping trails along
- * the way. Once, at half health, she floods the room with warned flasks (`vx` marks it).
- * `count` counts the phase ticks of the windup and the charge.
- */
-export function queenSlug(state: RoomState, e: Enemy, nav: Nav | null): void {
-  const enraged = e.enraged === true;
-  if (enraged && !e.flooded) {
-    e.flooded = true;
-    for (let i = 0; i < QUEEN_FLOOD; i++) {
-      const x = TILE + 14 + rand(state) * (ROOM_W - 2 * (TILE + 14));
-      const y = TILE + 14 + rand(state) * (ROOM_H - 2 * (TILE + 14));
-      state.hazards.push({ id: state.nextId++, kind: 'flask', x, y, radius: 14, warn: 30, ttl: 1, damage: 1, puddleTtl: 240 });
-    }
-  }
-  const drip = () => state.hazards.push({ id: state.nextId++, kind: 'trail', x: e.x, y: e.y, radius: TRAIL_RADIUS * 1.5, warn: 0, ttl: TRAIL_TTL, damage: 1 });
-  if (e.phase === 1) {
-    if (--e.count! > 0) return;
-    e.phase = 2;
-    e.count = QUEEN_DASH;
-    e.timer3 = 1;
-    return;
-  }
-  if (e.phase === 2) {
-    const blocked = dash(e, QUEEN_DASH_SPEED * DT, nav);
-    if (--e.timer3! <= 0) {
-      drip();
-      e.timer3 = 4;
-    }
-    if (--e.count! <= 0 || blocked) {
-      e.phase = 0;
-      e.timer3 = QUEEN_TRAIL;
-      e.timer2 = QUEEN_CHARGE;
-    }
-    return;
-  }
-  chase(state, e, ENEMY.queenSlug.speed, nav);
-  if (--e.timer3! <= 0) {
-    drip();
-    e.timer3 = QUEEN_TRAIL;
-  }
-  if (--e.timer <= 0) {
-    e.timer = enraged ? QUEEN_SPIT_ENRAGED : QUEEN_SPIT;
-    if (state.enemies.filter((o) => o.kind === 'tinySlug').length < (enraged ? QUEEN_TINY_CAP_ENRAGED : QUEEN_TINY_CAP)) spawnBeside(state, e, 'tinySlug');
-  }
-  if (--e.timer2! <= 0) {
-    aimAtPlayer(state, e);
-    e.phase = 1;
-    e.count = QUEEN_WINDUP;
-  }
-}
-
-/**
- * Capetão. Phase 0 rests; then a huge hop (phase 1: in the air, its shadow chases the
- * player, then it lands with a slam and a telegraphed ring of fire) or, every third attack, a
- * fire breath (phase 4: a windup aimed at the player, then a sweep of warned fire circles).
- * `count` counts the attacks.
- */
-export function chortBoss(state: RoomState, e: Enemy): void {
-  const p = state.player;
-  const enraged = e.enraged === true;
-  if (e.phase === 1) {
-    const dx = p.x - e.x, dy = p.y - e.y, dist = Math.hypot(dx, dy);
-    if (dist > 0 && e.timer > OGRE_AIR_LOCK) {
-      const travel = Math.min(OGRE_AIR_SPEED * DT, dist);
-      e.x += (dx / dist) * travel;
-      e.y += (dy / dist) * travel;
-    }
-    if (--e.timer > 0) return;
-    e.air = false;
-    state.hazards.push({ id: state.nextId++, kind: 'slam', x: e.x, y: e.y, radius: SLAM_RADIUS, warn: 0, ttl: 1, damage: SLAM_DAMAGE });
-    const n = enraged ? 8 : 6;
-    for (let i = 0; i < n; i++) {
-      const a = (i * 2 * Math.PI) / n;
-      state.hazards.push({
-        id: state.nextId++, kind: 'fire',
-        x: clamp(e.x + Math.cos(a) * CHORTB_RING, TILE + FIRE_RADIUS, ROOM_W - TILE - FIRE_RADIUS),
-        y: clamp(e.y + Math.sin(a) * CHORTB_RING, TILE + FIRE_RADIUS, ROOM_H - TILE - FIRE_RADIUS),
-        radius: FIRE_RADIUS, warn: FIRE_WARN, ttl: 1, damage: FIRE_DAMAGE,
-      });
-    }
-    e.phase = 0;
-    e.timer = CHORTB_REST;
-    e.count = (e.count ?? 0) + 1;
-    return;
-  }
-  if (e.phase === 4) {
-    if (--e.timer > 0) return;
-    const n = enraged ? 7 : 5;
-    for (let i = 0; i < n; i++) {
-      const dist = 20 + i * 16;
-      state.hazards.push({
-        id: state.nextId++, kind: 'fire',
-        x: clamp(e.x + e.vx * dist, TILE + FIRE_RADIUS, ROOM_W - TILE - FIRE_RADIUS),
-        y: clamp(e.y + e.vy * dist, TILE + FIRE_RADIUS, ROOM_H - TILE - FIRE_RADIUS),
-        radius: FIRE_RADIUS, warn: FIRE_WARN + i * 4, ttl: 1, damage: FIRE_DAMAGE,
-      });
-    }
-    e.phase = 0;
-    e.timer = CHORTB_REST;
-    e.count = (e.count ?? 0) + 1;
-    return;
-  }
-  if (--e.timer > 0) return;
-  if ((e.count ?? 0) % 3 === 2) {
-    aimAtPlayer(state, e);
-    e.phase = 4;
-    e.timer = CHORTB_WINDUP;
-    return;
-  }
-  startHop(e);
-}
-
-export function startHop(e: Enemy): void {
-  e.phase = 1;
-  e.air = true;
-  e.timer = OGRE_AIR - 1;
-}
-
 /** A bullet coming from within the brute's shield cone is stopped. */
 export function shielded(e: Enemy, b: Bullet): boolean {
   const speed = Math.hypot(b.vx, b.vy);
@@ -921,52 +485,6 @@ export function skeleton(state: RoomState, e: Enemy, nav: Nav | null): void {
   const aim = Math.atan2(dy, dx);
   for (let i = -1; i <= 1; i++) enemyShot(state, e, aim + i * SPREAD_WIDE, ENEMY_SHOT_SPEED);
   e.timer = SKELETON_FIRE;
-}
-
-/**
- * Zumbi Gigante: walks slowly at the player, fires aimed shots, summons tiny zombies (never
- * more than BIG_ZOMBIE_MAX_TINY alive) and spits Gosma Toxica: warned blobs that land as
- * puddles. Enraged: more shots, faster summons, more and longer-lasting puddles.
- */
-export function bigZombie(state: RoomState, e: Enemy): void {
-  chase(state, e);
-  const p = state.player;
-  if (--e.timer <= 0) {
-    const aim = Math.atan2(p.y - e.y, p.x - e.x);
-    const n = e.enraged ? 5 : 3;
-    for (let i = 0; i < n; i++) enemyShot(state, e, aim + (i - (n - 1) / 2) * SPREAD, ENEMY_SHOT_SPEED);
-    e.timer = BIG_ZOMBIE_FIRE;
-  }
-  e.timer2 = (e.timer2 ?? BIG_ZOMBIE_SUMMON) - 1;
-  if (e.timer2 <= 0) {
-    e.timer2 = e.enraged ? BIG_ZOMBIE_SUMMON_ENRAGED : BIG_ZOMBIE_SUMMON;
-    const alive = state.enemies.filter((o) => o.kind === 'tinyZombie').length;
-    if (alive < BIG_ZOMBIE_MAX_TINY) {
-      const r = ENEMY.tinyZombie.radius;
-      const side = rand(state) < 0.5 ? -1 : 1;
-      const x = clamp(e.x + side * (radiusOf(e) + r + 2), TILE + r, ROOM_W - TILE - r);
-      spawnEnemy(state, 'tinyZombie', x, clamp(e.y, TILE + r, ROOM_H - TILE - r));
-    }
-  }
-  e.timer3 = (e.timer3 ?? BIG_ZOMBIE_GOO) - 1;
-  if (e.timer3 > 0) return;
-  e.timer3 = BIG_ZOMBIE_GOO;
-  const blobs = e.enraged ? 3 : 2;
-  for (let i = 0; i < blobs; i++) {
-    const angle = rand(state) * Math.PI * 2;
-    const dist = rand(state) * SPIT_SPREAD;
-    state.hazards.push({
-      id: state.nextId++,
-      kind: 'spit',
-      x: clamp(p.x + Math.cos(angle) * dist, TILE + PUDDLE_RADIUS, ROOM_W - TILE - PUDDLE_RADIUS),
-      y: clamp(p.y + Math.sin(angle) * dist, TILE + PUDDLE_RADIUS, ROOM_H - TILE - PUDDLE_RADIUS),
-      radius: PUDDLE_RADIUS,
-      warn: SPIT_WARN,
-      ttl: 1,
-      damage: 0,
-      puddleTtl: e.enraged ? PUDDLE_TTL_ENRAGED : PUDDLE_TTL,
-    });
-  }
 }
 
 /** Stands still and fires one bullet at the player every SHOOTER_DELAY ticks. */

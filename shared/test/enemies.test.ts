@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  createRoom, step, spawnEnemy, rand, isBoss, DEFAULT_STATS, ENEMY, TILE, ROOM_W, ROOM_H, PLAYER_RADIUS,
+  createRoom, step, spawnEnemy, rand, DEFAULT_STATS, ENEMY, TILE, ROOM_W, ROOM_H, PLAYER_RADIUS,
   ENEMY_SHOT_SPEED, ENEMY_SHOT_RADIUS,
   type RoomState,
 } from '../src/index';

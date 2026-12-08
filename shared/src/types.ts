@@ -192,6 +192,16 @@ export type EnemyKind =
   | 'necroBoss' | 'queenSlug' | 'chortBoss' | 'kingBoss'
   | 'escriba' | 'traca' | 'ratKing' | 'crocodilo' | 'forjador' | 'bibliotecario' | 'golemLivros';
 
+/** Where a scripted boss is in its routine: the attack it is on, ticks into it, rest left, the stage it knows it is in, whether a roar is due when its pause ends, and a scratch angle for the attack. */
+export interface BossState {
+  i: number;
+  t: number;
+  rest: number;
+  stage: 1 | 2 | 3;
+  roar: boolean;
+  a: number;
+}
+
 export interface Enemy {
   id: number;
   kind: EnemyKind;
@@ -205,24 +215,20 @@ export interface Enemy {
   phase: number;
   /** Second phase: set once when health first drops to half (bosses, the masked orc). */
   enraged?: boolean;
-  /** Third stage: set once when a boss's health first drops to a quarter; it then rings the room with shots on top of its own attacks. */
+  /** Third stage: set once when a boss's health first drops to a quarter; it then fights with its third-stage attacks. */
   lastStand?: boolean;
-  /** Ticks until the next last-stand ring. */
-  stand?: number;
   /** Brute: the tick its shield last stopped a shot (for a clang). */
   blockedAt?: number;
   /** Health it spawned with when a phase scaled it (else the kind's base): the second phase starts at half of this. */
   maxHp?: number;
   /** Off the ground: bullets pass through it and touching it does not hurt. */
   air?: boolean;
-  /** A second behaviour timer: a boss's signature attack. */
+  /** A second behaviour timer (the skeleton's side switch). */
   timer2?: number;
-  /** Repeats left of the current attack (the ogre's dashes or leaps). */
-  count?: number;
-  /** A third behaviour timer (the big zombie's Gosma Tóxica). */
-  timer3?: number;
-  /** Rainha Lesma: she has already flooded the room (once, at half health). */
-  flooded?: boolean;
+  /** A boss winding up an attack: ticks left of the warning (the sprite flashes). */
+  tele?: number;
+  /** A scripted boss's place in its attack list (see bossScript.ts). */
+  bs?: BossState;
   /** Burn, poison, ice and the like (see Fx). */
   fx?: Fx;
   /** Knockback: px per tick it is still sliding, fading each tick. */
@@ -263,8 +269,12 @@ export interface Bullet {
   bounces?: number;
   /** Turn rate toward the nearest target, rad/s (Teleguiado). */
   homing?: number;
-  /** Drawn as something other than a plain shot: a dart from a dart trap. */
-  look?: 'dart';
+  /** Drawn as something other than a plain purple shot: a dart from a dart trap, or a boss's own colour. */
+  look?: BulletLook;
+  /** A monster bullet that bursts into `shards` bullets where its fuse ends (`arc` rad around its heading; all around if unset). */
+  fuse?: { shards: number; speed: number; arc?: number };
+  /** A monster bullet that hangs in place for `t` more ticks, then flies at the player at `speed`. */
+  hold?: { t: number; speed: number };
   /** A shot item's bullet: a firecracker, a slipper or a ghost shot. */
   kind?: 'bomba' | 'bumerangue' | 'lencol' | 'foguete' | 'onda';
   /** A slipper on its way back. */
@@ -289,6 +299,9 @@ export interface Bullet {
   /** A monster bullet already slowed by Câmera Lenta. */
   slowed?: boolean;
 }
+
+/** How a monster bullet is drawn: a dart trap's dart, or the colour of the boss that fired it. */
+export type BulletLook = 'dart' | 'ember' | 'slime' | 'bone' | 'ink' | 'gold' | 'ice';
 
 /** A solid block in a duel arena, in world px (tile-aligned). */
 export interface Obstacle {

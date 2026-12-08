@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  ENEMY, PHASE_BOSSES, RUSH_BOSSES, RUSH_FINAL, TICK_RATE, createRushFloor, rushLayout, rushOrder, stepFloor,
+  PHASE_BOSSES, RUSH_BOSSES, RUSH_FINAL, TICK_RATE, createRushFloor, rushLayout, rushOrder, stepFloor,
   type FloorState, type Input,
 } from '../src/index';
 
@@ -149,7 +149,7 @@ describe('the rush order and its growing bosses', () => {
     expect(firsts.size).toBeGreaterThan(2);
   });
 
-  it('each boss has more health than the one before whatever the shuffle, the king is last, and the necromancer teleports at its own scale', () => {
+  it('each boss has more health than the one before whatever the shuffle, and the king is last', () => {
     for (const seed of [0, 5, 11, 23]) {
       const f = createRushFloor(seed);
       enterFirstBoss(f);
@@ -158,7 +158,6 @@ describe('the rush order and its growing bosses', () => {
         const boss = f.room.enemies[0];
         hps.push(boss.hp);
         expect(boss.maxHp).toBe(boss.hp);
-        if (boss.kind === 'necroBoss') expect(boss.count).toBe(boss.hp);
         if (id === 7) expect(boss.kind).toBe('kingBoss');
         f.room.enemies = [];
         stepFloor(f, idle);

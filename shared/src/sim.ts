@@ -1,39 +1,18 @@
 import {
   BAT_TURN_TICKS,
-  BIG_ZOMBIE_FIRE,
-  BIG_ZOMBIE_GOO,
-  BIG_ZOMBIE_SUMMON,
-  BOSS_BURST,
   CHARGER_REST,
   CONTACT_DAMAGE,
   DART_RANGE,
   DART_SPEED,
-  DEMON_RAIN_EVERY,
-  KING_FAN_EVERY,
-  CROC_FAN_EVERY,
-  FORGE_RING,
-  GOLEM_INK,
-  GOLEM_SHED,
-  LIBRARIAN_CALL,
-  LIBRARIAN_EVERY,
-  RAT_RING,
-  RAT_SUMMON,
   RAGE_FIRE,
   RAGE_TICKS,
   SHARD_ANGLE,
   SHARD_DAMAGE,
   SHARD_TTL,
   DOC_THROW,
-  CHORTB_REST,
-  NECRO_RING_EVERY,
-  NECRO_SUMMON,
-  QUEEN_CHARGE,
-  QUEEN_SPIT,
-  QUEEN_TRAIL,
   CHORT_REST,
   MUD_SUBMERGED,
   SHAMAN_EVERY,
-  DEMON_RING_EVERY,
   DODGE_GRACE,
   REVIVE_HP,
   REVIVE_INVULN,
@@ -44,8 +23,6 @@ import {
   HOMING_RANGE,
   HOMING_TURN,
   INVULN_TICKS,
-  OGRE_LEAP_EVERY,
-  OGRE_REST,
   PLAYER_RADIUS,
   PUDDLE_TTL,
   PUMPKIN_SHOTS,
@@ -58,7 +35,6 @@ import {
   SLUG_TRAIL_EVERY,
   SPAWN_MIN_DISTANCE,
   SPIKE_DAMAGE,
-  SPREAD,
   TICK_RATE,
   TILE,
   VAMPIRE_COOLDOWN,
@@ -91,6 +67,7 @@ import { afterHurt, effDamage, isMoving, slowNear, speedOf, tickPlayer, THORNS_D
 import { createRng, rand } from './rng';
 import { Bullet, Dir, Enemy, EnemyKind, Hazard, Input, Obstacle, Player, RoomState, Stats } from './types';
 import { touching, navFor, actEnemies, separate, shielded, enemyShot, hitPlayer, turn } from './enemies';
+import { stepEnemyBullets } from './patterns';
 
 /** Non-finite components become 0; vectors longer than 1 are scaled to length 1. */
 function sanitise(x: number, y: number): { x: number; y: number } {
@@ -142,30 +119,6 @@ export function spawnEnemy(state: RoomState, kind: EnemyKind, x: number, y: numb
   }
   if (kind === 'shooter' || kind === 'escriba') e.timer = SHOOTER_DELAY / 2;
   if (kind === 'charger') e.timer = CHARGER_REST;
-  if (isBoss(kind)) e.timer = BOSS_BURST;
-  if (kind === 'kingBoss') e.timer3 = KING_FAN_EVERY;
-  if (kind === 'demon' || kind === 'kingBoss') {
-    e.timer = DEMON_RING_EVERY;
-    e.timer2 = DEMON_RAIN_EVERY;
-  }
-  if (kind === 'crocodilo' || kind === 'forjador') e.timer3 = kind === 'crocodilo' ? CROC_FAN_EVERY : FORGE_RING;
-  if (kind === 'ratKing') {
-    e.timer = RAT_RING;
-    e.timer2 = RAT_SUMMON;
-  }
-  if (kind === 'bibliotecario') {
-    e.timer = LIBRARIAN_EVERY;
-    e.timer2 = LIBRARIAN_CALL;
-  }
-  if (kind === 'golemLivros') {
-    e.timer = GOLEM_INK;
-    e.timer2 = GOLEM_SHED;
-  }
-  if (kind === 'ogre' || kind === 'crocodilo' || kind === 'forjador') {
-    e.timer = OGRE_REST;
-    e.timer2 = OGRE_LEAP_EVERY;
-    e.count = 0;
-  }
   if (kind === 'slug') e.timer = SLUG_TRAIL_EVERY;
   if (kind === 'mud') {
     e.air = true;
@@ -174,29 +127,9 @@ export function spawnEnemy(state: RoomState, kind: EnemyKind, x: number, y: numb
   if (kind === 'shaman') e.timer = SHAMAN_EVERY;
   if (kind === 'chort') e.timer = CHORT_REST;
   if (kind === 'doc') e.timer = DOC_THROW / 2;
-  if (kind === 'necroBoss') {
-    e.timer = NECRO_RING_EVERY;
-    e.timer2 = NECRO_SUMMON;
-    e.count = ENEMY.necroBoss.hp;
-  }
-  if (kind === 'queenSlug') {
-    e.timer = QUEEN_SPIT;
-    e.timer2 = QUEEN_CHARGE;
-    e.timer3 = QUEEN_TRAIL;
-    e.count = 0;
-  }
-  if (kind === 'chortBoss') {
-    e.timer = CHORTB_REST;
-    e.count = 0;
-  }
   if (kind === 'skeleton') {
     e.timer = SKELETON_FIRE;
     e.timer2 = SKELETON_TURN;
-  }
-  if (kind === 'bigZombie') {
-    e.timer = BIG_ZOMBIE_FIRE;
-    e.timer2 = BIG_ZOMBIE_SUMMON;
-    e.timer3 = BIG_ZOMBIE_GOO;
   }
   state.enemies.push(e);
   return e;
@@ -256,7 +189,7 @@ export function step(state: RoomState, input: Input, stats: Stats): void {
   // Enemy shots that home (the shaman's) turn toward the player.
   steerBullets(state.enemyBullets, () => [state.player]);
   if (stats.slowBullets > 0) slowNear(state.enemyBullets, p);
-  state.enemyBullets = moveBullets(state.enemyBullets, shotRects);
+  stepEnemyBullets(state, shotRects);
   if (p.invuln > 0) p.invuln--;
   // Telegraphed area hits resolve first: they are the big ones the player was warned about.
   stepHazards(state, stats);

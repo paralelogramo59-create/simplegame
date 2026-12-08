@@ -1,6 +1,6 @@
 import { prepareHit, tickFx, type HitExtra } from './combat';
 import { PLAYER_RADIUS } from './constants';
-import { afterHurt, isMoving, slowNear, speedOf, tickPlayer } from './perks';
+import { afterHurt, isMoving, speedOf, tickPlayer } from './perks';
 import { applyMove, fireShots, hurt, landedHit, moveBullets, popShards, shardsOf, steerBullets, tickShield, tickVampire } from './sim';
 import { explode, isBlast, steerBoomerangs, stepBeams, type Beam, type ShotWorld } from './shots';
 import type { Bullet, Input, Obstacle, Player, Stats } from './types';

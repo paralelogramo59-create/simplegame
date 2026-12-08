@@ -91,5 +91,6 @@ describe('entering a challenge room', () => {
       }
     }
     expect(hurt.slice(0, 5)).toEqual([]);
-  });
+    // Many rooms of 120 ticks each: more than the default five seconds when the other tests are running too.
+  }, 30_000);
 });

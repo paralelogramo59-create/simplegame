@@ -18,7 +18,7 @@ Standing rulings that apply: all player text in Brazilian Portuguese; Isaac is a
 
 ## Goals
 
-1. 100+ new items (102 planned) and the 30 old ones refined, all with a pt-BR name, a **quip** (reference or joke) and a family; the real effect text lives in a backpack ("Mochila") screen, not in the pickup banner.
+1. 100 new items (102 were planned) and the 30 old ones refined, all with a pt-BR name, a **quip** (reference or joke) and a family; the real effect text lives in a backpack ("Mochila") screen, not in the pickup banner.
 2. A synergy model that makes pairs matter: element reactions, named good/bad synergies keyed by mechanic, item families with a trio bonus. A test fails if a unique-effect item has fewer than 2 synergies.
 3. Bullet-hell bosses: a pattern library (spirals, walls with gaps, curved and delayed bullets, telegraphed lanes, bullets that burst), every one of the 12 bosses with 3-4 unique attacks and 3 stages, readable telegraphs.
 4. A real HUD (framed hearts/armor, item strip, icon minimap, coin pill, boss frame with stage marks, pickup scroll with combo banners, pause + Mochila) and designed shop, treasure, sacrifice, normal and boss rooms.
@@ -33,7 +33,7 @@ Anti-goals: an item that does nothing visible; a combo the player cannot tell ha
 Existing stats stay. New stats (all 0 unless noted), grouped:
 
 - **Shot pattern**: `back`, `side` (extra bullets behind / to the sides), `spread` (0.2 rad default; trena tightens, espingarda widens), `spiral` (aim rotates every shot), `ring` (every 5th shot is a ring of 8), `burst` (3-round burst), `echo` (each shot repeats once), `wobble`, `pop` (bullets burst into 4 at the end of their range), `crit` (chance, x2), `knock` (push, floor only).
-- **Elements** applied by every hit: `fire` (burn DOT), `poison` (stacking DOT), `ice` (slow, 3 hits freeze), `shock` (arc to the nearest enemy), `wet`, `oil`, `fear` (flees), `mark` (+30% taken), `chain` (extra jumps for bolts and arcs). In duels fire/poison are DOT on hp, ice slows the target's fire rate, wet/oil/shock/mark feed the reactions; fear and knock do nothing (they would move a predicted player).
+- **Elements** applied by every hit: `fire` (burn DOT), `poison` (stacking DOT), `ice` (slow, 3 hits freeze), `shock` (arc to the nearest enemy), `wet`, `oil`, `fear` (flees), `mark` (+15% taken), `chain` (extra jumps for bolts and arcs). In duels fire/poison are DOT on hp, ice slows the target's fire rate, wet/oil/shock/mark feed the reactions; fear and knock do nothing (they would move a predicted player).
 - **Defence**: `armor` (blue half-hearts, lost first, never healed), `dodge` (chance to ignore a hit), `iframes`, `thorns`, `revive` (once), `nova` (ring when hurt), `eraser` (clears enemy bullets when hurt), `panic` (speed burst when hurt), `whistle` (stun all when hurt), `orbit` (circling blockers that hurt and carry your elements), `slowBullets` (enemy bullets near you slow), `mirror` (sometimes reflects a bullet), `wind` (pushes bullets away).
 - **Conditional**: `lowHp`, `fullHp`, `still`, `moving`, `streak` (kill chain).
 - **Kill / clear / enter**: `killHeal`, `killBoom`, `killCoin`, `contagion` (burn and poison spread on death), `clearShield` (+1 armor per cleared room), `curse` (enemies enter weaker), `redCard` (first touching enemy each room is expelled), `growth` (+damage per cleared room, reset when hurt), `grace` (longer enemy freeze on entering).
@@ -43,16 +43,16 @@ Existing stats stay. New stats (all 0 unless noted), grouped:
 
 ## Synergy model
 
-1. **Reactions** (rules over element stats, run by the hit pipeline; each prints its name over the target): wet+shock *Curto-Circuito* (x2.5 + stun), wet+ice *Congelou Geral* (instant freeze), wet+fire *Chuá* (bad: no burn), oil+fire *Combustão* (burn x3), oil+shock *Faísca* (ignites), oil+wet *Água e Óleo* (bad: cancel), fire+ice *Choque Térmico* (bad: cancel), poison+fire *Fumaça Tóxica*, frozen + blast/heavy *Estilhaçou* (x2), burning + fear *Corre que tá pegando fogo*, mark+crit *Na Mosca*.
+1. **Reactions** (rules over element stats, run by the hit pipeline; each prints its name over the target): wet+shock *Curto-Circuito* (x2.5 + stun), wet+ice *Congelou Geral* (instant freeze), wet+fire *Chuá* (bad: no burn), oil+fire *Combustão* (a 1.5x hit and a burn that lasts twice as long), oil+shock *Faísca* (ignites), oil+wet *Água e Óleo* (bad: cancel), fire+ice *Choque Térmico* (bad: cancel), poison+fire *Fumaça Tóxica*, frozen + blast/heavy *Estilhaçou* (x2), burning + fear *Corre que tá pegando fogo*, mark+crit *Na Mosca*.
 2. **Named synergies** (`SYNERGIES`, keyed by mechanic or shot kind, good or bad, one quip each, ~60): e.g. botijão+fire *Gás Inflamável* (a blast along the beam that also burns you if you stand close), botijão+wet bad, botijão+burst/ring/echo bad (the charge ignores them), laser+bounce *Laser de Sinuca*, laser+homing bad, laser+spiral *Ventilador de Laser*, raio+wet, raio+chain, raio+homing, bomba+fire *Napalm*, bomba+ice, bomba+pop, bomba+killBoom, bumerangue+echo/back/knock, lencol+homing, lencol+bounce bad, foguete+homing, onda+ice/shock/knock (wall slam), orbit+element, slowBullets+graze, still+moving bad, ... The in-game banner says **COMBO!** with the name and quip the moment the second half is picked up; the Mochila lists the ones active.
-3. **Families** (14, shown as a small chip): trio bonus (e.g. three *Casa da Mãe* items: +2 max hp and +2 armor). Rare in 3-6 item builds, common in a Descida and in the boss rush.
+3. **Families** (13 in the end, shown as a small chip): trio bonus (e.g. three *Casa da Mãe* items: +2 max hp and +2 armor). Rare in 3-6 item builds, common in a Descida and in the boss rush.
 4. Test: every item that introduces a mechanic appears in at least 2 synergies (and the 8 shot kinds in at least 4, at least one bad).
 
 ## Items
 
-102 new, listed in `shared/src/itemData.ts` (id, name, quip, family, mods) with their art in `tools/art/src/assets.ts`. Families: Casa da Mãe, Churrasco, Festa Junina, Brincadeira de Rua, Obra, Boteco, Futebol, Retrô/Tecnologia, Folclore, Fé e Simpatia, Praia, Escola, Rua/Camelô, Macabro. 8 are rare (boss and sacrifice only): fogão de quatro bocas (cross fire), coração de mãe, picanha, camisa 10, código Konami, orelhão, lampião do cangaço, terço. Floor-only by design (a duel cannot use them): knock, fear, killCoin, grazeCoin, coinDmg, magnet, discount, luck, reveal, curse (flagged `duel: false`, shown in the Mochila).
+102 new, listed in `shared/src/itemData.ts` (id, name, quip, family, mods) with their art in `tools/art/src/assets.ts`. Families (13 in the end): Casa da Mãe, Churrasco, Festa Junina, Brincadeira de Rua, Obra, Boteco, Futebol, Retrô/Tecnologia, Folclore, Fé e Simpatia, Praia, Escola, Rua/Camelô, Macabro. 10 items in all are rare (boss and sacrifice only): the old coroa, estrela and relógio, and fogão de quatro bocas (circling bodies), benção, picanha, camisa 10, código Konami, orelhão and terço. Floor-only by design (a duel cannot use them): knock, fear, killCoin, grazeCoin, coinDmg, magnet, discount, luck, reveal, curse (flagged `duel: false`, shown in the Mochila).
 
-Old items are refined, not replaced: pimenta burns, cacho de uva poisons, espeto pierces, marreta knocks, pilha shocks, lençol frightens; every old item gets a family and a quip. Numbers keep the 46-82% win band of the 2026-11-29 balance pass (re-measured with the bot).
+Old items are refined, not replaced: pimenta burns, cacho de uva poisons, espeto pierces, marreta knocks, pilha shocks, lençol frightens; every old item gets a family and a quip. Numbers were re-measured with the bot: see the balance section below.
 
 ## Bosses
 
@@ -64,7 +64,7 @@ Framed hearts + armor row; item strip; icon minimap (skull, chest, coin, altar, 
 
 ## Netcode
 
-`DuelPlayerState` gets `armor` (uint8), `fx` (uint8 bitmask for the flame/poison/ice tint) and `orbit` (uint8 angle); `DuelBulletState` gets `look`. Bump `PROTOCOL_VERSION` to 12. Everything else stays on the floor, client-side.
+`DuelPlayerState` gets `armor` (uint8) and `fx` (uint16, one bit per status). The circling bodies' angle is not sent: the client derives it from the tick. Bullets carry no `look` over the wire (the planned `look` field was not built). `PROTOCOL_VERSION` is 12. Everything else stays on the floor, client-side.
 
 ## Approaches considered
 
@@ -88,5 +88,31 @@ Each part ends with typecheck + tests + build + a headless look; a fable reviewe
 - 102 items instead of exactly 100; 14 families; trio (not pair) family bonus; Mochila instead of exact text in the banner.
 - Duels: no fear/knock/slow-movement effects (a predicted player must never be moved by the server); armor, DOT and bullet-side effects work.
 - No active-item button, no pets: they would need a new control and new netcode.
-- Descida is added because 3-6 item builds cannot show combos; the owner can cut it.
+- Descida is added because 3-6 item builds cannot show combos; the owner can cut it (it is one commit, 04944af, plus its menu entry).
 - Nothing is pushed or deployed from this branch without an explicit request.
+
+## Status on 2026-12-08 (what the branch really does; the sections above are the plan)
+
+Built and committed locally on `isaac-pack` (nothing pushed): the engine (stats, hit pipeline, statuses with reactions, orbiting bodies, armor, graze), 130 items (30 old, 100 new, 10 rare, 13 floor-only) with quips, a Mochila screen, 124 named synergies (97 good, 27 bad) and 13 families, the pattern library and three-stage scripts for the bosses with a dodger-based fairness test, the HUD, designed rooms, protocol 12, the balance pass and the Descida.
+
+### Calls made while the owner was away (all can be overruled)
+
+- Every boss has three stages, the king included (the plan said four for the king); the king's attacks are gold versions of the shapes the others use (fan, rings, spiral, fire rain, stamps, leap).
+- Rooms, props, orbs, status icons and the "reaction words" are **drawn in code** for now. Item icons still use the code-drawn fallbacks: `npm run art -w tools/art -- fallbacks` must print an empty list before this reaches `main`. Codex (the image tool) was out of quota until 2026-12-11, so no art was generated; the owner's rule is "no placeholder art on main".
+- Duels: a frozen fighter cannot be frozen again until it has thawed for `THAW_TICKS` (90); no single hit takes more than `DUEL_HIT_CAP` (4 half-hearts); burn and poison hurt a duelist `DUEL_DOT_SCALE` (0.5) of what they hurt a monster; the "come back from the dead" (Konami) cancels burn and poison on the revived fighter.
+- Reaction names print on the floor only: a duel's state carries no events.
+- Bullets spawned inside a wall come out of it (`emerge`) instead of dying there; wall and rain stars spawn at the edge.
+
+### Balance (measured, with one bot)
+
+Method: a throwaway script, the computer at Normal on both sides, the arena of each seed, sides alternating, 14000 duels of random three-item builds, the win rate of each item over the duels it was in. Reference band of the old code (30 items on `main`): 33% to 77%, standard deviation 11.6 points. The first catalogue spread 33% to 86% (12.2); fire, poison, homing and multi-shot dominated because burn and poison skip the one-hit-a-second invulnerability. After the changes in c47b1cf (damage over time halved in duels, homing turn 2.5 to 1.7, mark 30% to 15%, gas 1.25 to 0.9, no hidden Combustão multiplier, trevo, fogão, konami and peteca trimmed) it is 31-35% to 80-81% (11.0-11.4) on two seeds. The strongest named combinations are Fumaça Tóxica (poison and fire, 81-82% of the duels it is in) and Combustão (79-83%), both made of items that are strong alone; left as is. (The message of commit c47b1cf says Combustão wins "about 90%": that figure came from an earlier copy of the code, before the hidden multiplier was removed; the measurement with the repository code, on two seeds, gives 79% and 83%.) The weakest items are floor tools (a map, a tape measure, a hat) that do little in a duel.
+
+Limits: one bot; humans dodge better than the Normal bot, so damage-over-time items are probably still stronger against people than the table says, and dodge or armor items weaker.
+
+### Descida
+
+Four floors, one per phase; the items, coins, armor, health (at least half of the most there is) and the heart containers paid in sacrifices go down with the player; a floor never offers an item already held (an offered slot with an owned item is swapped for a spare of the same rarity, so the boss and the sacrifice room keep giving rare ones). The fourth floor finished earns "Fundo do poço". Not built: a duel against the computer at the end, a score or best time.
+
+### Not verified
+
+Nothing was played by hand on a phone; frame rate with many bullets is unmeasured (flames redraw at 12 fps as a precaution); the difficulty of the four Descida floors is untested; online duels are covered by a server test and by the solo-duel scene, not by two live clients; about 119 of the 124 synergy texts were not checked against their behaviour one by one (the test that fails on a text quoting a wrong number covers only the numbers it knows).

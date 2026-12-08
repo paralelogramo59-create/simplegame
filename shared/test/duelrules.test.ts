@@ -77,7 +77,7 @@ describe('burn and poison against a come-back from the dead', () => {
     b.hp = 1;
     // Burn and poison both fall due on the first tick; the burn (the first to be counted) kills, and the
     // poison, due on that same tick, would then hit the revived duelist.
-    b.dot = 0.5;
+    b.dot = 0.99;
     b.fx = { burn: BURN_EVERY, poison: POISON_EVERY, poisonN: 4 };
     run(sim, 1);
     expect(b.revived).toBe(true);
@@ -88,7 +88,8 @@ describe('burn and poison against a come-back from the dead', () => {
     const sim = duel({}, { revive: 1 });
     const b = player(sim, 'b');
     b.hp = 1;
-    b.dot = 0.5;
+    // Nearly a whole half heart of damage is already owed: the burn that falls due tips it over.
+    b.dot = 0.99;
     b.fx = { burn: BURN_EVERY, poison: 90, poisonN: 2 };
     run(sim, 1);
     expect(sim.over).toBe(false);
@@ -103,7 +104,7 @@ describe('burn and poison against a come-back from the dead', () => {
     const sim = duel({}, {});
     const b = player(sim, 'b');
     b.hp = 1;
-    b.dot = 0.5;
+    b.dot = 0.99;
     b.fx = { burn: BURN_EVERY };
     run(sim, 1);
     expect(sim.over).toBe(true);

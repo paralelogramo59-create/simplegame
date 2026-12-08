@@ -126,7 +126,6 @@ export interface Fx {
   /** Ticks until a circling body may hurt this one again. */
   orb?: number;
   /** A burn made hotter by oil. */
-  blaze?: boolean;
   /** Ticks after a freeze ended during which the body cannot be frozen again. */
   thaw?: number;
 }

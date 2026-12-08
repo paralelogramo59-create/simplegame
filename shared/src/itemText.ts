@@ -39,7 +39,7 @@ const TEXT: Partial<Record<NumericStat, (v: number) => string>> = {
   wet: () => 'Tiros molham o monstro',
   oil: () => 'Tiros deixam o monstro oleoso (pega fogo fácil)',
   fear: () => 'Monstros se assustam e fogem (só no andar)',
-  mark: () => 'Monstro marcado leva 30% mais dano',
+  mark: () => 'Monstro marcado leva 15% mais dano',
   armor: (v) => `Ganha ${hearts(v)} azul de armadura`,
   dodge: (v) => `${pct(v)} de chance de desviar de um golpe`,
   iframes: () => 'Demora mais para poder ser machucado de novo',

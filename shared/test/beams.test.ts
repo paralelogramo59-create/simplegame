@@ -140,13 +140,13 @@ describe('leftovers asked by the owner', () => {
     const stats = statsFor('botijao');
     run(s, aimRight, CHARGE_TICKS, stats);
     step(s, idle, stats);
-    expect(e.hp).toBe(100 - GAS_DAMAGE);
+    expect(e.hp).toBeCloseTo(100 - GAS_DAMAGE, 9);
     run(s, idle, GAS_TICKS - 2, stats);
     expect(s.beams.some((b) => b.kind === 'botijao')).toBe(true);
-    expect(e.hp).toBe(100 - 3 * GAS_DAMAGE);
+    expect(e.hp).toBeCloseTo(100 - 3 * GAS_DAMAGE, 9);
     run(s, idle, 5, stats);
     expect(s.beams.some((b) => b.kind === 'botijao')).toBe(false);
-    expect(e.hp).toBe(100 - 3 * GAS_DAMAGE);
+    expect(e.hp).toBeCloseTo(100 - 3 * GAS_DAMAGE, 9);
   });
 
   it('an enemy that leaves the gas stops taking damage', () => {

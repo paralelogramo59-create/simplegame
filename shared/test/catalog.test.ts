@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
 import {
-  ALL_TAGS, DEFAULT_STATS, FAMILIES, FAMILY_IDS, FAMILY_TRIO, ITEMS, ITEM_DATA, STAT_CAPS, SYNERGIES, computeStats, familyTrios, floorItemPool, newCombos, reachableItems, tagsOf,
+  ALL_TAGS, DEFAULT_STATS, FAMILIES, FAMILY_IDS, FAMILY_TRIO, ITEMS, ITEM_DATA, MARK_BONUS, STAT_CAPS, SYNERGIES, computeStats, familyTrios, floorItemPool, newCombos, reachableItems, tagsOf,
   type ItemId, type NumericStat, type Tag,
 } from '../src/index';
 
@@ -163,6 +163,15 @@ describe('synergies', () => {
 describe('item data', () => {
   it('is typed from the catalogue: every id the pool hands out is in it', () => {
     expect(new Set(ids)).toEqual(new Set(Object.keys(ITEM_DATA)));
+  });
+  it('quotes the numbers the code really uses', () => {
+    // The mark: its text says how much more a marked monster takes.
+    const percent = `${Math.round((MARK_BONUS - 1) * 100)}%`;
+    expect(ITEMS.teleguiado.text).toContain(percent);
+    expect(ITEMS.teleguiado.text).toContain('marcam');
+    // The clover: "two shots" is one more than the usual.
+    expect(ITEMS.trevo.text).toContain('Dois tiros');
+    expect(computeStats(DEFAULT_STATS, ['trevo']).shotCount).toBe(DEFAULT_STATS.shotCount + 1);
   });
 });
 

@@ -1,5 +1,5 @@
 import { prepareHit, tickFx, type HitExtra } from './combat';
-import { DUEL_HIT_CAP, PLAYER_RADIUS } from './constants';
+import { DUEL_DOT_SCALE, DUEL_HIT_CAP, PLAYER_RADIUS } from './constants';
 import { ORBIT_BODY, ORBIT_DAMAGE, ORBIT_REPEAT, orbitPoints } from './floorperks';
 import { afterHurt, isMoving, speedOf, tickPlayer } from './perks';
 import { applyMove, fireShots, hurt, landedHit, moveBullets, popShards, shardsOf, steerBullets, tickShield, tickVampire, tryRevive } from './sim';
@@ -143,7 +143,7 @@ export function stepDuel(sim: DuelSim, inputs: Record<string, Input | undefined>
     if (p.fx) {
       const fx = p.fx;
       // A come-back from the dead (in dotHurt) wipes the statuses: what was due on that tick is gone with them.
-      tickFx(fx, (d) => { if (p.fx === fx) dotHurt(p, d); });
+      tickFx(fx, (d) => { if (p.fx === fx) dotHurt(p, d * DUEL_DOT_SCALE); });
       // Frozen: cannot shoot. Slowed by ice: the gun reloads at half pace (movement is never touched: the phone predicts it).
       if (fx && (fx.frozen ?? 0) > 0) p.fireCooldown = Math.max(p.fireCooldown, 2);
       else if (fx && (fx.ice ?? 0) > 0 && sim.tick % 2 === 0 && p.fireCooldown > 0) p.fireCooldown++;

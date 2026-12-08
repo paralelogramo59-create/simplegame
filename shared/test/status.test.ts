@@ -13,7 +13,7 @@ describe('statusesOf', () => {
   });
 
   it('ignores the timers that are not statuses (reaction cooldown, orbit cooldown, stacks)', () => {
-    expect(statusesOf({ react: 12, orb: 9, poisonN: 3, iceHits: 2, blaze: true })).toEqual([]);
+    expect(statusesOf({ react: 12, orb: 9, poisonN: 3, iceHits: 2, thaw: 40 })).toEqual([]);
   });
 });
 

@@ -78,10 +78,10 @@ describe('shot items in duels', () => {
     run(sim, CHARGE_TICKS, { a: aimRight, b: idle });
     expect(b(sim).hp).toBe(DEFAULT_STATS.maxHp);
     run(sim, 1, { a: idle, b: idle });
-    expect(b(sim).hp).toBe(DEFAULT_STATS.maxHp - GAS_DAMAGE);
+    expect(b(sim).hp).toBeCloseTo(DEFAULT_STATS.maxHp - GAS_DAMAGE, 9);
     // The next pulse comes 12 ticks after the first.
     run(sim, 20, { a: idle, b: idle });
-    expect(b(sim).hp).toBe(DEFAULT_STATS.maxHp - 2 * GAS_DAMAGE);
+    expect(b(sim).hp).toBeCloseTo(DEFAULT_STATS.maxHp - 2 * GAS_DAMAGE, 9);
   });
 
   it('the computer charges and fires the gas beam', () => {

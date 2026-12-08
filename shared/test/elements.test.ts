@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  DEFAULT_STATS, createRoom, prepareHit, spawnEnemy, strikeEnemy, tickFx, BURN_TICKS, BURN_EVERY, BURN_DAMAGE, POISON_MAX, REACTION, REACT_COOLDOWN, FREEZE_TICKS, THAW_TICKS,
+  DEFAULT_STATS, MARK_BONUS, createRoom, prepareHit, spawnEnemy, strikeEnemy, tickFx, BURN_TICKS, BURN_EVERY, BURN_DAMAGE, POISON_MAX, REACTION, REACT_COOLDOWN, FREEZE_TICKS, THAW_TICKS,
   type Fx, type SimEvent, type Stats,
 } from '../src/index';
 
@@ -45,8 +45,8 @@ describe('statuses', () => {
     for (let i = 0; i < 3; i++) hit({ ice: 1 }, boss, 1, {}, { boss: true });
     expect(boss.frozen ?? 0).toBe(0);
   });
-  it('a mark makes every hit hurt 30% more', () => {
-    expect(hit({}, { mark: 10 }).dmg).toBeCloseTo(1.3);
+  it('a mark makes every hit hurt MARK_BONUS times as much', () => {
+    expect(hit({}, { mark: 10 }).dmg).toBeCloseTo(MARK_BONUS);
   });
   it('fear works on the floor only, and not on bosses', () => {
     expect(hit({ fear: 1 }).fx.fear).toBeGreaterThan(0);
@@ -82,15 +82,12 @@ describe('reactions', () => {
     expect(named(out.events)).toEqual([REACTION.deepFreeze]);
     expect(out.fx.frozen).toBeGreaterThan(FREEZE_TICKS - 1);
   });
-  it('oil then fire: Combustão, a hotter burn', () => {
+  it('oil then fire: Combustão, a bigger hit and a burn that lasts twice as long', () => {
     const out = hit({ fire: 1 }, { oil: 50 });
     expect(named(out.events)).toEqual([REACTION.combustion]);
     expect(out.dmg).toBeCloseTo(1.5);
     expect(out.fx.burn).toBe(BURN_TICKS * 2);
-    expect(out.fx.blaze).toBe(true);
-    let total = 0;
-    tickFx(out.fx, (d) => { total += d; });
-    expect(total).toBeCloseTo(BURN_DAMAGE * 3);
+    expect(out.fx.oil).toBe(0);
   });
   it('oil then shock: Faísca lights it', () => {
     const out = hit({ shock: 1 }, { oil: 50 });
@@ -133,7 +130,7 @@ describe('reactions', () => {
   it('a crit on a marked body: Na Mosca', () => {
     const out = hit({}, { mark: 50 }, 2, { crit: true });
     expect(named(out.events)).toEqual([REACTION.bullseye]);
-    expect(out.dmg).toBeCloseTo(2 * 1.3 * 1.5);
+    expect(out.dmg).toBeCloseTo(2 * MARK_BONUS * 1.5);
   });
   it('a body reacts at most once per cooldown', () => {
     const fx: Fx = { wet: 100 };
@@ -207,10 +204,10 @@ describe('Na Mosca', () => {
   it('always adds its damage but shows its name once per reaction cooldown', () => {
     const fx: Fx = { mark: 100 };
     const first = hit({}, fx, 1, { crit: true });
-    expect(first.dmg).toBeCloseTo(1 * 1.3 * 1.5, 6);
+    expect(first.dmg).toBeCloseTo(MARK_BONUS * 1.5, 6);
     expect(first.events).toHaveLength(1);
     const second = hit({}, fx, 1, { crit: true });
-    expect(second.dmg).toBeCloseTo(1 * 1.3 * 1.5, 6);
+    expect(second.dmg).toBeCloseTo(MARK_BONUS * 1.5, 6);
     expect(second.events).toHaveLength(0);
     for (let i = 0; i < REACT_COOLDOWN; i++) tickFx(fx, () => {});
     expect(hit({}, fx, 1, { crit: true }).events).toHaveLength(1);

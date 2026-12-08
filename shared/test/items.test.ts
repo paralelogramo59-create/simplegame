@@ -34,7 +34,7 @@ describe('shot kind', () => {
     const stats = computeStats(DEFAULT_STATS, ['laser', 'cafe', 'trevo']);
     expect(stats.shot).toBe('laser');
     expect(stats.fireDelay).toBe(10 + 4 - 2 + 3);
-    expect(stats.shotCount).toBe(3);
+    expect(stats.shotCount).toBe(DEFAULT_STATS.shotCount + 1);
   });
   it('the six shot items and their kinds', () => {
     const kinds = Object.fromEntries((['laser', 'raio', 'bomba', 'bumerangue', 'botijao', 'lencol'] as ItemId[]).map((id) => [id, ITEMS[id].shot]));

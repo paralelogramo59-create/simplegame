@@ -206,7 +206,7 @@ export const RAGE_FIRE = 3;
 export const RAGE_TICKS = 150;
 
 /** Teleguiado: turn rate (rad/s) and how far a shot looks for a target. */
-export const HOMING_TURN = 2.5;
+export const HOMING_TURN = 1.7;
 export const HOMING_RANGE = 80;
 /** A dodged hit leaves DODGE_GRACE ticks of grace; a revive brings the player back with REVIVE_HP and this many ticks of grace. */
 export const DODGE_GRACE = 12;
@@ -214,6 +214,12 @@ export const REVIVE_HP = 2;
 export const REVIVE_INVULN = 90;
 /** One hit takes at most this much from a duelist, whatever the marks and reactions did to it: a fighter with the starting health is never knocked out by a single hit. */
 export const DUEL_HIT_CAP = 4;
+/**
+ * Burn and poison hurt a duelist this share of what they hurt a monster: they get past the invulnerability
+ * that limits every other hit to one a second, and a duel is short and its health small, so at full strength
+ * a build with fire or poison won nearly every duel.
+ */
+export const DUEL_DOT_SCALE = 0.5;
 /** Escudo: ticks without being hit before the shield comes back. */
 export const SHIELD_RECHARGE = 240;
 /** Vampiro: landed hits per half heart healed, and at most one heal per VAMPIRE_COOLDOWN ticks. */

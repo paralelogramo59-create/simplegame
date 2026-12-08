@@ -39,7 +39,7 @@ export const WET_TICKS = 150;
 export const OIL_TICKS = 180;
 export const MARK_TICKS = 150;
 export const FEAR_TICKS = 90;
-export const MARK_BONUS = 1.3;
+export const MARK_BONUS = 1.15;
 /** A body takes one reaction per REACT_COOLDOWN ticks. */
 export const REACT_COOLDOWN = 18;
 /** Shock arcs reach this far (px) and do this share of the hit; each further jump does 70% of the one before. */
@@ -160,7 +160,7 @@ export function prepareHit(
     } else if (inc.has('fire') && oilIn) {
       name = REACTION.combustion;
       dmg *= 1.5;
-      react = () => { fx.burn = BURN_TICKS * 2; fx.blaze = true; fx.oil = 0; inc.delete('oil'); inc.delete('fire'); };
+      react = () => { fx.burn = BURN_TICKS * 2; fx.oil = 0; inc.delete('oil'); inc.delete('fire'); };
     } else if (inc.has('shock') && oilIn) {
       name = REACTION.spark;
       react = () => { fx.burn = Math.max(fx.burn ?? 0, BURN_TICKS); fx.oil = 0; inc.delete('oil'); };
@@ -170,13 +170,13 @@ export function prepareHit(
       react = () => { if (!opts.boss && !opts.duel) fx.fear = 45; };
     } else if (inc.has('fire') && wetIn || inc.has('wet') && burning) {
       name = REACTION.hiss;
-      react = () => { fx.burn = 0; fx.blaze = false; inc.delete('fire'); };
+      react = () => { fx.burn = 0; inc.delete('fire'); };
     } else if (inc.has('oil') && wetIn || inc.has('wet') && oilIn) {
       name = REACTION.oilWater;
       react = () => { fx.wet = 0; fx.oil = 0; inc.delete('wet'); inc.delete('oil'); };
     } else if (inc.has('fire') && (iced || frozen || inc.has('ice')) || inc.has('ice') && burning) {
       name = REACTION.thermalShock;
-      react = () => { fx.burn = 0; fx.blaze = false; fx.ice = 0; unfreeze(); inc.delete('fire'); inc.delete('ice'); };
+      react = () => { fx.burn = 0; fx.ice = 0; unfreeze(); inc.delete('fire'); inc.delete('ice'); };
     } else if (frozen && (extra.via === 'blast' || dmg >= 2.2)) {
       name = REACTION.shatter;
       dmg *= 2;
@@ -218,8 +218,8 @@ export function prepareHit(
 export function tickFx(fx: Fx | undefined, dot: (damage: number) => void): void {
   if (!fx) return;
   if ((fx.burn ?? 0) > 0) {
-    if (fx.burn! % BURN_EVERY === 0) dot(BURN_DAMAGE * (fx.blaze ? 3 : 1));
-    if (--fx.burn! === 0) fx.blaze = false;
+    if (fx.burn! % BURN_EVERY === 0) dot(BURN_DAMAGE);
+    --fx.burn!;
   }
   if ((fx.poison ?? 0) > 0) {
     if (fx.poison! % POISON_EVERY === 0) dot(POISON_DAMAGE * (fx.poisonN ?? 1));

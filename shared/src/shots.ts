@@ -147,7 +147,7 @@ export const GAS_TICKS = 36;
 /** The gas beam hurts everything on it every GAS_PULSE ticks while it lasts: GAS_TICKS / GAS_PULSE times. */
 export const GAS_PULSE = 12;
 export const GAS_WIDTH = 6;
-export const GAS_DAMAGE = 1.25;
+export const GAS_DAMAGE = 0.9;
 export const GAS_RANGE = 1.5;
 
 /**

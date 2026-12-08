@@ -25,7 +25,7 @@ const TEXT: Partial<Record<NumericStat, (v: number) => string>> = {
   spread: (v) => (v < 0 ? 'Vários tiros saem mais juntos' : 'Vários tiros se abrem mais'),
   back: () => 'Também atira para trás',
   side: () => 'Também atira para os lados',
-  echo: () => 'Cada tiro se repete logo depois',
+  echo: () => 'Cada tiro se repete logo depois, um pouco mais fraco',
   pop: () => 'Tiro que chega ao fim do alcance estoura em quatro',
   wobble: () => 'Tiros balançam de um lado para o outro',
   crit: (v) => `${pct(v)} de chance de tiro crítico (dano dobrado)`,

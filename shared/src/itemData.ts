@@ -42,7 +42,7 @@ export const ITEM_DATA = defineItems({
   pimenta: { name: "Molho de Pimenta Vencido", quip: "Venceu em 2019. Ainda queima.", fam: "churrasco", text: "Tiros mais fortes e botam fogo no monstro", mods: [a("damage", 0.5), a("fire", 1)] },
   coracao: { name: "Coração de Galinha", quip: "Um coração a mais. De galinha, mas serve.", fam: "mae", text: "Mais um coração de vida", mods: [a("maxHp", 2)] },
   estilingue: { name: "Bodoque", quip: "Não aponta pra vidraça do vizinho.", fam: "rua", text: "Tiros mais rápidos e longos, empurram o monstro", mods: [a("shotSpeed", 40), a("range", 15), a("knock", 1)] },
-  trevo: { name: "Cacho de Uva Podre", quip: "Sete uvas na virada. Duas estavam podres.", fam: "fe", text: "Dois tiros de uma vez, um pouco mais lentos; envenenam", mods: [a("shotCount", 1), a("fireDelay", 3), a("poison", 1)] },
+  trevo: { name: "Cacho de Uva Podre", quip: "Sete uvas na virada. Duas estavam podres.", fam: "fe", text: "Dois tiros de uma vez, um pouco mais lentos; envenenam", mods: [a("shotCount", 1), a("fireDelay", 4), a("poison", 1)] },
   agulha: { name: "Dente de Leite", quip: "A fada passou e deixou só o buraco.", fam: "escola", text: "Tiros atravessam inimigos e às vezes acertam em cheio (10% de crítico)", mods: [a("pierce", 1), a("crit", 0.1)] },
   bigorna: { name: "Tijolo Baiano", quip: "Quem joga pra cima, recebe de volta.", fam: "obra", text: "Tiros muito fortes e mais lentos; empurram bastante", mods: [m("damage", 1.6), a("fireDelay", 3), a("knock", 2)] },
   lupa: { name: "Bola de Gude Gigante", quip: "Perdi minhas bolinhas. Achei uma gigante.", fam: "rua", text: "Tiros maiores, um pouco mais fortes, quicam uma vez", mods: [a("shotSize", 1.5), a("damage", 0.3), a("bounce", 1)] },
@@ -64,8 +64,8 @@ export const ITEM_DATA = defineItems({
   cebola: { name: "Casca de Cebola", quip: "Chorou? Foi a cebola. Fala a verdade.", fam: "mae", text: "Depois de levar dano, atira bem mais rápido por 5 segundos; seus tiros molham", mods: [a("rage", 1), a("wet", 1)] },
   boldo: { name: "Chá de Boldo", quip: "Amargo igual a vida. Mas assenta.", fam: "mae", text: "Limpar uma sala cura meio coração", mods: [a("tea", 1)] },
   coroa: { name: "Coroa de Lata", quip: "Vale mais pelo brilho que pelo metal.", fam: "camelo", rare: true, text: "Um coração a mais, tiros mais fortes e mais longos, mais sorte", mods: [a("maxHp", 2), a("damage", 0.5), a("range", 20), a("luck", 2)] },
-  estrela: { name: "Estrela Cadente", quip: "Faz um pedido. Ela já estava de saída.", fam: "fe", rare: true, text: "Um tiro a mais por vez, tiros 25% mais fortes e um pouco de sorte", mods: [a("shotCount", 1), m("damage", 1.25), a("luck", 1)] },
-  relogio: { name: "Relógio Parado", quip: "Duas vezes por dia, tá certo.", fam: "retro", rare: true, text: "Atira bem mais rápido e anda um pouco mais rápido; parado, bate mais forte", mods: [a("fireDelay", -3), a("speed", 10), a("still", 1)] },
+  estrela: { name: "Estrela Cadente", quip: "Faz um pedido. Ela já estava de saída.", fam: "fe", rare: true, text: "Um tiro a mais por vez, um pouco mais lentos, tiros 15% mais fortes e um pouco de sorte", mods: [a("shotCount", 1), a("fireDelay", 3), m("damage", 1.15), a("luck", 1)] },
+  relogio: { name: "Relógio Parado", quip: "Duas vezes por dia, tá certo.", fam: "retro", rare: true, text: "Atira mais rápido e anda um pouco mais rápido; parado, bate mais forte", mods: [a("fireDelay", -2), a("speed", 10), a("still", 1)] },
 
   // ── Casa da Mãe ──
   panela: { name: "Panela de Pressão", quip: "Chiando desde 1987. Vai explodir.", fam: "mae", mods: [a("nova", 1), a("speed", -4)] },
@@ -147,7 +147,7 @@ export const ITEM_DATA = defineItems({
   placar: { name: "Placar Eletrônico", quip: "3 a 0 e a torcida ainda reclama.", fam: "futebol", mods: [a("streak", 1), a("damage", 0.2)] },
   raspao: { name: "Tênis Rasgado", quip: "Pisou na bola? Corre mais.", fam: "futebol", mods: [a("speed", 18), a("iframes", 4)] },
   chuteira: { name: "Chuteira Furada", quip: "Dedão pra fora. Gol de placa.", fam: "futebol", mods: [a("knock", 2), a("speed", 8)] },
-  camisa10: { name: "Camisa 10", quip: "Pesa a camisa. Pesa o nome.", fam: "futebol", rare: true, mods: [a("damage", 0.6), a("crit", 0.2), a("speed", 10)] },
+  camisa10: { name: "Camisa 10", quip: "Pesa a camisa. Pesa o nome.", fam: "futebol", rare: true, mods: [a("damage", 0.5), a("crit", 0.15), a("speed", 10)] },
   bola: { name: "Bola de Couro", quip: "Rolou? Chuta que é bola.", fam: "futebol", mods: [a("bounce", 1), a("shotSize", 1.5), a("knock", 1)] },
 
   // ── Retrô ──

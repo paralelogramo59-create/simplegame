@@ -150,8 +150,8 @@ export function floorItemPool(seed: number): ItemId[] {
   return pool;
 }
 /** How often the chest's item is picked to work with the boss's, and the first choice with the boss's or the chest's. */
-export const BIAS_CHEST = 0.4;
-export const BIAS_CHOICE = 0.3;
+export const BIAS_CHEST = 0.2;
+export const BIAS_CHOICE = 0.15;
 
 function shuffledPool(seed: number): ItemId[] {
   const rng = createRng(seed);

@@ -1,4 +1,4 @@
-import { DEFAULT_STATS, DOOR_POINT, PLAYER_RADIUS, ROOM_H, ROOM_W, TILE, RUSH_BOSS_HP, RUSH_LEVELS, COIN_CHANCE, COIN_EXTRA_CHANCE, SACRIFICE_HP, SHOP_HEART_PRICE, SHOP_ITEM_PRICE, isBoss } from './constants';
+import { BOSS_HP_SCALE, DEFAULT_STATS, DESCENT_BOSS_HP, DESCENT_HP, DESCENT_REST, DESCENT_TIER, DOOR_POINT, ENEMY, PLAYER_RADIUS, ROOM_H, ROOM_W, TILE, RUSH_BOSS_HP, RUSH_LEVELS, COIN_CHANCE, COIN_EXTRA_CHANCE, SACRIFICE_HP, SHOP_HEART_PRICE, SHOP_ITEM_PRICE, isBoss } from './constants';
 import { freeSpot } from './blocks';
 import { DIRS, OPPOSITE, generateFloor } from './floor';
 import { ITEMS, computeStats } from './items';
@@ -94,9 +94,9 @@ export function carryOf(f: FloorState): Carry {
  * come-back from the dead is spent, and at least half their health back). The floor never offers an item the player already holds.
  */
 export function createDescentFloor(seed: number, n: number, carry?: Carry): FloorState {
-  const layout = generateFloor((seed + n * 0x9e3779b1) >>> 0, n as Phase);
+  const layout = generateFloor((seed + n * 0x9e3779b1) >>> 0, n as Phase, DESCENT_TIER[n - 1] ?? 0);
   const owned = new Set(carry?.items);
-  const f = floorFromLayout({ ...layout, items: withoutOwned(layout.items, owned) }, carry?.lost ?? 0);
+  const f = floorFromLayout({ ...layout, descent: n, items: withoutOwned(layout.items, owned) }, carry?.lost ?? 0);
   if (!carry) return f;
   f.items = [...carry.items];
   f.coins = carry.coins;
@@ -214,18 +214,21 @@ function buildRoom(f: FloorState, roomId: number, player: Player, tick: number):
     grace: 0,
     rng: (f.layout.seed ^ Math.imul(roomId + 1, 0x9e3779b9)) >>> 0,
     trapsOff: f.solved[roomId],
+    ...(f.layout.descent ? { restScale: DESCENT_REST[f.layout.descent - 1] } : {}),
   };
   room.pickups = f.saved[roomId].map((p) => ({ ...p, id: room.nextId++ }));
   if (!f.cleared[roomId]) {
-    const hpScale = PHASE_HP[f.layout.phase];
+    const hpScale = PHASE_HP[f.layout.phase] * (f.layout.descent ? DESCENT_HP[f.layout.descent - 1] : 1);
+    const bossScale = BOSS_HP_SCALE * (f.layout.descent ? DESCENT_BOSS_HP[f.layout.descent - 1] : 1);
     for (const s of f.layout.rooms[roomId].spawns) {
       const e = spawnEnemy(room, s.kind, s.x, s.y);
-      if (f.layout.rush && isBoss(s.kind)) {
-        // A rush's bosses grow tougher one after the other (room 1 is the first boss).
-        e.hp = Math.round((RUSH_BOSS_HP[roomId - 1] ?? e.hp) * RUSH_LEVELS[f.layout.level ?? 0].bossHp);
+      if (isBoss(s.kind)) {
+        // A rush's bosses grow tougher one after the other (room 1 is the first boss); on a floor each has the boss scale, and a descent's depth on top.
+        e.hp = f.layout.rush
+          ? Math.round((RUSH_BOSS_HP[roomId - 1] ?? e.hp) * RUSH_LEVELS[f.layout.level ?? 0].bossHp)
+          : Math.round(ENEMY[s.kind].hp * bossScale);
         e.maxHp = e.hp;
-      }
-      if (!isBoss(s.kind) && hpScale !== 1) {
+      } else if (hpScale !== 1) {
         e.hp = Math.round(e.hp * hpScale);
         e.maxHp = e.hp;
       }

@@ -61,7 +61,7 @@ import {
   type Beam,
   type ShotWorld,
 } from './shots';
-import { arcFrom, strikeEnemy, tickFx } from './combat';
+import { arcFrom, damageEnemy, strikeEnemy, tickFx } from './combat';
 import { KILL_CHAIN_PASSES, killEffects, orbitStep } from './floorperks';
 import { afterHurt, effDamage, isMoving, slowNear, speedOf, tickPlayer, THORNS_DAMAGE } from './perks';
 import { createRng, rand } from './rng';
@@ -144,7 +144,7 @@ export function step(state: RoomState, input: Input, stats: Stats): void {
   tickPlayer(p, isMoving(input.moveX, input.moveY));
   // Burn and poison hurt monsters over time; a body shoved by a hit slides on. (Deaths are counted below, with the shots'.)
   for (const e of state.enemies) {
-    if (e.fx) tickFx(e.fx, (d) => { e.hp -= d; });
+    if (e.fx) tickFx(e.fx, (d) => { damageEnemy(e, d); });
     if (e.kx || e.ky) slide(e, state);
   }
 
@@ -294,8 +294,8 @@ export function fireShots(
   const slipper = kind === 'bumerangue';
 
   /** One shot: every direction it goes, as bullets or beams. */
-  const volley = (base: number) => {
-    const damage = effDamage(p, stats);
+  const volley = (base: number, weight = 1) => {
+    const damage = effDamage(p, stats) * weight;
     const chaotic = stats.rainbow > 0 || stats.chaosShot > 0;
     if (chaotic) p.shots = (p.shots ?? 0) + 1;
     // Rainbow cycles the elements shot by shot; chaos gives every shot a random trick.
@@ -335,7 +335,7 @@ export function fireShots(
   if (p.echo && --p.echo.t <= 0) {
     const { ax, ay } = p.echo;
     p.echo = undefined;
-    if (stats.echo > 0 && stats.shot !== 'botijao') volley(Math.atan2(ay, ax));
+    if (stats.echo > 0 && stats.shot !== 'botijao') volley(Math.atan2(ay, ax), ECHO_DAMAGE);
   }
   if (stats.shot === 'botijao' && beams && world) {
     if (len > 0) {
@@ -382,6 +382,8 @@ const RAINBOW: readonly ('fire' | 'ice' | 'poison' | 'shock')[] = ['fire', 'ice'
 
 /** Eco: ticks between a shot and its repeat. Wobble: how hard a bullet turns (rad/s) and how often it swaps sides (ticks). */
 export const ECHO_DELAY = 6;
+/** The repeat of a shot hits this much as hard as the shot (a second full shot made one point of echo worth double the damage). */
+export const ECHO_DAMAGE = 0.6;
 export const WOBBLE_CURVE = 3;
 export const WOBBLE_FLIP = 6;
 /** Pipoca: a bullet that ends bursts into four, flying this fast (px/s) for this long (ticks), with this share of the damage. */

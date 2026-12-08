@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  DEFAULT_STATS, MARK_BONUS, createRoom, prepareHit, spawnEnemy, strikeEnemy, tickFx, BURN_TICKS, BURN_EVERY, BURN_DAMAGE, POISON_MAX, REACTION, REACT_COOLDOWN, FREEZE_TICKS, THAW_TICKS,
+  DEFAULT_STATS, MARK_BONUS, SHORT_CIRCUIT, COMBUSTION, TOXIC_SMOKE, SHATTER, BULLSEYE, createRoom, prepareHit, spawnEnemy, strikeEnemy, tickFx, BURN_TICKS, BURN_EVERY, BURN_DAMAGE, POISON_DAMAGE, POISON_TICKS, POISON_EVERY, POISON_MAX, REACTION, REACT_COOLDOWN, FREEZE_TICKS, THAW_TICKS,
   type Fx, type SimEvent, type Stats,
 } from '../src/index';
 
@@ -65,12 +65,41 @@ describe('statuses', () => {
   });
 });
 
+describe('burning and poison keep their own pace', () => {
+  /** Renews the status every `every` ticks for ten seconds; the damage it did. */
+  const over = (status: 'burn' | 'poison', every: number): number => {
+    const fx: Fx = {};
+    let total = 0;
+    for (let t = 0; t < 300; t++) {
+      tickFx(fx, (d) => { total += d; });
+      if (t % every === 0) hit(status === 'burn' ? { fire: 1 } : { poison: 4 }, fx);
+    }
+    return total;
+  };
+  it('burning hurts the same however often it is renewed', () => {
+    const slow = over('burn', 30);
+    expect(slow).toBeGreaterThan(8);
+    for (const every of [4, 5, 8, 10, 15]) expect(over('burn', every), `renewed every ${every} ticks`).toBeCloseTo(slow, 0);
+  });
+  it('poison hurts the same however often it is renewed', () => {
+    const slow = over('poison', 30);
+    expect(slow).toBeGreaterThan(10);
+    for (const every of [4, 5, 8, 10, 15]) expect(over('poison', every), `renewed every ${every} ticks`).toBeLessThanOrEqual(slow * 1.35);
+  });
+  it('full poison does its damage once per POISON_EVERY ticks', () => {
+    const fx: Fx = { poison: POISON_TICKS, poisonN: POISON_MAX };
+    let total = 0;
+    for (let t = 0; t < POISON_EVERY * 3; t++) tickFx(fx, (d) => { total += d; });
+    expect(total).toBeCloseTo(POISON_DAMAGE * POISON_MAX * 3);
+  });
+});
+
 describe('reactions', () => {
   const named = (events: SimEvent[]) => events.flatMap((e) => (e.t === 'react' ? [e.name] : []));
   it('wet then shock: Curto-Circuito, big damage and a stun', () => {
     const out = hit({ shock: 1 }, { wet: 50 });
     expect(named(out.events)).toEqual([REACTION.shortCircuit]);
-    expect(out.dmg).toBeCloseTo(2.5);
+    expect(out.dmg).toBeCloseTo(SHORT_CIRCUIT);
     expect(out.fx.frozen).toBeGreaterThan(0);
     expect(out.fx.wet).toBe(0);
   });
@@ -85,7 +114,7 @@ describe('reactions', () => {
   it('oil then fire: Combustão, a bigger hit and a burn that lasts twice as long', () => {
     const out = hit({ fire: 1 }, { oil: 50 });
     expect(named(out.events)).toEqual([REACTION.combustion]);
-    expect(out.dmg).toBeCloseTo(1.5);
+    expect(out.dmg).toBeCloseTo(COMBUSTION);
     expect(out.fx.burn).toBe(BURN_TICKS * 2);
     expect(out.fx.oil).toBe(0);
   });
@@ -97,7 +126,7 @@ describe('reactions', () => {
   it('fire and poison: Fumaça Tóxica, extra damage and a scare', () => {
     const out = hit({ fire: 1, poison: 1 });
     expect(named(out.events)).toEqual([REACTION.toxicSmoke]);
-    expect(out.dmg).toBeCloseTo(2);
+    expect(out.dmg).toBeCloseTo(1 + TOXIC_SMOKE);
     expect(out.fx.fear).toBeGreaterThan(0);
   });
   it('wet and fire work against each other (Chuá): no burn', () => {
@@ -123,27 +152,27 @@ describe('reactions', () => {
     expect(out.fx.burn ?? 0).toBe(0);
   });
   it('a heavy hit or a blast on a frozen body: Estilhaçou', () => {
-    expect(hit({}, { frozen: 20 }, 1, { via: 'blast' }).dmg).toBeCloseTo(2);
-    expect(hit({}, { frozen: 20 }, 3).dmg).toBeCloseTo(6);
+    expect(hit({}, { frozen: 20 }, 1, { via: 'blast' }).dmg).toBeCloseTo(SHATTER);
+    expect(hit({}, { frozen: 20 }, 3).dmg).toBeCloseTo(3 * SHATTER);
     expect(hit({}, { frozen: 20 }, 1).dmg).toBeCloseTo(1);
   });
   it('a crit on a marked body: Na Mosca', () => {
     const out = hit({}, { mark: 50 }, 2, { crit: true });
     expect(named(out.events)).toEqual([REACTION.bullseye]);
-    expect(out.dmg).toBeCloseTo(2 * MARK_BONUS * 1.5);
+    expect(out.dmg).toBeCloseTo(2 * MARK_BONUS * BULLSEYE);
   });
   it('a body reacts at most once per cooldown', () => {
     const fx: Fx = { wet: 100 };
-    expect(hit({ shock: 1 }, fx).dmg).toBeCloseTo(2.5);
+    expect(hit({ shock: 1 }, fx).dmg).toBeCloseTo(SHORT_CIRCUIT);
     fx.wet = 100;
     expect(fx.react).toBe(REACT_COOLDOWN);
     expect(hit({ shock: 1 }, fx).dmg).toBeCloseTo(1);
     for (let i = 0; i < REACT_COOLDOWN; i++) tickFx(fx, () => {});
     fx.wet = 100;
-    expect(hit({ shock: 1 }, fx).dmg).toBeCloseTo(2.5);
+    expect(hit({ shock: 1 }, fx).dmg).toBeCloseTo(SHORT_CIRCUIT);
   });
   it('a bolt carries shock of its own', () => {
-    expect(hit({}, { wet: 50 }, 1, { el: 'shock' }).dmg).toBeCloseTo(2.5);
+    expect(hit({}, { wet: 50 }, 1, { el: 'shock' }).dmg).toBeCloseTo(SHORT_CIRCUIT);
   });
 });
 
@@ -204,10 +233,10 @@ describe('Na Mosca', () => {
   it('always adds its damage but shows its name once per reaction cooldown', () => {
     const fx: Fx = { mark: 100 };
     const first = hit({}, fx, 1, { crit: true });
-    expect(first.dmg).toBeCloseTo(MARK_BONUS * 1.5, 6);
+    expect(first.dmg).toBeCloseTo(MARK_BONUS * BULLSEYE, 6);
     expect(first.events).toHaveLength(1);
     const second = hit({}, fx, 1, { crit: true });
-    expect(second.dmg).toBeCloseTo(MARK_BONUS * 1.5, 6);
+    expect(second.dmg).toBeCloseTo(MARK_BONUS * BULLSEYE, 6);
     expect(second.events).toHaveLength(0);
     for (let i = 0; i < REACT_COOLDOWN; i++) tickFx(fx, () => {});
     expect(hit({}, fx, 1, { crit: true }).events).toHaveLength(1);

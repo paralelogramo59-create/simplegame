@@ -113,6 +113,9 @@ export interface Fx {
   burn?: number;
   poison?: number;
   poisonN?: number;
+  /** Ticks until the next burn / poison damage: they keep their own beat, however often the status is renewed. */
+  burnT?: number;
+  poisonT?: number;
   ice?: number;
   iceHits?: number;
   shock?: number;
@@ -217,6 +220,8 @@ export interface Enemy {
   enraged?: boolean;
   /** Third stage: set once when a boss's health first drops to a quarter; it then fights with its third-stage attacks. */
   lastStand?: boolean;
+  /** A boss gathering itself for a new stage: ticks left in which nothing hurts it (see damageEnemy). */
+  hold?: number;
   /** Brute: the tick its shield last stopped a shot (for a clang). */
   blockedAt?: number;
   /** Health it spawned with when a phase scaled it (else the kind's base): the second phase starts at half of this. */
@@ -367,6 +372,8 @@ export interface FloorLayout {
   sacrificeId?: number;
   /** The phase this floor is drawn for (monsters, bosses). */
   phase: Phase;
+  /** Which floor of a descent this is (1 to DESCENT_FLOORS); unset on a plain floor and in a rush. */
+  descent?: number;
   /** A boss rush: the six bosses one after the other (see rush.ts). */
   rush?: boolean;
   /** A boss rush's difficulty (see RUSH_LEVELS); unset is Normal. */
@@ -412,6 +419,8 @@ export interface RoomState {
   rng: number;
   /** A solved challenge room: its spikes lie flat and its dart traps are silent. */
   trapsOff?: boolean;
+  /** A boss rests this many times as long as its script says between attacks (a deeper floor of a descent: less); unset is 1. */
+  restScale?: number;
   /** Things worth showing (a reaction's name, a crit, a close call); only recorded while the client has set this array, and it empties it. */
   events?: SimEvent[];
 }

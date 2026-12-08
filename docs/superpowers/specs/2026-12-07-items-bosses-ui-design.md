@@ -43,7 +43,7 @@ Existing stats stay. New stats (all 0 unless noted), grouped:
 
 ## Synergy model
 
-1. **Reactions** (rules over element stats, run by the hit pipeline; each prints its name over the target): wet+shock *Curto-Circuito* (x2.5 + stun), wet+ice *Congelou Geral* (instant freeze), wet+fire *Chuá* (bad: no burn), oil+fire *Combustão* (a 1.5x hit and a burn that lasts twice as long), oil+shock *Faísca* (ignites), oil+wet *Água e Óleo* (bad: cancel), fire+ice *Choque Térmico* (bad: cancel), poison+fire *Fumaça Tóxica*, frozen + blast/heavy *Estilhaçou* (x2), burning + fear *Corre que tá pegando fogo*, mark+crit *Na Mosca*.
+1. **Reactions** (rules over element stats, run by the hit pipeline; each prints its name over the target): wet+shock *Curto-Circuito* (x1.8 + stun), wet+ice *Congelou Geral* (instant freeze), wet+fire *Chuá* (bad: no burn), oil+fire *Combustão* (a 1.3x hit and a burn that lasts twice as long), oil+shock *Faísca* (ignites), oil+wet *Água e Óleo* (bad: cancel), fire+ice *Choque Térmico* (bad: cancel), poison+fire *Fumaça Tóxica* (half a point more per hit), frozen + blast/heavy *Estilhaçou* (x1.6), burning + fear *Corre que tá pegando fogo*, mark+crit *Na Mosca* (x1.3). These multipliers were lowered in the second balance pass (see below).
 2. **Named synergies** (`SYNERGIES`, keyed by mechanic or shot kind, good or bad, one quip each, ~60): e.g. botijão+fire *Gás Inflamável* (a blast along the beam that also burns you if you stand close), botijão+wet bad, botijão+burst/ring/echo bad (the charge ignores them), laser+bounce *Laser de Sinuca*, laser+homing bad, laser+spiral *Ventilador de Laser*, raio+wet, raio+chain, raio+homing, bomba+fire *Napalm*, bomba+ice, bomba+pop, bomba+killBoom, bumerangue+echo/back/knock, lencol+homing, lencol+bounce bad, foguete+homing, onda+ice/shock/knock (wall slam), orbit+element, slowBullets+graze, still+moving bad, ... The in-game banner says **COMBO!** with the name and quip the moment the second half is picked up; the Mochila lists the ones active.
 3. **Families** (13 in the end, shown as a small chip): trio bonus (e.g. three *Casa da Mãe* items: +2 max hp and +2 armor). Rare in 3-6 item builds, common in a Descida and in the boss rush.
 4. Test: every item that introduces a mechanic appears in at least 2 synergies (and the 8 shot kinds in at least 4, at least one bad).
@@ -109,6 +109,45 @@ Built and committed locally on `isaac-pack` (nothing pushed): the engine (stats,
 Method: a throwaway script, the computer at Normal on both sides, the arena of each seed, sides alternating, 14000 duels of random three-item builds, the win rate of each item over the duels it was in. Reference band of the old code (30 items on `main`): 33% to 77%, standard deviation 11.6 points. The first catalogue spread 33% to 86% (12.2); fire, poison, homing and multi-shot dominated because burn and poison skip the one-hit-a-second invulnerability. After the changes in c47b1cf (damage over time halved in duels, homing turn 2.5 to 1.7, mark 30% to 15%, gas 1.25 to 0.9, no hidden Combustão multiplier, trevo, fogão, konami and peteca trimmed) it is 31-35% to 80-81% (11.0-11.4) on two seeds. The strongest named combinations are Fumaça Tóxica (poison and fire, 81-82% of the duels it is in) and Combustão (79-83%), both made of items that are strong alone; left as is. (The message of commit c47b1cf says Combustão wins "about 90%": that figure came from an earlier copy of the code, before the hidden multiplier was removed; the measurement with the repository code, on two seeds, gives 79% and 83%.) The weakest items are floor tools (a map, a tape measure, a hat) that do little in a duel.
 
 Limits: one bot; humans dodge better than the Normal bot, so damage-over-time items are probably still stronger against people than the table says, and dodge or armor items weaker.
+
+### Second balance pass (2026-12-08, branch `balance-pass`)
+
+The owner's report after playing the 130-item build: too easy, the bosses are weak, the item combinations are too strong and take the fun away. Measured first, with the same pilot before and after (a bot that dodges bullets geometrically with a reaction delay of 8 ticks, about a quarter of a second, aims and shoots, takes random item picks; a delay of 3 ticks is the "very good player" row). The pilot is calibrated against itself, not against people: read every number as before versus after.
+
+What the measurements showed on `main` a4ca816:
+
+- Bosses fell in 17, 10, 4 and 2 seconds on the four floors of a Descida (17, 15, 16 and 20 seconds on plain floors of the four phases) and took 1.1, 0.4, 0.3 and 0.1 hits. The stages did not hold a boss back either: damage kept landing across the 50% and 25% lines, so a strong build took a boss from its first stage to dead in a few hits, before the attacks of the later stages ever came.
+- The floors 2, 3 and 4 were survived 95%, 100% and 98% of the time; of the chained descents, 29% were finished.
+- A build's damage on a dummy, in multiples of an empty build, was x1.8, x3.4, x5.3 and x12.4 on the four floors of a Descida (90th percentile on floor 4: x28).
+- A hidden source of damage: burning and poison were timed by `fx.burn % BURN_EVERY === 0`, so a status renewed by every shot hit again at every renewal. A fast shooter burned for up to 3.75 points a second (the design says about 1), and poison level 2 hit up to 10.5 a second; levels 1 and 3 sometimes did nothing at all. Burn and poison now keep their own beat (`Fx.burnT`, `Fx.poisonT`): burn is 0.97 a second, poison about 2.0.
+
+What changed:
+
+1. **Stages cannot be skipped** (`damageEnemy` in `combat.ts`, the only way a monster loses health): a boss's health stops at the line of the stage it is in (half in the first, a quarter in the second) and it takes no damage and no status (`Enemy.hold`) for the `STAGE_PAUSE` of 36 ticks while it changes stage. The client shimmers it pale blue meanwhile.
+2. **Boss health**: x`BOSS_HP_SCALE` (2) on every floor; on a Descida also x`DESCENT_BOSS_HP` (1, 1.85, 3.5, 5.3), which keeps a fight at 38 to 45 seconds on every floor against the stronger builds of the later floors; boss rush `RUSH_BOSS_HP` 75, 90, 115, 128, 142, 165, 240 (was 55 to 88, then 160), with the rush levels still multiplying it x1, x1.35, x1.75.
+3. **Boss pace**: every boss's first and rest times x0.7; on a Descida the rest is also x`DESCENT_REST` (1, 0.92, 0.85, 0.78). Late stages carry more of the attacks that hurt (Jacaré's spit, Forjador's embers, Golem's leaves and stamps, Zumbi's splash and tide, Chort's burst, Rainha's rings, Bibliotecário's ink rain; the list of each boss's stages 2 and 3 was reordered). The fairness test (a perfect dodger is hit at most 6 times per stage) is untouched and passes.
+4. **Monsters on a Descida**: ordinary monsters x`DESCENT_HP` (1, 1.5, 2.5, 3.8) on top of their phase's, and the rooms of floors 3 and 4 are one and two layout tiers deeper than their distance from the start (`DESCENT_TIER`), so they hold more and tougher monsters. Floors 1 and 2 and plain solo floors keep their rooms. More health on the last floor than 3.8 made rooms last 16 to 18 seconds for 2 to 6 points of survival, so it stays.
+5. **Combinations**: reactions lowered (Curto-Circuito x2.5 to x1.8, Combustão x1.5 to x1.3, Estilhaçou x2 to x1.6, Na Mosca x1.5 to x1.3, Fumaça Tóxica +1 to +0.5 per hit); the echo repeat hits for `ECHO_DAMAGE` 0.6 of the shot (it was a full second shot, so a point of echo doubled the damage); Estrela Cadente now also slows the shots a little and gives x1.15 instead of x1.25, Cacho de Uva Podre and Relógio Parado fire a little slower, Camisa 10 damage 0.5 and crit 0.15 (was 0.6 and 0.2); the chance that a chest or a choice offers an item that completes a named combination, `BIAS_CHEST` 0.4 to 0.2 and `BIAS_CHOICE` 0.3 to 0.15, so combinations still turn up but are not served.
+6. `PROTOCOL_VERSION` 13: the duel sim changed (damage over time, reactions, echo, item numbers), so an old client must not meet the new server.
+
+Result with the same pilot (before is `main` a4ca816), 150 chained descents or 80 independent floors or 40 fights per row:
+
+| | before | after |
+|---|---|---|
+| Boss fight, Descida floors 1 to 4 | 17, 10, 4, 2 s | 38, 44, 45, 42 s |
+| Hits taken in that fight | 1.1, 0.4, 0.3, 0.1 | 2.8, 2.4, 3.2, 2.4 |
+| Boss fight, plain floors, phases 1 to 4 | 17, 15, 16, 20 s | 38, 35, 36, 39 s |
+| Floors 2, 3, 4 survived (typical build) | 95, 100, 98% | 84, 73, 95% |
+| Hits taken in the rooms of floors 2, 3, 4 | 2.3, 2.7, 1.3 | 3.9, 8.4, 5.7 |
+| Chained descent finished, delay 8 / delay 3 | 29% / 30% | 8% / 17% |
+| Damage on a dummy, floors 1 to 4 (mean) | x1.8, x3.4, x5.3, x12.4 | x1.7, x2.6, x4.0, x7.8 |
+| Same, 90th percentile on floor 4 | x28 | x13.8 |
+| Boss attacks, hits a minute against a pilot, stages 1, 2, 3 | 3.9, 5.8, 7.5 | 4.4, 7.7, 9.4 |
+| Duels, 14000 random three-item builds, two seeds | 31-35% to 80-81% (sd 11.0-11.4) | 31-35% to 81% (sd 10.9-11.3) |
+
+Boss rush, delay-8 pilot, 24 runs per level (so a few points of noise), the chance of surviving each of the seven bosses: level 0 (three hearts) 92, 83, 100, 100, 100, 100, 100%; level 1 87, 83, 96, 87, 79, 100, 92%; level 2 (one heart) 58, 67, 92, 75, 87, 96, 87%: about 76%, 44% and 19% to beat all seven.
+
+Limits, plainly: the pilot is not a person. It dodges geometry better than most people and aims worse, and with no items it dies on floor 1 in about 70% of the runs before and 80% after, so the first floor is the part least measured by this method; floor 4 stays easy for it (95% survived) because the builds there are large, and more monster health did not change that (it only made the rooms longer). Nothing was played by hand. The duel numbers still come from one bot.
 
 ### Descida
 

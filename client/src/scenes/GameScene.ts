@@ -816,6 +816,10 @@ export class GameScene extends Phaser.Scene {
       if (flash > 0) {
         body.sprite.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
         this.flashes.set(e.id, flash - 1);
+      } else if (boss && (e.hold ?? 0) > 0) {
+        // A boss gathering itself between stages takes no damage: it shimmers pale blue, so shots that vanish into it make sense.
+        if (Math.floor(s.tick / 3) % 2 === 0) body.sprite.setTint(0x8fc8ff).setTintMode(Phaser.TintModes.MULTIPLY);
+        else body.sprite.clearTint();
       } else if (windingUp && boss) {
         // A boss about to attack blinks white, quickly, so it cannot be missed.
         if (Math.floor(s.tick / 3) % 2 === 0) body.sprite.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);

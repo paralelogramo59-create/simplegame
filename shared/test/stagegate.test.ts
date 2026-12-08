@@ -1,0 +1,99 @@
+import { describe, it, expect } from 'vitest';
+import { DEFAULT_STATS, createRoom, spawnEnemy, step, strikeEnemy, type Enemy, type EnemyKind, type RoomState } from '../src/index';
+import { STAGE_PAUSE } from '../src/bossScript';
+
+const idle = { moveX: 0, moveY: 0, aimX: 0, aimY: 0 };
+
+/** A boss at full health that has begun its script, the player far away and unhurtable. */
+function arena(kind: EnemyKind = 'ogre'): { s: RoomState; e: Enemy } {
+  const s = createRoom(7, DEFAULT_STATS);
+  s.enemies = [];
+  s.player.x = 30;
+  s.player.y = 120;
+  s.player.hp = 1e6;
+  s.player.invuln = 1e9;
+  const e = spawnEnemy(s, kind, 120, 40);
+  e.maxHp = e.hp;
+  // It has been fighting a moment: its script is running.
+  for (let i = 0; i < 5; i++) step(s, idle, DEFAULT_STATS);
+  return { s, e };
+}
+const run = (s: RoomState, ticks: number) => { for (let i = 0; i < ticks; i++) step(s, idle, DEFAULT_STATS); };
+const hit = (s: RoomState, e: Enemy, damage: number) => strikeEnemy(s, e, damage, DEFAULT_STATS, {});
+
+describe('a boss cannot skip a stage', () => {
+  it('a hit that would take it past half stops at half, and the second stage starts', () => {
+    const { s, e } = arena();
+    hit(s, e, e.maxHp! * 0.9);
+    expect(e.hp).toBe(e.maxHp! / 2);
+    run(s, 1);
+    expect(e.enraged).toBe(true);
+    expect(e.lastStand).toBeFalsy();
+    expect(e.bs!.stage).toBe(2);
+  });
+
+  it('nothing hurts it while it gathers itself for the new stage, then the next line holds at a quarter', () => {
+    const { s, e } = arena();
+    hit(s, e, e.maxHp! * 0.9);
+    run(s, 1);
+    for (let t = 0; t < STAGE_PAUSE - 1; t++) {
+      hit(s, e, 50);
+      run(s, 1);
+    }
+    expect(e.hp, 'untouched through the roar').toBe(e.maxHp! / 2);
+    run(s, 2);
+    hit(s, e, e.maxHp! * 0.9);
+    expect(e.hp).toBe(e.maxHp! / 4);
+    run(s, 1);
+    expect(e.lastStand).toBe(true);
+    expect(e.bs!.stage).toBe(3);
+  });
+
+  it('nothing sticks to it while it gathers itself either: no burn, no mark, no reaction', () => {
+    const { s, e } = arena();
+    hit(s, e, e.maxHp! * 0.9);
+    run(s, 1);
+    expect(e.hold).toBeGreaterThan(0);
+    const burning = { ...DEFAULT_STATS, fire: 1, mark: 1, wet: 1, shock: 1 };
+    const dealt = strikeEnemy(s, e, 5, burning, {});
+    expect(dealt).toBe(0);
+    expect(e.fx?.burn ?? 0).toBe(0);
+    expect(e.fx?.mark ?? 0).toBe(0);
+    expect(e.fx?.react ?? 0).toBe(0);
+    expect(e.hp).toBe(e.maxHp! / 2);
+  });
+
+  it('after the third stage has had its pause it can die', () => {
+    const { s, e } = arena();
+    hit(s, e, e.maxHp!);
+    run(s, STAGE_PAUSE + 2);
+    hit(s, e, e.maxHp!);
+    run(s, STAGE_PAUSE + 2);
+    expect(e.bs!.stage).toBe(3);
+    hit(s, e, e.maxHp!);
+    expect(e.hp).toBeLessThanOrEqual(0);
+    run(s, 1);
+    expect(s.enemies).not.toContain(e);
+  });
+
+  it('burn and poison cannot push it past a line either', () => {
+    const { s, e } = arena();
+    e.hp = e.maxHp! / 2 + 0.2;
+    e.fx = { burn: 600 };
+    run(s, 30);
+    expect(e.hp).toBe(e.maxHp! / 2);
+    expect(e.enraged).toBe(true);
+    const { s: s2, e: e2 } = arena();
+    e2.hp = e2.maxHp! / 2 + 0.1;
+    e2.fx = { poison: 600, poisonN: 4 };
+    run(s2, 30);
+    expect(e2.hp).toBe(e2.maxHp! / 2);
+  });
+
+  it('an ordinary monster is not held at any line', () => {
+    const { s } = arena();
+    const o = spawnEnemy(s, 'orc', 200, 100);
+    hit(s, o, 100);
+    expect(o.hp).toBeLessThan(0);
+  });
+});

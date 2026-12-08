@@ -1,4 +1,4 @@
-import { isBoss } from './constants';
+import { ENEMY, isBoss } from './constants';
 import { RAIO_TICKS } from './shots';
 import type { Enemy, Fx, RoomState, SimEvent, Stats } from './types';
 
@@ -23,7 +23,7 @@ export const BURN_EVERY = 15;
 export const BURN_DAMAGE = 0.5;
 export const POISON_TICKS = 150;
 export const POISON_EVERY = 20;
-export const POISON_DAMAGE = 0.35;
+export const POISON_DAMAGE = 0.3;
 export const POISON_MAX = 4;
 export const ICE_TICKS = 90;
 export const ICE_HITS = 3;
@@ -40,6 +40,15 @@ export const OIL_TICKS = 180;
 export const MARK_TICKS = 150;
 export const FEAR_TICKS = 90;
 export const MARK_BONUS = 1.15;
+/**
+ * What the reactions do to the hit that sets them off (a body reacts once per REACT_COOLDOWN, so they are
+ * the odd big hit, not a multiplier on everything): times the damage, or (smoke) added to it.
+ */
+export const SHORT_CIRCUIT = 1.8;
+export const COMBUSTION = 1.3;
+export const SHATTER = 1.6;
+export const BULLSEYE = 1.3;
+export const TOXIC_SMOKE = 0.5;
 /** A body takes one reaction per REACT_COOLDOWN ticks. */
 export const REACT_COOLDOWN = 18;
 /** Shock arcs reach this far (px) and do this share of the hit; each further jump does 70% of the one before. */
@@ -127,7 +136,7 @@ export function prepareHit(
   if ((fx.mark ?? 0) > 0) {
     dmg *= MARK_BONUS;
     if (extra.crit) {
-      dmg *= 1.5;
+      dmg *= BULLSEYE;
       // The damage is always there; its name shows at most once per cooldown, like any reaction.
       if (ready) {
         name = REACTION.bullseye;
@@ -152,21 +161,21 @@ export function prepareHit(
   if (ready) {
     if (inc.has('shock') && wetIn) {
       name = REACTION.shortCircuit;
-      dmg *= 2.5;
+      dmg *= SHORT_CIRCUIT;
       react = () => { freeze(15); fx.wet = 0; inc.delete('wet'); };
     } else if (inc.has('ice') && wetIn && canFreeze()) {
       name = REACTION.deepFreeze;
       react = () => { freeze(FREEZE_TICKS + 15); fx.wet = 0; inc.delete('wet'); };
     } else if (inc.has('fire') && oilIn) {
       name = REACTION.combustion;
-      dmg *= 1.5;
+      dmg *= COMBUSTION;
       react = () => { fx.burn = BURN_TICKS * 2; fx.oil = 0; inc.delete('oil'); inc.delete('fire'); };
     } else if (inc.has('shock') && oilIn) {
       name = REACTION.spark;
       react = () => { fx.burn = Math.max(fx.burn ?? 0, BURN_TICKS); fx.oil = 0; inc.delete('oil'); };
     } else if ((inc.has('fire') && (poisoned || inc.has('poison'))) || (inc.has('poison') && burning)) {
       name = REACTION.toxicSmoke;
-      dmg += 1;
+      dmg += TOXIC_SMOKE;
       react = () => { if (!opts.boss && !opts.duel) fx.fear = 45; };
     } else if (inc.has('fire') && wetIn || inc.has('wet') && burning) {
       name = REACTION.hiss;
@@ -179,7 +188,7 @@ export function prepareHit(
       react = () => { fx.burn = 0; fx.ice = 0; unfreeze(); inc.delete('fire'); inc.delete('ice'); };
     } else if (frozen && (extra.via === 'blast' || dmg >= 2.2)) {
       name = REACTION.shatter;
-      dmg *= 2;
+      dmg *= SHATTER;
       react = () => { unfreeze(); fx.ice = 0; };
     }
   }
@@ -217,23 +226,44 @@ export function prepareHit(
  */
 export function tickFx(fx: Fx | undefined, dot: (damage: number) => void): void {
   if (!fx) return;
+  // Each has its own beat: a status renewed by every shot must not hurt once per shot.
   if ((fx.burn ?? 0) > 0) {
-    if (fx.burn! % BURN_EVERY === 0) dot(BURN_DAMAGE);
+    const t = (fx.burnT || BURN_EVERY) - 1;
+    fx.burnT = t;
+    if (t === 0) dot(BURN_DAMAGE);
     --fx.burn!;
-  }
+  } else if (fx.burnT) fx.burnT = 0;
   if ((fx.poison ?? 0) > 0) {
-    if (fx.poison! % POISON_EVERY === 0) dot(POISON_DAMAGE * (fx.poisonN ?? 1));
+    const t = (fx.poisonT || POISON_EVERY) - 1;
+    fx.poisonT = t;
+    if (t === 0) dot(POISON_DAMAGE * (fx.poisonN ?? 1));
     if (--fx.poison! === 0) fx.poisonN = 0;
-  }
+  } else if (fx.poisonT) fx.poisonT = 0;
   const wasFrozen = (fx.frozen ?? 0) > 0;
   for (const k of TIMED) if (((fx[k] as number | undefined) ?? 0) > 0) (fx[k] as number)--;
   if (wasFrozen && (fx.frozen ?? 0) <= 0) fx.thaw = THAW_TICKS;
 }
 
+/**
+ * Takes health off a monster. A boss cannot skip a stage: whatever the blow, burn or poison, it stops at the line of
+ * the stage it is in (half its health, then a quarter), and while it gathers itself for the new stage nothing hurts it.
+ */
+export function damageEnemy(e: Enemy, damage: number): void {
+  if (!isBoss(e.kind)) {
+    e.hp -= damage;
+    return;
+  }
+  if ((e.hold ?? 0) > 0) return;
+  const max = e.maxHp ?? ENEMY[e.kind].hp;
+  const line = e.lastStand ? -Infinity : e.enraged ? max / 4 : max / 2;
+  e.hp = Math.max(e.hp - damage, Math.min(e.hp, line));
+}
+
 /** A hit on a floor monster through the build's elements. Returns the damage dealt. */
 export function strikeEnemy(state: RoomState, e: Enemy, damage: number, stats: Stats, extra: HitExtra): number {
+  if ((e.hold ?? 0) > 0) return 0;
   const prepared = prepareHit(e, (e.fx ??= {}), damage, stats, extra, { boss: isBoss(e.kind), events: state.events });
-  e.hp -= prepared.damage;
+  damageEnemy(e, prepared.damage);
   prepared.commit();
   if (extra.crit) state.events?.push({ t: 'crit', x: e.x, y: e.y });
   return prepared.damage;

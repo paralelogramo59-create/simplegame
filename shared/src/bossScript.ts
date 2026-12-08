@@ -54,6 +54,8 @@ export const stageOf = (e: Enemy): Stage => (e.lastStand ? 3 : e.enraged ? 2 : 1
 export function runBoss(state: RoomState, e: Enemy, nav: Nav | null, script: BossScript): void {
   if (!e.lastStand && e.enraged && e.hp <= (e.maxHp ?? ENEMY[e.kind].hp) / 4) e.lastStand = true;
   const stage = stageOf(e);
+  const rests = (st: Stage) => Math.round(script.stages[st].rest * (state.restScale ?? 1));
+  if ((e.hold ?? 0) > 0) e.hold!--;
   const bs = (e.bs ??= { i: -1, t: -1, rest: script.first, stage, roar: false, a: 0 });
   e.tele = 0;
   if (stage !== bs.stage) {
@@ -61,14 +63,15 @@ export function runBoss(state: RoomState, e: Enemy, nav: Nav | null, script: Bos
     bs.stage = stage;
     bs.i = -1;
     bs.t = -1;
-    bs.rest = STAGE_PAUSE + script.stages[stage].rest;
+    bs.rest = STAGE_PAUSE + rests(stage);
     bs.roar = true;
     e.air = false;
+    e.hold = STAGE_PAUSE;
     return;
   }
   const list = script.stages[stage];
   if (bs.t < 0) {
-    const pause = bs.rest - list.rest;
+    const pause = bs.rest - rests(stage);
     if (pause > 0) e.tele = pause;
     else if (script.speed > 0) chase(state, e, script.speed, nav);
     if (bs.roar && pause === 1) {
@@ -87,7 +90,7 @@ export function runBoss(state: RoomState, e: Enemy, nav: Nav | null, script: Bos
   else atk.run({ state, e, nav, t: bs.t - atk.tele, stage, aim: aimOf(e, state.player), p: state.player });
   if (++bs.t >= atk.tele + dur) {
     bs.t = -1;
-    bs.rest = list.rest;
+    bs.rest = rests(stage);
     e.air = false;
   }
 }

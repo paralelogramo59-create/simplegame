@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  anglesOf, createRoom, createDuel, spawnEnemy, step, stepDuel, DEFAULT_STATS, ECHO_DELAY, POP_DAMAGE, ROOM_H, ROOM_W, SPREAD,
+  anglesOf, createRoom, createDuel, spawnEnemy, step, stepDuel, DEFAULT_STATS, ECHO_DAMAGE, ECHO_DELAY, POP_DAMAGE, ROOM_H, ROOM_W, SPREAD,
   type Input, type RoomState, type Stats,
 } from '../src/index';
 
@@ -47,6 +47,17 @@ describe('echo', () => {
     expect(room.bullets).toHaveLength(1);
     step(room, idle, s);
     expect(room.bullets).toHaveLength(2);
+  });
+  it('the repeat hits ECHO_DAMAGE as hard as the shot, crits included', () => {
+    const room = quiet();
+    const s = stats({ echo: 1, fireDelay: 30, damage: 2 });
+    step(room, east, s);
+    for (let i = 0; i < ECHO_DELAY; i++) step(room, idle, s);
+    expect(room.bullets).toHaveLength(2);
+    const [shot, repeat] = room.bullets;
+    expect(shot.damage).toBeCloseTo(2);
+    expect(repeat.damage).toBeCloseTo(2 * ECHO_DAMAGE);
+    expect(ECHO_DAMAGE).toBeLessThan(1);
   });
   it('does nothing without the stat', () => {
     const room = quiet();

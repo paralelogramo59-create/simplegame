@@ -125,6 +125,31 @@ export const SHOP_ITEM_PRICE = 3;
 export const SHOP_HEART_PRICE = 2;
 export const SACRIFICE_HP = 2;
 
+/**
+ * A boss's health on a floor is its base (ENEMY) times this: with the builds a few items make, the base ones died in
+ * a few seconds, before they had thrown half of their attacks.
+ */
+export const BOSS_HP_SCALE = 2;
+/**
+ * A descent's toughness floor by floor (1 to DESCENT_FLOORS): a build keeps growing floor after floor while the
+ * monsters did not, so by the third floor the fights were over before they began. The ordinary monsters grow by
+ * DESCENT_HP, on top of their phase's; a boss, whose fight should last as long on the last floor as on the first, by
+ * DESCENT_BOSS_HP.
+ */
+export const DESCENT_HP: readonly number[] = [1, 1.5, 2.5, 3.8];
+export const DESCENT_BOSS_HP: readonly number[] = [1, 1.85, 3.5, 5.3];
+
+/**
+ * How many tiers harder than their depth the rooms of a floor of a descent are (see floor.ts): the later floors hold
+ * more monsters, and the tougher kinds, from their first rooms on.
+ */
+export const DESCENT_TIER: readonly number[] = [0, 0, 1, 2];
+/**
+ * How long a boss rests between attacks, times, floor by floor of a descent (1 to DESCENT_FLOORS): the deeper, the
+ * quicker it comes at you again, on top of having more health.
+ */
+export const DESCENT_REST: readonly number[] = [1, 0.92, 0.85, 0.78];
+
 /** Boss rush difficulty: 0 Normal, 1 Difícil, 2 Pesadelo: boss health multiplier and starting health (hp, 2 per heart). */
 export type RushLevel = 0 | 1 | 2;
 export const RUSH_LEVELS: readonly { name: string; bossHp: number; hp: number }[] = [
@@ -133,7 +158,7 @@ export const RUSH_LEVELS: readonly { name: string; bossHp: number; hp: number }[
   { name: 'Pesadelo', bossHp: 1.75, hp: 2 },
 ];
 /** Boss rush: the health of the boss in room 1, 2, ... 7, whatever the kind (the shuffle must never make a boss weaker than the one before). */
-export const RUSH_BOSS_HP: readonly number[] = [55, 62, 68, 75, 81, 88, 160];
+export const RUSH_BOSS_HP: readonly number[] = [75, 90, 115, 128, 142, 165, 240];
 /** Rainha Lesma: the most tiny slugs it keeps alive in its first stage (one more in each later stage). */
 export const QUEEN_TINY_CAP = 4;
 /** Monte de Lama: under the floor (untouchable) for MUD_SUBMERGED ticks, up for MUD_UP, a ring of MUD_SHOTS when it pops up. */
@@ -245,7 +270,7 @@ export const FLOOR_GRID = 7;
 export const FLOOR_ROOMS = 9;
 
 /** Bumped whenever client and server must change together; a mismatched client is refused. */
-export const PROTOCOL_VERSION = 12;
+export const PROTOCOL_VERSION = 13;
 /** Error code a room answers a client of another version with. */
 export const VERSION_MISMATCH = 4100;
 

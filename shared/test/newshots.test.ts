@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  createRoom, createDuel, spawnEnemy, step, stepDuel, DEFAULT_STATS, ROCKET_BLAST, ROCKET_START, WAVE_SHOVE, ENEMY_SHOT_SPEED,
+  createRoom, createDuel, spawnEnemy, step, stepDuel, DEFAULT_STATS, ROCKET_BLAST, ROCKET_START, SHATTER, WAVE_SHOVE, ENEMY_SHOT_SPEED,
   type Input, type RoomState, type Stats,
 } from '../src/index';
 
@@ -135,7 +135,7 @@ describe('onda (sound wave)', () => {
     const s = stats({ shot: 'onda', fireDelay: 300 });
     step(room, east, s);
     for (let i = 0; i < 40; i++) step(room, idle, s);
-    // A wave does 0.7: a normal hit takes 0.7, a shatter takes 1.4.
-    expect(20 - hit.hp).toBeGreaterThan(1.3);
+    // A wave does 0.7: a normal hit takes 0.7, a shatter takes SHATTER times that.
+    expect(20 - hit.hp).toBeCloseTo(0.7 * SHATTER);
   });
 });

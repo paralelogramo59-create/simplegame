@@ -33,7 +33,7 @@ describe('shot kind', () => {
   it('stat items keep stacking under a shot item', () => {
     const stats = computeStats(DEFAULT_STATS, ['laser', 'cafe', 'trevo']);
     expect(stats.shot).toBe('laser');
-    expect(stats.fireDelay).toBe(10 + 4 - 2 + 3);
+    expect(stats.fireDelay).toBe(10 + 4 - 2 + 4);
     expect(stats.shotCount).toBe(DEFAULT_STATS.shotCount + 1);
   });
   it('the six shot items and their kinds', () => {
@@ -103,7 +103,7 @@ describe('items with personality (spec 2026-11-30)', () => {
     cebola: ['Casca de Cebola', 'Depois de levar dano, atira bem mais rápido por 5 segundos'],
     boldo: ['Chá de Boldo', 'Limpar uma sala cura meio coração'],
     coroa: ['Coroa de Lata', 'Um coração a mais, tiros mais fortes e mais longos'],
-    estrela: ['Estrela Cadente', 'Um tiro a mais por vez e tiros 25% mais fortes'],
+    estrela: ['Estrela Cadente', 'Um tiro a mais por vez, um pouco mais lento, e tiros 15% mais fortes'],
     relogio: ['Relógio Parado', 'Atira bem mais rápido e anda um pouco mais rápido'],
 
   };

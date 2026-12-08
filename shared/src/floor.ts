@@ -22,16 +22,16 @@ const MAX_ATTEMPTS = 1000;
  * never letting a new room touch two others (so no loops), then put the boss on the
  * deepest dead end and the item room on another dead end. Retries until it fits.
  */
-export function generateFloor(seed: number, phase: Phase = 1): FloorLayout {
+export function generateFloor(seed: number, phase: Phase = 1, tierBonus = 0): FloorLayout {
   const rng = createRng(seed);
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
-    const layout = tryLayout(seed, rng, phase);
+    const layout = tryLayout(seed, rng, phase, tierBonus);
     if (layout) return layout;
   }
   throw new Error(`generateFloor: no layout after ${MAX_ATTEMPTS} attempts (seed ${seed})`);
 }
 
-function tryLayout(seed: number, rng: () => number, phase: Phase): FloorLayout | null {
+function tryLayout(seed: number, rng: () => number, phase: Phase, tierBonus: number): FloorLayout | null {
   const centre = Math.floor(FLOOR_GRID / 2);
   const rooms: RoomSpec[] = [];
   const at = new Map<number, RoomSpec>();
@@ -75,7 +75,7 @@ function tryLayout(seed: number, rng: () => number, phase: Phase): FloorLayout |
 
   const used = new Set<number>();
   for (const room of rooms) {
-    if (room.kind === 'normal') fillFromLayout(room, used, rng, phase);
+    if (room.kind === 'normal') fillFromLayout(room, used, rng, phase, tierBonus);
   }
   item.blocks = parseGrid(ITEM_ROOM_GRID).blocks;
   boss.spawns = [bossSpawn(boss, PHASE_BOSSES[phase][Math.floor(rng() * PHASE_BOSSES[phase].length)])];
@@ -162,12 +162,12 @@ export const ROLE_POOL: Record<Role, EnemyKind[]> = Object.fromEntries(
 ) as Record<Role, EnemyKind[]>;
 
 /**
- * Gives a normal room a layout of its depth's tier (one this floor has not used yet while
- * the tier still has some), mirrored by the seed, and one enemy of each slot's role
+ * Gives a normal room a layout of its depth's tier (`tierBonus` tiers harder on a deeper floor of a descent; one this floor
+ * has not used yet while the tier still has some), mirrored by the seed, and one enemy of each slot's role
  * (three for a swarm).
  */
-function fillFromLayout(room: RoomSpec, used: Set<number>, rng: () => number, phase: Phase): void {
-  const tier = Math.min(3, room.depth);
+function fillFromLayout(room: RoomSpec, used: Set<number>, rng: () => number, phase: Phase, tierBonus: number): void {
+  const tier = Math.min(3, room.depth + tierBonus);
   const ofTier = LAYOUTS.map((l, i) => ({ l, i })).filter(({ l }) => l.tier === tier);
   const fresh = ofTier.filter(({ i }) => !used.has(i));
   const pool = fresh.length > 0 ? fresh : ofTier;

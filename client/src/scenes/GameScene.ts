@@ -8,6 +8,9 @@ import {
   BOT_LEVELS,
   CHORT_HOP,
   createRushFloor,
+  createDescentFloor,
+  carryOf,
+  DESCENT_FLOORS,
   PHASE_NAME,
   phaseFor,
   type Phase,
@@ -27,13 +30,14 @@ import {
   TILE,
   type Block,
   type BlockKind,
+  type Carry,
   type Dir,
   type EnemyKind,
   type FloorState,
   type Input,
   type ItemId,
   RUSH_LEVELS, heartsLost, familyTrios, newCombos, SYNERGY_BY_ID } from '@simplegame/shared';
-import { HEART_STEP, minimapAlpha, minimapCells, minimapLinks, priceShown } from '../hud';
+import { HEART_STEP, itemsLine, minimapAlpha, minimapCells, minimapLinks, priceShown } from '../hud';
 import { PickupFeed } from '../ui/pickup';
 import { Mochila } from '../ui/mochila';
 import { BossFrame, CoinPill, ItemStrip, drawMinimap, layoutHearts, makeArmorHearts, syncArmorRow } from '../ui/hudKit';
@@ -139,6 +143,8 @@ export class GameScene extends Phaser.Scene {
   private rush = false;
   /** The boss rush's difficulty (0 Normal, 1 Difícil, 2 Pesadelo). */
   private level: 0 | 1 | 2 = 0;
+  /** A descent: four floors in a row. Which floor this is (1 to DESCENT_FLOORS), the seed it started with, the ticks spent on the floors above, and what the player brought down. */
+  private descent?: { seed: number; n: number; ticks: number; carry?: Carry };
   /** The phase the shown room looks like (a rush room has its own), and the one the backdrop was drawn for. */
   private currentPhase: Phase = 1;
   private backdropPhase: Phase = 1;
@@ -216,17 +222,20 @@ export class GameScene extends Phaser.Scene {
    * Online ({ seed, online: true }): the match's floor; progress and the final build
    * go out as game events for DuelScene, which owns the screen afterwards.
    */
-  init(data: { seed?: number; online?: boolean; phase?: Phase; rush?: boolean; level?: 0 | 1 | 2 } = {}) {
+  init(data: { seed?: number; online?: boolean; phase?: Phase; rush?: boolean; level?: 0 | 1 | 2; descent?: { seed: number; n: number; ticks: number; carry?: Carry } } = {}) {
     this.level = data.level ?? 0;
     this.online = data.online === true;
     this.rush = data.rush === true;
+    this.descent = data.descent;
     const seed = data.seed ?? (Date.now() >>> 0);
     // Online, the match says which phase; training draws it from the seed. A boss rush
-    // changes it room by room (each room says its own).
-    this.phase = this.rush ? 1 : data.phase ?? phaseFor('single', 0, seed);
+    // changes it room by room (each room says its own); a descent goes one phase deeper on each floor.
+    this.phase = this.descent ? (this.descent.n as Phase) : this.rush ? 1 : data.phase ?? phaseFor('single', 0, seed);
     this.currentPhase = this.phase;
     this.backdropPhase = this.phase;
-    this.floor = this.rush ? createRushFloor(seed, this.level) : createFloor(seed, this.phase);
+    this.floor = this.descent
+      ? createDescentFloor(this.descent.seed, this.descent.n, this.descent.carry)
+      : this.rush ? createRushFloor(seed, this.level) : createFloor(seed, this.phase);
     this.sawInput = false;
     this.roomWasCleared = true;
     this.chargerWindup = new Set();
@@ -247,9 +256,10 @@ export class GameScene extends Phaser.Scene {
     this.kingHp = undefined;
     this.armorHearts = [];
     this.paused = false;
-    this.seenSyn = new Set();
-    this.seenSets = new Set();
-    this.shownItems = 0;
+    // What the player brought down is not news: no card, no COMBO! for it.
+    this.seenSyn = new Set(this.floor.stats.syn);
+    this.seenSets = new Set(familyTrios(this.floor.items));
+    this.shownItems = this.floor.items.length;
   }
 
   create() {
@@ -286,6 +296,7 @@ export class GameScene extends Phaser.Scene {
     this.coinPill = new CoinPill(this, this.ui);
     this.coinPill.setVisible(!this.rush);
     this.strip = new ItemStrip(this, this.ui);
+    if (this.floor.items.length > 0) this.strip.set(this.floor.items);
     this.feed = new PickupFeed(this, this.ui);
     this.mochila = new Mochila(this, this.ui, (open) => { this.paused = open; });
     labelButton(this, this.ui, this.online ? 14 : 122, VIEW_H - 62, 160, 48, 'Mochila', () => this.toggleMochila(), { icon: backpackIcon }).setDepth(70);
@@ -293,6 +304,7 @@ export class GameScene extends Phaser.Scene {
     this.input.keyboard!.on('keydown-ESC', () => { if (this.mochila.isOpen) this.mochila.close(); });
     // Which place this floor is, for a moment.
     if (this.rush) titleCard(this, this.ui, VIEW_H / 2 - 40, 'Boss rush', RUSH_LEVELS[this.level].name);
+    else if (this.descent) titleCard(this, this.ui, VIEW_H / 2 - 40, `Descida · andar ${this.descent.n} de ${DESCENT_FLOORS}`, PHASE_NAME[this.phase]);
     else titleCard(this, this.ui, VIEW_H / 2 - 40, `Fase ${this.phase}`, PHASE_NAME[this.phase]);
     this.chargeGlow = makeChargeGlow(this, this.world);
     this.statusIcons = new StatusIcons(this, (o) => this.toWorld(o));
@@ -437,10 +449,14 @@ export class GameScene extends Phaser.Scene {
     this.feed.clear();
     if (dead) this.player.sprite.stop().setFrame(FRAME.playerHit).setAlpha(0.7);
     else this.player.sprite.play(ANIM.playerIdle);
+    if (this.descent) {
+      this.showDescentEnd(dead);
+      return;
+    }
     const combos = f.stats.syn.length;
     const card = resultCard(this, this.ui, {
       title: dead ? 'Você caiu' : this.rush ? 'Boss rush completo!' : 'Andar concluído!',
-      lines: this.rush ? this.rushSummary(dead).split('\n') : [combos > 0 ? `${f.items.length} itens · ${combos} ${combos === 1 ? 'combinação' : 'combinações'}` : `${f.items.length} itens`],
+      lines: this.rush ? this.rushSummary(dead).split('\n') : [itemsLine(f.items.length, combos)],
       rows: this.rush ? [] : [{ label: 'Seus itens', items: f.items }],
       chips: this.newAchievements.map((a) => `Conquista: ${a}`),
       top: 18,
@@ -470,6 +486,31 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
+  /** The end of a floor of a descent: on to the next one, or the end of the run. */
+  private showDescentEnd(dead: boolean) {
+    const f = this.floor, d = this.descent!;
+    const ticks = d.ticks + (f.finishedAt ?? f.room.tick);
+    const last = d.n >= DESCENT_FLOORS;
+    const combos = f.stats.syn.length;
+    const card = resultCard(this, this.ui, {
+      title: dead ? 'Você caiu' : last ? 'Descida completa!' : `Andar ${d.n} concluído!`,
+      lines: [
+        `Andar ${d.n} de ${DESCENT_FLOORS} · ${formatTime(ticks)}`,
+        itemsLine(f.items.length, combos),
+      ],
+      rows: [{ label: 'Seus itens', items: f.items }],
+      chips: this.newAchievements.map((a) => `Conquista: ${a}`),
+      top: 18,
+    });
+    const y = card.bottom;
+    // The buttons come a moment later: a thumb that was on a stick when the floor ended must not press one.
+    this.time.delayedCall(RESTART_DELAY_MS, () => {
+      if (dead || last) bigButton(this, this.ui, VIEW_W / 2 - 130, y + 70, 'Jogar de novo', () => this.scene.start('GameScene', { descent: { seed: Date.now() >>> 0, n: 1, ticks: 0 } }));
+      else bigButton(this, this.ui, VIEW_W / 2 - 130, y + 70, 'Descer', () => this.scene.start('GameScene', { descent: { seed: d.seed, n: d.n + 1, ticks, carry: carryOf(f) } }));
+      bigButton(this, this.ui, VIEW_W / 2 + 130, y + 70, 'Menu', () => this.scene.start('MenuScene'));
+    });
+  }
+
   /** What this run showed, for the achievements. */
   private runFacts(dead: boolean): RunFacts {
     const f = this.floor, p = f.room.player, l = f.layout;
@@ -478,6 +519,7 @@ export class GameScene extends Phaser.Scene {
     return {
       finished: f.finished && !dead,
       rush: this.rush,
+      descent: this.descent !== undefined && this.descent.n >= DESCENT_FLOORS,
       level: this.level,
       ticks: f.finishedAt ?? f.room.tick,
       phase: this.phase,

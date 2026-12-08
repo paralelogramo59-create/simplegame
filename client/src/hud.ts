@@ -1,5 +1,11 @@
 import { priceOf, type FloorState, type RoomKind, type Stats } from '@simplegame/shared';
 
+/** The line under a result card's title: "1 item", "3 itens · 1 combinação", "7 itens · 4 combinações". */
+export function itemsLine(items: number, combos: number): string {
+  const held = `${items} ${items === 1 ? 'item' : 'itens'}`;
+  return combos > 0 ? `${held} · ${combos} ${combos === 1 ? 'combinação' : 'combinações'}` : held;
+}
+
 /** What a pickup on offer really costs this player, as its tag shows it: coins are cheaper with a discount, hearts never are. */
 export function priceShown(stats: Stats, pick: { price?: number; pay?: 'coin' | 'heart' }): { amount: number; pay: 'coin' | 'heart' } | undefined {
   if (pick.price === undefined) return undefined;

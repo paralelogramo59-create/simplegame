@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { DEFAULT_STATS, SHOP_ITEM_PRICE, computeStats, createFloor, enterRoom } from '@simplegame/shared';
-import { HEART_STEP, heartStep, minimapAlpha, minimapCells, minimapLinks, priceShown } from '../src/hud';
+import { HEART_STEP, heartStep, itemsLine, minimapAlpha, minimapCells, minimapLinks, priceShown } from '../src/hud';
 
 describe('minimapCells', () => {
   it('shows the start room and its neighbours on a new floor', () => {
@@ -60,6 +60,15 @@ describe('minimapAlpha', () => {
     expect(minimapAlpha([{ x: 120, y: 72 }])).toBe(0.85);
     expect(minimapAlpha([{ x: 120, y: 72 }, { x: 200, y: 40 }])).toBe(0.25);
     expect(minimapAlpha([{ x: 200, y: 90 }])).toBe(0.85);
+  });
+});
+
+describe('itemsLine', () => {
+  it('counts items and combinations, in the singular where there is one', () => {
+    expect(itemsLine(0, 0)).toBe('0 itens');
+    expect(itemsLine(1, 0)).toBe('1 item');
+    expect(itemsLine(3, 1)).toBe('3 itens · 1 combinação');
+    expect(itemsLine(7, 4)).toBe('7 itens · 4 combinações');
   });
 });
 

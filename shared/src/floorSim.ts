@@ -1,7 +1,7 @@
 import { DEFAULT_STATS, DOOR_POINT, PLAYER_RADIUS, ROOM_H, ROOM_W, TILE, RUSH_BOSS_HP, RUSH_LEVELS, COIN_CHANCE, COIN_EXTRA_CHANCE, SACRIFICE_HP, SHOP_HEART_PRICE, SHOP_ITEM_PRICE, isBoss } from './constants';
 import { freeSpot } from './blocks';
 import { DIRS, OPPOSITE, generateFloor } from './floor';
-import { computeStats } from './items';
+import { ITEMS, computeStats } from './items';
 import { LUCK_STEP } from './floorperks';
 import { ARMOR_MAX, GROWTH_MAX } from './perks';
 import { PHASE_HP, type Phase } from './phase';
@@ -57,6 +57,8 @@ export interface FloorState {
   solved: boolean[];
   /** Coins picked up (spent in the shop). */
   coins: number;
+  /** Max health lost on the floors above (a descent's sacrifices), which the build keeps paying. */
+  lost: number;
   finished: boolean;
   /** The room tick on which the floor was finished (a run's exact length). */
   finishedAt?: number;
@@ -64,6 +66,54 @@ export interface FloorState {
 
 export function createFloor(seed: number, phase: Phase = 1): FloorState {
   return floorFromLayout(generateFloor(seed, phase));
+}
+
+/** A descent goes this deep: one floor for each phase. */
+export const DESCENT_FLOORS = 4;
+
+/** What a player takes down to the next floor of a descent. */
+export interface Carry {
+  items: ItemId[];
+  hp: number;
+  armor: number;
+  coins: number;
+  lost: number;
+}
+
+/** What the player of a floor takes down with them. */
+export function carryOf(f: FloorState): Carry {
+  const p = f.room.player;
+  return { items: [...f.items], hp: p.hp, armor: p.armor ?? 0, coins: f.coins, lost: f.lost + heartsLost(f.layout, f.items) };
+}
+
+/**
+ * Floor `n` (1 to DESCENT_FLOORS) of the descent that started with `seed`: the phase of that depth and a floor of
+ * its own, with what the player carries (the items, the coins, the armor, the health lost to sacrifices, and at
+ * least half their health back). The floor never offers an item the player already holds.
+ */
+export function createDescentFloor(seed: number, n: number, carry?: Carry): FloorState {
+  const layout = generateFloor((seed + n * 0x9e3779b1) >>> 0, n as Phase);
+  const owned = new Set(carry?.items);
+  const f = floorFromLayout({ ...layout, items: withoutOwned(layout.items, owned) }, carry?.lost ?? 0);
+  if (!carry) return f;
+  f.items = [...carry.items];
+  f.coins = carry.coins;
+  f.stats = computeStats(baseStats(f.layout, f.items, f.lost), f.items);
+  f.room.player.hp = Math.min(f.stats.maxHp, Math.max(carry.hp, Math.ceil(f.stats.maxHp / 2)));
+  if (carry.armor > 0) f.room.player.armor = Math.min(ARMOR_MAX, carry.armor);
+  return f;
+}
+
+/** The first eight of a floor's items (the ones it offers), with each one the player holds swapped for a spare of the same kind (rare or not). */
+function withoutOwned(items: ItemId[], owned: ReadonlySet<ItemId>): ItemId[] {
+  const out = [...items];
+  for (let slot = 0; slot < 8; slot++) {
+    if (!owned.has(out[slot])) continue;
+    const rare = ITEMS[out[slot]].rare === true;
+    const spare = out.findIndex((id, i) => i > 7 && !owned.has(id) && (ITEMS[id].rare === true) === rare);
+    if (spare >= 0) [out[slot], out[spare]] = [out[spare], out[slot]];
+  }
+  return out;
 }
 
 /** A boss rush run: the item room, then the six bosses (see rush.ts). */
@@ -76,14 +126,14 @@ export function heartsLost(layout: FloorLayout, items: readonly ItemId[]): numbe
   return layout.sacrificeId !== undefined && items.includes(layout.items[7]) ? SACRIFICE_HP : 0;
 }
 
-/** The stats a run starts from: a boss rush's difficulty sets the starting health; the sacrifice takes a heart container. */
-function baseStats(layout: FloorLayout, items: readonly ItemId[] = []): Stats {
-  const maxHp = (layout.rush ? RUSH_LEVELS[layout.level ?? 0].hp : DEFAULT_STATS.maxHp) - heartsLost(layout, items);
+/** The stats a run starts from: a boss rush's difficulty sets the starting health; the sacrifice takes a heart container, and so did the ones of the floors above. */
+function baseStats(layout: FloorLayout, items: readonly ItemId[] = [], lost = 0): Stats {
+  const maxHp = (layout.rush ? RUSH_LEVELS[layout.level ?? 0].hp : DEFAULT_STATS.maxHp) - heartsLost(layout, items) - lost;
   return { ...DEFAULT_STATS, maxHp };
 }
 
-function floorFromLayout(layout: FloorLayout): FloorState {
-  const stats = computeStats(baseStats(layout), []);
+function floorFromLayout(layout: FloorLayout, lost = 0): FloorState {
+  const stats = computeStats(baseStats(layout, [], lost), []);
   const n = layout.rooms.length;
   const saved: FloorState['saved'] = layout.rooms.map(() => []);
   saved[layout.itemRoomId] = [
@@ -116,6 +166,7 @@ function floorFromLayout(layout: FloorLayout): FloorState {
     blocks: layout.rooms.map((r) => r.blocks.map((b) => ({ ...b }))),
     solved: new Array(n).fill(false),
     coins: 0,
+    lost,
     finished: false,
   };
   f.room = buildRoom(f, layout.startId, player, 0);
@@ -296,7 +347,7 @@ function collectPickups(f: FloorState): void {
     if (pick.kind === 'item' && pick.item) {
       const oldMax = f.stats.maxHp, oldArmor = f.stats.armor;
       f.items.push(pick.item);
-      f.stats = computeStats(baseStats(f.layout, f.items), f.items);
+      f.stats = computeStats(baseStats(f.layout, f.items, f.lost), f.items);
       p.hp = Math.min(f.stats.maxHp, p.hp + Math.max(0, f.stats.maxHp - oldMax));
       // Blue hearts the item brings come in full when it is taken.
       if (f.stats.armor > oldArmor) p.armor = Math.min(ARMOR_MAX, (p.armor ?? 0) + f.stats.armor - oldArmor);

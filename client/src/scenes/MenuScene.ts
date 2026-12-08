@@ -9,7 +9,7 @@ import { isMuted, play, setMuted } from '../sfx';
 import { isMusicOn, setMood, setMusicOn } from '../music';
 import { onTap as onPress } from '../press';
 import { BLEED, VIEW_H, VIEW_W, fitCameras, uiText } from '../view';
-import { RUSH_LEVELS } from '@simplegame/shared';
+import { DESCENT_FLOORS, RUSH_LEVELS } from '@simplegame/shared';
 import { ACHIEVEMENTS, readUnlocked } from '../achievements';
 import { STICK_SIZES, VOLUMES, nextIn, settings, updateSettings } from '../settings';
 
@@ -132,6 +132,7 @@ export class MenuScene extends Phaser.Scene {
       'Depois vem o duelo 1x1 com os itens que você encontrou.',
       'Morreu no andar? Você duela com metade da vida.',
       'Melhor de 3: um andar novo a cada rodada, cada uma numa fase mais funda.',
+      'Descida: sozinho, 4 andares seguidos; itens, vida e moedas descem com você.',
       'Boss rush: sozinho, os 6 chefes em sequência, com um item entre eles.',
     ];
     const shade = this.shade();
@@ -318,12 +319,15 @@ export class MenuScene extends Phaser.Scene {
   private buildSoloPanel(): Phaser.GameObjects.Container {
     const panel = this.add.container(0, 0).setDepth(200).setVisible(false);
     panel.add(this.shade());
-    panel.add(this.add.text(VIEW_W / 2, 70, 'Jogar sozinho', uiText(52)).setOrigin(0.5));
-    panel.add(this.button(VIEW_W / 2, 200, 'Treinar sozinho', 32, () => this.scene.start('GameScene', { online: false })));
-    panel.add(this.add.text(VIEW_W / 2, 252, 'Um andar, depois um duelo contra o computador', uiText(22, '#cfc6b8')).setOrigin(0.5));
-    panel.add(this.add.text(VIEW_W / 2, 310, 'Boss rush', uiText(32)).setOrigin(0.5));
-    RUSH_LEVELS.forEach((l, level) => panel.add(this.button(VIEW_W / 2 + (level - 1) * 190, 360, l.name, 26, () => this.scene.start('GameScene', { online: false, rush: true, level }))));
-    panel.add(this.add.text(VIEW_W / 2, 412, 'Seis chefes sorteados em sequência, com um item entre eles. Mais difícil: chefes mais fortes e menos corações', uiText(18, '#cfc6b8')).setOrigin(0.5));
+    panel.add(this.add.text(VIEW_W / 2, 46, 'Jogar sozinho', uiText(52)).setOrigin(0.5));
+    panel.add(this.button(VIEW_W / 2, 118, 'Treinar sozinho', 32, () => this.scene.start('GameScene', { online: false })));
+    panel.add(this.add.text(VIEW_W / 2, 164, 'Um andar, depois um duelo contra o computador', uiText(20, '#cfc6b8')).setOrigin(0.5));
+    panel.add(this.add.text(VIEW_W / 2, 214, 'Descida', uiText(32)).setOrigin(0.5));
+    panel.add(this.button(VIEW_W / 2, 262, 'Descer', 28, () => this.scene.start('GameScene', { descent: { seed: Date.now() >>> 0, n: 1, ticks: 0 } })));
+    panel.add(this.add.text(VIEW_W / 2, 306, `${DESCENT_FLOORS} andares seguidos: itens, vida e moedas descem com você`, uiText(18, '#cfc6b8')).setOrigin(0.5));
+    panel.add(this.add.text(VIEW_W / 2, 354, 'Boss rush', uiText(32)).setOrigin(0.5));
+    RUSH_LEVELS.forEach((l, level) => panel.add(this.button(VIEW_W / 2 + (level - 1) * 190, 402, l.name, 26, () => this.scene.start('GameScene', { online: false, rush: true, level }))));
+    panel.add(this.add.text(VIEW_W / 2, 446, 'Seis chefes sorteados em sequência, com um item entre eles. Mais difícil: chefes mais fortes e menos corações', uiText(18, '#cfc6b8')).setOrigin(0.5));
     panel.add(this.button(VIEW_W / 2, VIEW_H - 60, 'Voltar', 28, () => panel.setVisible(false)));
     return panel;
   }

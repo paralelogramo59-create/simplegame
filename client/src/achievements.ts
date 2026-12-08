@@ -13,6 +13,7 @@ export const ACHIEVEMENTS: readonly Achievement[] = [
   { id: 'biblioteca', name: 'Rato de biblioteca', text: 'Conclua um andar da Biblioteca' },
   { id: 'comprador', name: 'Freguês', text: 'Compre os dois itens da loja num andar' },
   { id: 'sacrificio', name: 'Trato feito', text: 'Troque um contêiner de coração por um item raro' },
+  { id: 'descida', name: 'Fundo do poço', text: 'Complete a Descida: quatro andares seguidos' },
   { id: 'rush', name: 'Matador de chefes', text: 'Complete o boss rush' },
   { id: 'rushDificil', name: 'Sem medo', text: 'Complete o boss rush no Difícil' },
   { id: 'pesadelo', name: 'Pesadelo acordado', text: 'Complete o boss rush no Pesadelo' },
@@ -24,6 +25,8 @@ export interface RunFacts {
   /** The floor or the rush was finished (not died). */
   finished: boolean;
   rush: boolean;
+  /** The floor was the last one of a descent. */
+  descent: boolean;
   /** Boss rush level, 0 to 2. */
   level: number;
   /** The run's length in ticks. */
@@ -47,6 +50,7 @@ export function earned(r: RunFacts): string[] {
     if (r.ticks < FAST_FLOOR_TICKS) out.push('rapido');
     if (r.phase === 4) out.push('biblioteca');
   }
+  if (r.descent && r.finished) out.push('descida');
   if (!r.rush && r.shopOffers > 0 && r.shopBought >= r.shopOffers) out.push('comprador');
   if (!r.rush && r.sacrificed) out.push('sacrificio');
   if (r.rush && r.finished) {

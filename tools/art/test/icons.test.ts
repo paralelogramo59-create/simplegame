@@ -14,7 +14,7 @@ function fill(img: Rgba, x0: number, y0: number, x1: number, y1: number, [r, g, 
 }
 
 /** What the model draws: a slightly noisy flat green background, a red block with a green window in it, and a darker green shadow on the ground under the block. */
-function rawIcon(background = GREEN, shadow = SHADOW): Rgba {
+function rawIcon(background = GREEN, shadow = SHADOW, window = GREEN): Rgba {
   const img = blank(512, 512);
   for (let y = 0; y < 512; y++) {
     for (let x = 0; x < 512; x++) {
@@ -24,7 +24,7 @@ function rawIcon(background = GREEN, shadow = SHADOW): Rgba {
   }
   fill(img, 150, 380, 360, 430, shadow);
   fill(img, 180, 100, 330, 400, [200, 40, 40]);
-  fill(img, 220, 200, 290, 260, GREEN);
+  fill(img, 220, 200, 290, 260, window);
   return img;
 }
 
@@ -61,8 +61,18 @@ describe('removeChromaBackground', () => {
     fill(img, 104, 104, 136, 136, [45, 105, 90]);
     expect(alphaAt(removeChromaBackground(img), 120, 120)).toBe(255);
   });
-  it('keeps a green part closed in by the object', () => {
-    expect(alphaAt(removeChromaBackground(rawIcon()), 255, 230)).toBe(255);
+  it('keeps a green part closed in by the object, when it is not the screen colour', () => {
+    expect(alphaAt(removeChromaBackground(rawIcon(GREEN, SHADOW, [50, 160, 70])), 255, 230)).toBe(255);
+  });
+  it('clears a gap the object closes in (inside a ring, a loop) that shows the screen', () => {
+    const cleared = removeChromaBackground(rawIcon());
+    expect(alphaAt(cleared, 255, 230)).toBe(0);
+    expect(alphaAt(cleared, 200, 150)).toBe(255);
+  });
+  it('leaves a speck of screen colour inside the object alone', () => {
+    const img = rawIcon();
+    fill(img, 300, 150, 304, 154, GREEN);
+    expect(alphaAt(removeChromaBackground(img), 301, 151)).toBe(255);
   });
   it('treats a grey background like removeBackground does', () => {
     const grey = rawIcon([150, 150, 150]);
@@ -71,7 +81,7 @@ describe('removeChromaBackground', () => {
 });
 
 describe('fitRawIcon', () => {
-  const icon = fitRawIcon(rawIcon(), 64);
+  const icon = fitRawIcon(rawIcon(GREEN, SHADOW, [50, 160, 70]), 64);
 
   it('makes a square of the asked size with the background gone', () => {
     expect(icon.width).toBe(64);

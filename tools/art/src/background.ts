@@ -3,6 +3,9 @@ import type { Rgba } from './png';
 /** Colour distance (sum of channel differences) still counted as the background. */
 const TOLERANCE = 60;
 
+/** How far (degrees, toward cyan) a ground shadow's hue may sit from the green screen's. */
+const SHADOW_DRIFT = 75;
+
 /** Every pixel on the image's border, as pixel indexes. */
 function borderOf(w: number, h: number): number[] {
   const border: number[] = [];
@@ -68,23 +71,26 @@ function hsv(r: number, g: number, b: number): [number, number, number] {
 
 /**
  * For a picture on a flat, saturated background (a green screen). Besides the flat colour, the
- * darker shadow the model paints on the ground under an object counts as background: the same
- * hue, a lower brightness. Both are cleared when connected to the border, so an object's own
- * outline keeps its inside. A border that is not saturated falls back to `removeBackground`.
+ * darker shadow the model paints on the ground under an object counts as background: a lower
+ * brightness, and a hue that may drift toward cyan (the shadows came out 35 to 50 degrees
+ * bluer than the screen). Both are cleared when connected to the border, so an object's own
+ * outline keeps its inside; a shadow is bright enough that the outline, which is nearly
+ * black, never passes for one. A border that is hardly saturated falls back to `removeBackground`.
  */
 export function removeChromaBackground(img: Rgba): Rgba {
   const border = borderOf(img.width, img.height);
   const bg = borderColour(img, border);
   if (!bg) return img;
   const [bgHue, bgSat, bgVal] = hsv(bg[0], bg[1], bg[2]);
-  if (bgSat < 0.35) return removeBackground(img);
+  if (bgSat < 0.2) return removeBackground(img);
   const { data } = img;
   return floodFromBorder(img, border, (p) => {
     if (data[p * 4 + 3] === 0) return false;
     const [r, g, b] = [data[p * 4], data[p * 4 + 1], data[p * 4 + 2]];
     if (Math.abs(r - bg[0]) + Math.abs(g - bg[1]) + Math.abs(b - bg[2]) <= TOLERANCE) return true;
     const [hue, sat, val] = hsv(r, g, b);
-    const apart = Math.abs(hue - bgHue);
-    return Math.min(apart, 360 - apart) <= 30 && sat >= 0.4 * bgSat && val >= 0.25 * bgVal && val <= 1.1 * bgVal;
+    const drift = ((hue - bgHue + 540) % 360) - 180;
+    if (Math.abs(drift) <= 30 && sat >= 0.4 * bgSat && val >= 0.25 * bgVal && val <= 1.1 * bgVal) return true;
+    return drift > 0 && drift <= SHADOW_DRIFT && sat >= 0.4 * bgSat && val >= 0.3 * bgVal && val <= 0.8 * bgVal;
   });
 }

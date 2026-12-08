@@ -26,7 +26,8 @@ const MODEL = 'Flux.1-Schnell fp8 (Compact)';
 const SUBMIT_GAP_MS = 1500;
 const POLL_MS = 8000;
 const GIVE_UP_MS = 20 * 60 * 1000;
-const IN_FLIGHT = 12;
+// A job waits about 13 minutes in the anonymous queue, so the number of jobs sent at once sets how fast a batch comes back (12 at once gave about one drawing a minute).
+const IN_FLIGHT = 48;
 
 /** The flat green background is what the pipeline clears afterwards. */
 export const iconPrompt = (description: string): string =>

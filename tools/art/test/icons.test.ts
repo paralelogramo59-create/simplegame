@@ -14,7 +14,7 @@ function fill(img: Rgba, x0: number, y0: number, x1: number, y1: number, [r, g, 
 }
 
 /** What the model draws: a slightly noisy flat green background, a red block with a green window in it, and a darker green shadow on the ground under the block. */
-function rawIcon(background = GREEN): Rgba {
+function rawIcon(background = GREEN, shadow = SHADOW): Rgba {
   const img = blank(512, 512);
   for (let y = 0; y < 512; y++) {
     for (let x = 0; x < 512; x++) {
@@ -22,7 +22,7 @@ function rawIcon(background = GREEN): Rgba {
       img.data.set([background[0] + n, background[1] + n, background[2] + n, 255], (y * 512 + x) * 4);
     }
   }
-  fill(img, 150, 380, 360, 430, SHADOW);
+  fill(img, 150, 380, 360, 430, shadow);
   fill(img, 180, 100, 330, 400, [200, 40, 40]);
   fill(img, 220, 200, 290, 260, GREEN);
   return img;
@@ -45,6 +45,21 @@ describe('removeChromaBackground', () => {
     // At pixel (255, 410) there is only shadow, below the block.
     expect(alphaAt(removeBackground(rawIcon()), 255, 410)).toBe(255);
     expect(alphaAt(removeChromaBackground(rawIcon()), 255, 410)).toBe(0);
+  });
+  it('clears a ground shadow whose hue drifted toward cyan, as the model paints it', () => {
+    expect(alphaAt(removeChromaBackground(rawIcon(GREEN, [45, 105, 90])), 255, 410)).toBe(0);
+  });
+  it('clears the shadow on a pale green background as well', () => {
+    const cleared = removeChromaBackground(rawIcon([135, 180, 128], [48, 80, 60]));
+    expect(alphaAt(cleared, 255, 410)).toBe(0);
+    expect(alphaAt(cleared, 20, 20)).toBe(0);
+    expect(alphaAt(cleared, 255, 230)).toBe(255);
+  });
+  it('keeps an object painted in the same teal as such a shadow, because its outline closes it in', () => {
+    const img = rawIcon(GREEN, [45, 105, 90]);
+    fill(img, 100, 100, 140, 140, [10, 20, 15]);
+    fill(img, 104, 104, 136, 136, [45, 105, 90]);
+    expect(alphaAt(removeChromaBackground(img), 120, 120)).toBe(255);
   });
   it('keeps a green part closed in by the object', () => {
     expect(alphaAt(removeChromaBackground(rawIcon()), 255, 230)).toBe(255);

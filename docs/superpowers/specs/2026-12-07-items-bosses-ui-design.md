@@ -136,6 +136,9 @@ Result with the same pilot (before is `main` a4ca816), 150 chained descents or 8
 |---|---|---|
 | Boss fight, Descida floors 1 to 4 | 17, 10, 4, 2 s | 38, 44, 45, 42 s |
 | Hits taken in that fight | 1.1, 0.4, 0.3, 0.1 | 2.8, 2.4, 3.2, 2.4 |
+| Died in the boss fight (typical builds), Descida floors 1 to 4 | 0, 0, 0, 0% | 10, 0, 3, 0% |
+| Same, plain floors, phases 1 to 4 (three or four items) | 0, 0, 0, 0% | 13, 5, 20, 28% |
+| Floor 1, no items: of the runs that reach the boss, the share that win | 79% | 50% |
 | Boss fight, plain floors, phases 1 to 4 | 17, 15, 16, 20 s | 38, 35, 36, 39 s |
 | Floors 2, 3, 4 survived (typical build) | 95, 100, 98% | 84, 73, 95% |
 | Hits taken in the rooms of floors 2, 3, 4 | 2.3, 2.7, 1.3 | 3.9, 8.4, 5.7 |
@@ -146,6 +149,8 @@ Result with the same pilot (before is `main` a4ca816), 150 chained descents or 8
 | Duels, 14000 random three-item builds, two seeds | 31-35% to 80-81% (sd 11.0-11.4) | 31-35% to 81% (sd 10.9-11.3) |
 
 Boss rush, delay-8 pilot, 24 runs per level (so a few points of noise), the chance of surviving each of the seven bosses: level 0 (three hearts) 92, 83, 100, 100, 100, 100, 100%; level 1 87, 83, 96, 87, 79, 100, 92%; level 2 (one heart) 58, 67, 92, 75, 87, 96, 87%: about 76%, 44% and 19% to beat all seven.
+
+The boss is the biggest single change for the first floor and the plain floors, which kept their rooms: the soften knobs are `BOSS_HP_SCALE` and, outside a Descida, the x0.7 on every boss's rests (`script(...)` in `bosses.ts`). Floor 4 of a Descida is the opposite case: its pool of health and armor (13 items, 9 to 10 points at the start against 6) and the hearts the rooms drop are the lever left untouched.
 
 Limits, plainly: the pilot is not a person. It dodges geometry better than most people and aims worse, and with no items it dies on floor 1 in about 70% of the runs before and 80% after, so the first floor is the part least measured by this method; floor 4 stays easy for it (95% survived) because the builds there are large, and more monster health did not change that (it only made the rooms longer). Nothing was played by hand. The duel numbers still come from one bot.
 

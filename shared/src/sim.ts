@@ -250,7 +250,8 @@ function floorWorld(state: RoomState, stats: Stats, blockers: Obstacle[]): ShotW
     targets: state.enemies.filter((e) => !e.air).map((e) => ({ key: e.id, x: e.x, y: e.y, r: radiusOf(e) })),
     hit: (key, damage, _repeat, extra) => {
       const e = state.enemies.find((x) => x.id === key);
-      if (!e) return;
+      // A boss gathering itself between stages soaks the hit up: no damage, no Vampiro, no arc.
+      if (!e || (e.hold ?? 0) > 0) return;
       strikeEnemy(state, e, damage, stats, extra ?? {});
       // A blast shoves away from its centre.
       if (extra?.via === 'blast' && extra.at && stats.knock > 0 && !isBoss(e.kind)) shove(e, e.x - extra.at.x, e.y - extra.at.y, stats.knock);
@@ -542,6 +543,8 @@ function hitEnemies(state: RoomState, stats: Stats, world: ShotWorld): void {
       target.blockedAt = state.tick;
       return false;
     }
+    // A boss gathering itself between stages soaks the shot up, whatever its pierce.
+    if ((target.hold ?? 0) > 0) return false;
     // A sound wave hits like a blast (it shatters ice) and shoves hard.
     strikeEnemy(state, target, b.damage, stats, { via: b.kind === 'onda' ? 'blast' : 'bullet', el: b.el, crit: b.crit });
     landedHit(state.player, stats);

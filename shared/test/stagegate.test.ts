@@ -63,6 +63,39 @@ describe('a boss cannot skip a stage', () => {
     expect(e.hp).toBe(e.maxHp! / 2);
   });
 
+  it('a shot that meets it during the pause is soaked up: no damage and no Vampiro count; after the pause it counts again', () => {
+    const { s, e } = arena();
+    hit(s, e, e.maxHp! * 0.9);
+    run(s, 1);
+    expect(e.hold).toBeGreaterThan(0);
+    s.player.x = e.x;
+    s.player.y = e.y + 50;
+    const stats = { ...DEFAULT_STATS, vampire: 1, fireDelay: 4 };
+    const up = { moveX: 0, moveY: 0, aimX: 0, aimY: -1 };
+    for (let t = 0; t < 20; t++) step(s, up, stats);
+    expect(e.hold, 'still gathering itself').toBeGreaterThan(0);
+    expect(e.hp).toBe(e.maxHp! / 2);
+    expect(s.player.hits ?? 0).toBe(0);
+    run(s, STAGE_PAUSE);
+    for (let t = 0; t < 30; t++) step(s, up, stats);
+    expect(s.player.hits ?? 0).toBeGreaterThan(0);
+    expect(e.hp).toBeLessThan(e.maxHp! / 2);
+  });
+
+  it('a rocket that goes off against it during the pause counts for nothing either', () => {
+    const { s, e } = arena();
+    hit(s, e, e.maxHp! * 0.9);
+    run(s, 1);
+    s.player.x = e.x;
+    s.player.y = e.y + 40;
+    const stats = { ...DEFAULT_STATS, shot: 'foguete' as const, vampire: 1, fireDelay: 100 };
+    for (let t = 0; t < 30; t++) step(s, { moveX: 0, moveY: 0, aimX: 0, aimY: -1 }, stats);
+    expect(e.hold, 'still gathering itself').toBeGreaterThan(0);
+    expect(s.bullets, 'the rocket went off').toHaveLength(0);
+    expect(e.hp).toBe(e.maxHp! / 2);
+    expect(s.player.hits ?? 0).toBe(0);
+  });
+
   it('after the third stage has had its pause it can die', () => {
     const { s, e } = arena();
     hit(s, e, e.maxHp!);

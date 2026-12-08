@@ -54,9 +54,11 @@ export const stageOf = (e: Enemy): Stage => (e.lastStand ? 3 : e.enraged ? 2 : 1
 export function runBoss(state: RoomState, e: Enemy, nav: Nav | null, script: BossScript): void {
   if (!e.lastStand && e.enraged && e.hp <= (e.maxHp ?? ENEMY[e.kind].hp) / 4) e.lastStand = true;
   const stage = stageOf(e);
-  const rests = (st: Stage) => Math.round(script.stages[st].rest * (state.restScale ?? 1));
+  const scale = (ticks: number) => Math.round(ticks * (state.restScale ?? 1));
+  const rests = (st: Stage) => scale(script.stages[st].rest);
   if ((e.hold ?? 0) > 0) e.hold!--;
-  const bs = (e.bs ??= { i: -1, t: -1, rest: script.first, stage, roar: false, a: 0 });
+  // The script always starts in stage 1, so a boss already below a line still gets its stage change, pause and roar.
+  const bs = (e.bs ??= { i: -1, t: -1, rest: scale(script.first), stage: 1, roar: false, a: 0 });
   e.tele = 0;
   if (stage !== bs.stage) {
     // A new stage: whatever it was doing stops, it flashes where it stands, roars, and starts the new routine.

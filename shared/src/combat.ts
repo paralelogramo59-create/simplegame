@@ -245,28 +245,33 @@ export function tickFx(fx: Fx | undefined, dot: (damage: number) => void): void 
 }
 
 /**
- * Takes health off a monster. A boss cannot skip a stage: whatever the blow, burn or poison, it stops at the line of
- * the stage it is in (half its health, then a quarter), and while it gathers itself for the new stage nothing hurts it.
+ * Takes health off a monster and returns how much it lost. A boss cannot skip a stage: whatever the blow, burn or
+ * poison, it stops at the line of the stage its script has entered (half its health, then a quarter). The flags alone
+ * do not move the line, because a freeze can stop the script from running while the flags are already set. While the
+ * boss gathers itself for the new stage nothing hurts it.
  */
-export function damageEnemy(e: Enemy, damage: number): void {
+export function damageEnemy(e: Enemy, damage: number): number {
   if (!isBoss(e.kind)) {
     e.hp -= damage;
-    return;
+    return damage;
   }
-  if ((e.hold ?? 0) > 0) return;
+  if ((e.hold ?? 0) > 0) return 0;
   const max = e.maxHp ?? ENEMY[e.kind].hp;
-  const line = e.lastStand ? -Infinity : e.enraged ? max / 4 : max / 2;
-  e.hp = Math.max(e.hp - damage, Math.min(e.hp, line));
+  const entered = e.bs?.stage ?? 1;
+  const line = entered >= 3 ? -Infinity : entered === 2 ? max / 4 : max / 2;
+  const before = e.hp;
+  e.hp = Math.max(before - damage, Math.min(before, line));
+  return before - e.hp;
 }
 
 /** A hit on a floor monster through the build's elements. Returns the damage dealt. */
 export function strikeEnemy(state: RoomState, e: Enemy, damage: number, stats: Stats, extra: HitExtra): number {
   if ((e.hold ?? 0) > 0) return 0;
   const prepared = prepareHit(e, (e.fx ??= {}), damage, stats, extra, { boss: isBoss(e.kind), events: state.events });
-  damageEnemy(e, prepared.damage);
+  const dealt = damageEnemy(e, prepared.damage);
   prepared.commit();
   if (extra.crit) state.events?.push({ t: 'crit', x: e.x, y: e.y });
-  return prepared.damage;
+  return dealt;
 }
 
 /**
@@ -290,6 +295,8 @@ export function arcFrom(state: RoomState, from: Enemy, damage: number, stats: St
     }
     if (!best) return;
     state.beams.push({ id: state.nextId++, kind: 'raio', x1: at.x, y1: at.y, x2: best.x, y2: best.y, width: 2, ttl: RAIO_TICKS, damage: 0, hits: [] });
+    // A boss gathering itself soaks the arc up, as it soaks up a shot: the arc goes no further.
+    if ((best.hold ?? 0) > 0) return;
     strikeEnemy(state, best, dmg, stats, { via: 'arc', el: 'shock' });
     struck.add(best.id);
     at = best;

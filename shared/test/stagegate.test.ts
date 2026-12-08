@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { DEFAULT_STATS, createRoom, spawnEnemy, step, strikeEnemy, type Enemy, type EnemyKind, type RoomState } from '../src/index';
+import { DEFAULT_STATS, arcFrom, createRoom, spawnEnemy, step, strikeEnemy, type Enemy, type EnemyKind, type RoomState } from '../src/index';
 import { STAGE_PAUSE } from '../src/bossScript';
 
 const idle = { moveX: 0, moveY: 0, aimX: 0, aimY: 0 };
@@ -96,6 +96,54 @@ describe('a boss cannot skip a stage', () => {
     expect(s.player.hits ?? 0).toBe(0);
   });
 
+  it('a freeze does not let a boss skip its second stage: while the script cannot run, the line holds at half', () => {
+    const { s, e } = arena();
+    s.grace = 60; // monsters frozen: the script does not run until this is over
+    hit(s, e, e.maxHp! * 0.9);
+    expect(e.hp).toBe(e.maxHp! / 2);
+    run(s, 1);
+    expect(e.enraged).toBe(true);
+    const taken = hit(s, e, e.maxHp! * 0.9);
+    expect(taken, 'nothing taken past the line while frozen').toBe(0);
+    expect(e.hp).toBe(e.maxHp! / 2);
+    run(s, 65);
+    expect(e.bs!.stage).toBe(2);
+    expect(e.lastStand).toBeFalsy();
+    expect(e.hold ?? 0).toBeGreaterThan(0);
+  });
+
+  it('a boss already below its second line when its script first runs starts stage 2 with the pause', () => {
+    const s = createRoom(7, DEFAULT_STATS);
+    s.enemies = [];
+    s.player.x = 30;
+    s.player.y = 120;
+    s.player.hp = 1e6;
+    s.player.invuln = 1e9;
+    const e = spawnEnemy(s, 'ogre', 120, 40);
+    e.maxHp = e.hp;
+    e.hp = e.maxHp! * 0.4;
+    run(s, 1);
+    expect(e.bs!.stage).toBe(2);
+    expect(e.hold ?? 0, 'the stage change pauses the boss').toBeGreaterThan(0);
+  });
+
+  it('the opening wait scales with the floor like the rests, so a deeper boss does not stand still longer at the start', () => {
+    const at = (restScale: number) => {
+      const s = createRoom(7, DEFAULT_STATS);
+      s.enemies = [];
+      s.restScale = restScale;
+      s.player.x = 30;
+      s.player.y = 120;
+      s.player.hp = 1e6;
+      s.player.invuln = 1e9;
+      const e = spawnEnemy(s, 'ogre', 120, 40);
+      step(s, idle, DEFAULT_STATS);
+      return e.tele ?? 0;
+    };
+    expect(at(1)).toBeGreaterThan(0);
+    expect(at(0.78)).toBeLessThanOrEqual(at(1));
+  });
+
   it('after the third stage has had its pause it can die', () => {
     const { s, e } = arena();
     hit(s, e, e.maxHp!);
@@ -128,5 +176,21 @@ describe('a boss cannot skip a stage', () => {
     const o = spawnEnemy(s, 'orc', 200, 100);
     hit(s, o, 100);
     expect(o.hp).toBeLessThan(0);
+  });
+});
+
+describe('a boss gathering itself soaks up arcs as well', () => {
+  it('an arc that reaches it stops there instead of jumping on to the next monster', () => {
+    const s = createRoom(7, DEFAULT_STATS);
+    s.enemies = [];
+    const from = spawnEnemy(s, 'chaser', 100, 100);
+    const boss = spawnEnemy(s, 'ogre', 110, 100);
+    const far = spawnEnemy(s, 'chaser', 120, 100);
+    boss.maxHp = boss.hp;
+    boss.hold = STAGE_PAUSE;
+    const farHp = far.hp;
+    arcFrom(s, from, 4, { ...DEFAULT_STATS, shock: 1, chain: 1 });
+    expect(s.beams.filter((b) => b.kind === 'raio')).toHaveLength(1);
+    expect(far.hp).toBe(farHp);
   });
 });

@@ -130,29 +130,43 @@ What changed:
 5. **Combinations**: reactions lowered (Curto-Circuito x2.5 to x1.8, Combustão x1.5 to x1.3, Estilhaçou x2 to x1.6, Na Mosca x1.5 to x1.3, Fumaça Tóxica +1 to +0.5 per hit); the echo repeat hits for `ECHO_DAMAGE` 0.6 of the shot (it was a full second shot, so a point of echo doubled the damage); Estrela Cadente now also slows the shots a little and gives x1.15 instead of x1.25, Cacho de Uva Podre and Relógio Parado fire a little slower, Camisa 10 damage 0.5 and crit 0.15 (was 0.6 and 0.2); the chance that a chest or a choice offers an item that completes a named combination, `BIAS_CHEST` 0.4 to 0.2 and `BIAS_CHOICE` 0.3 to 0.15, so combinations still turn up but are not served.
 6. `PROTOCOL_VERSION` 13: the duel sim changed (damage over time, reactions, echo, item numbers), so an old client must not meet the new server.
 
-Result with the same pilot (before is `main` a4ca816), 150 chained descents or 80 independent floors or 40 fights per row:
+Result with the same pilot (before is `main` a4ca816), 150 chained descents or 80 independent floors or 40 fights per row. The rows were re-measured after the review fixes below; the pressure row is the one that moved, see the note under the table:
 
 | | before | after |
 |---|---|---|
-| Boss fight, Descida floors 1 to 4 | 17, 10, 4, 2 s | 38, 44, 45, 42 s |
-| Hits taken in that fight | 1.1, 0.4, 0.3, 0.1 | 2.8, 2.4, 3.2, 2.4 |
-| Died in the boss fight (typical builds), Descida floors 1 to 4 | 0, 0, 0, 0% | 10, 0, 3, 0% |
+| Boss fight, Descida floors 1 to 4 | 17, 10, 4, 2 s | 38, 45, 44, 43 s |
+| Hits taken in that fight | 1.1, 0.4, 0.3, 0.1 | 2.9, 2.4, 2.9, 2.5 |
+| Died in the boss fight (typical builds), Descida floors 1 to 4 | 0, 0, 0, 0% | 10, 3, 3, 0% |
 | Same, plain floors, phases 1 to 4 (three or four items) | 0, 0, 0, 0% | 13, 5, 20, 28% |
 | Floor 1, no items: of the runs that reach the boss, the share that win | 79% | 50% |
 | Boss fight, plain floors, phases 1 to 4 | 17, 15, 16, 20 s | 38, 35, 36, 39 s |
-| Floors 2, 3, 4 survived (typical build) | 95, 100, 98% | 84, 73, 95% |
+| Floors 2, 3, 4 survived (typical build) | 95, 100, 98% | 84, 76, 96% |
 | Hits taken in the rooms of floors 2, 3, 4 | 2.3, 2.7, 1.3 | 3.9, 8.4, 5.7 |
 | Chained descent finished, delay 8 / delay 3 | 29% / 30% | 8% / 17% |
 | Damage on a dummy, floors 1 to 4 (mean) | x1.8, x3.4, x5.3, x12.4 | x1.7, x2.6, x4.0, x7.8 |
 | Same, 90th percentile on floor 4 | x28 | x13.8 |
-| Boss attacks, hits a minute against a pilot, stages 1, 2, 3 | 3.9, 5.8, 7.5 | 4.4, 7.7, 9.4 |
+| Boss attacks, hits a minute against a pilot, stages 1, 2, 3 | 3.9, 5.8, 7.5 | 4.4, 6.7, 8.7 |
 | Duels, 14000 random three-item builds, two seeds | 31-35% to 80-81% (sd 11.0-11.4) | 31-35% to 81% (sd 10.9-11.3) |
 
-Boss rush, delay-8 pilot, 24 runs per level (so a few points of noise), the chance of surviving each of the seven bosses: level 0 (three hearts) 92, 83, 100, 100, 100, 100, 100%; level 1 87, 83, 96, 87, 79, 100, 92%; level 2 (one heart) 58, 67, 92, 75, 87, 96, 87%: about 76%, 44% and 19% to beat all seven.
+Boss rush, delay-8 pilot, 24 runs per level (so a few points of noise), the chance of surviving each of the seven bosses (re-measured after the review fixes: the same within noise): level 0 (three hearts) 92, 83, 100, 100, 100, 100, 100%; level 1 87, 83, 96, 87, 79, 100, 92%; level 2 (one heart) 58, 67, 92, 75, 87, 96, 87%: about 76%, 44% and 19% to beat all seven.
 
 The boss is the biggest single change for the first floor and the plain floors, which kept their rooms: the soften knobs are `BOSS_HP_SCALE` and, outside a Descida, the x0.7 on every boss's rests (`script(...)` in `bosses.ts`). Floor 4 of a Descida is the opposite case: its pool of health and armor (13 items, 9 to 10 points at the start against 6) and the hearts the rooms drop are the lever left untouched.
 
+Note on the pressure row: that harness starts a boss in stage 2 or 3 by setting its flags at spawn. Now the script starts in stage 1, so each measured stage begins with its stage change and its 1.2 s pause, inside the 50 s window. The drop in stages 2 and 3 (7.7 to 6.7, 9.4 to 8.7) may come from that start, not from the attacks; I have not separated the two. To check: drop the first 2 s of each window and run it again.
+
 Limits, plainly: the pilot is not a person. It dodges geometry better than most people and aims worse, and with no items it dies on floor 1 in about 70% of the runs before and 80% after, so the first floor is the part least measured by this method; floor 4 stays easy for it (95% survived) because the builds there are large, and more monster health did not change that (it only made the rooms longer). Nothing was played by hand. The duel numbers still come from one bot.
+
+### Review before publishing (2026-12-08)
+
+A fresh review of the pass found these, all checked in the code; the four that were real are fixed with a test each:
+
+- A freeze (the Apito grace, or the grace after a revive) stopped the boss's script from running while the flags were already set, so a boss could go from its first stage to its third and never show the second. The line now follows the stage the script has entered, and the script always starts in stage 1, so a boss already below a line still gets its stage change and its pause.
+- An arc that reached a boss gathering itself went on to the next monster. It now stops at the boss, as a shot does.
+- On a Descida floor the boss's opening wait was not scaled like its rests, so the boss stood still and flashed for about 9 ticks at the start on floor 4 (3 on a plain floor). It now scales too.
+- `damageEnemy` now returns the health actually lost (it returned the blow before the stage gate).
+- A test of the zombie's death set its stage by hand; it now sets the state the script leaves it in.
+
+Known and not changed: while a freeze holds the script, the client's stage cues (the roar sound and the HUD's stage label) follow the flags and can come a little before the boss's pause. The minions a boss calls (`summons` in `bosses.ts`) keep their base health on every floor. Ordinary monsters get the phase scale and, on a Descida, the floor scale on top; minions do not (the phase part was already so before this pass; the Descida part is new). On floor 4 the minions are therefore weaker, relative to the room's monsters, than the rest of the floor. This is the next lever if the bosses still feel weak there. A laser passes through a boss in its pause while bullets are soaked up; the code comments say that is intended.
 
 ### Descida
 

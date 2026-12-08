@@ -1,5 +1,6 @@
 import { prepareHit, tickFx, type HitExtra } from './combat';
 import { PLAYER_RADIUS } from './constants';
+import { ORBIT_BODY, ORBIT_DAMAGE, ORBIT_REPEAT, orbitPoints } from './floorperks';
 import { afterHurt, isMoving, speedOf, tickPlayer } from './perks';
 import { applyMove, fireShots, hurt, landedHit, moveBullets, popShards, shardsOf, steerBullets, tickShield, tickVampire } from './sim';
 import { explode, isBlast, steerBoomerangs, stepBeams, type Beam, type ShotWorld } from './shots';
@@ -102,6 +103,26 @@ function dotHurt(p: DuelPlayer, damage: number): void {
 }
 
 /**
+ * Circling bodies guard a duelist: they eat the rival's bullets that touch them and hurt a rival who
+ * walks into them (with the owner's elements, at most once every ORBIT_REPEAT ticks).
+ */
+function orbitStep(sim: DuelSim): void {
+  for (const owner of sim.players) {
+    if (owner.hp <= 0 || owner.stats.orbit <= 0) continue;
+    const points = orbitPoints(sim.tick, owner, owner.stats.orbit);
+    sim.bullets = sim.bullets.filter((b) => b.owner === owner.id || !points.some((o) => Math.hypot(b.x - o.x, b.y - o.y) < b.radius + ORBIT_BODY));
+    for (const target of sim.players) {
+      if (target.id === owner.id || target.hp <= 0) continue;
+      const fx = (target.fx ??= {});
+      if ((fx.orb ?? 0) > 0) continue;
+      if (!points.some((o) => Math.hypot(target.x - o.x, target.y - o.y) < PLAYER_RADIUS + ORBIT_BODY)) continue;
+      strikePlayer(sim, target, owner, Math.max(0.5, owner.stats.damage * ORBIT_DAMAGE), { via: 'orbit' });
+      fx.orb = ORBIT_REPEAT;
+    }
+  }
+}
+
+/**
  * One fixed tick of a duel. Players with an input move and fire; bullets fly and
  * hurt anyone but their owner (respecting invulnerability); the duel ends on the
  * tick someone reaches 0 hp, as a draw if both do.
@@ -151,6 +172,7 @@ export function stepDuel(sim: DuelSim, inputs: Record<string, Input | undefined>
   if (waves.length > 0) {
     sim.bullets = sim.bullets.filter((b) => b.kind === 'onda' || !waves.some((w) => w.owner !== b.owner && Math.hypot(b.x - w.x, b.y - w.y) < w.radius + b.radius));
   }
+  orbitStep(sim);
   for (const p of sim.players) if (p.invuln > 0) p.invuln--;
   const shards: DuelBullet[] = [];
   sim.bullets = sim.bullets.filter((b) => {

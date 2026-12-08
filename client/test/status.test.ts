@@ -1,22 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_STATS, computeStats, type SimEvent } from '@simplegame/shared';
-import { MAX_ICONS, STATUSES, STATUS_COLOR, STATUS_ICON, STATUS_TINT, calloutFor, orbitColor, statusTint, statusesOf } from '../src/status';
-
-describe('statusesOf', () => {
-  it('lists nothing for a body with no statuses', () => {
-    expect(statusesOf(undefined)).toEqual([]);
-    expect(statusesOf({})).toEqual([]);
-    expect(statusesOf({ burn: 0, wet: 0 })).toEqual([]);
-  });
-
-  it('lists the statuses that have ticks left, most telling first', () => {
-    expect(statusesOf({ wet: 30, burn: 10, frozen: 5, poison: 40 })).toEqual(['frozen', 'burn', 'poison', 'wet']);
-  });
-
-  it('ignores the timers that are not statuses (reaction cooldown, orbit cooldown, stacks)', () => {
-    expect(statusesOf({ react: 12, orb: 9, poisonN: 3, iceHits: 2, blaze: true })).toEqual([]);
-  });
-});
+import { DEFAULT_STATS, STATUSES, computeStats, type SimEvent } from '@simplegame/shared';
+import { MAX_ICONS, STATUS_COLOR, STATUS_ICON, STATUS_TINT, calloutFor, orbitColor, statusTint } from '../src/status';
 
 describe('statusTint', () => {
   it('tints by the most telling status and not at all without one', () => {

@@ -14,6 +14,7 @@ import {
   createFloor,
   turretWarning,
   createStepper,
+  statusesOf,
   stepFloor,
   DOOR_TILE,
   ENEMY,
@@ -35,7 +36,7 @@ import {
 import { minimapAlpha, minimapCells, minimapLinks } from '../hud';
 import { PickupFeed } from '../ui/pickup';
 import { Mochila } from '../ui/mochila';
-import { ARMOR_HEART, BossFrame, CoinPill, ItemStrip, drawMinimap, makeArmorHearts } from '../ui/hudKit';
+import { BossFrame, CoinPill, ItemStrip, drawMinimap, makeArmorHearts, syncArmorRow } from '../ui/hudKit';
 import { itemCard, priceTag } from '../ui/itemCard';
 import { titleCard } from '../ui/title';
 import { backpackIcon, bigButton, labelButton } from '../ui/skin';
@@ -54,7 +55,7 @@ import { earned, unlock, type RunFacts } from '../achievements';
 import { artScale } from '../art';
 import { Plinth, RoomDress } from '../dressing';
 import { Callouts, OrbitView, StatusIcons } from '../mechanicsView';
-import { orbitColor, statusTint, statusesOf } from '../status';
+import { orbitColor, statusTint } from '../status';
 import { planRoom } from '../dressPlan';
 import { destroyShot, makeShot, placeShot, type ShotView } from '../shotView';
 import { shotLook } from '../shots';
@@ -961,6 +962,7 @@ export class GameScene extends Phaser.Scene {
     if (this.hearts.length !== count) {
       for (const h of this.hearts) h.destroy();
       this.hearts = [];
+      this.armorHearts.splice(0).forEach((h) => h.destroy());
       for (let i = 0; i < count; i++) {
         this.hearts.push(this.toWorld(
           this.add.image(ROOM_OFFSET_X + 3 + i * 14, 2, TEX.atlas, FRAME.heartFull).setOrigin(0).setScale(artScale()).setDepth(500),
@@ -971,15 +973,7 @@ export class GameScene extends Phaser.Scene {
       const left = hp - i * 2;
       heart.setFrame(left >= 2 ? FRAME.heartFull : left === 1 ? FRAME.heartHalf : FRAME.heartEmpty);
     });
-    const blue = Math.ceil(armor / 2);
-    while (this.armorHearts.length > blue) this.armorHearts.pop()!.destroy();
-    while (this.armorHearts.length < blue) {
-      const i = this.armorHearts.length;
-      this.armorHearts.push(this.toWorld(
-        this.add.image(ROOM_OFFSET_X + 3 + (count + i) * 14, 2, ARMOR_HEART.full).setOrigin(0).setScale(artScale()).setDepth(500),
-      ));
-    }
-    this.armorHearts.forEach((heart, i) => heart.setTexture(armor - i * 2 >= 2 ? ARMOR_HEART.full : ARMOR_HEART.half));
+    syncArmorRow(this, (o) => this.toWorld(o), this.armorHearts, armor, count, (slot) => ROOM_OFFSET_X + 3 + slot * 14);
   }
 
   /** Feet on the floor at the bottom of the collision circle; deeper rows draw in front. */

@@ -4,6 +4,7 @@ import {
   duelStats,
   createDuel,
   duelHp,
+  statusMask,
   stepDuel,
   validateBuild,
   DEFAULT_STATS,
@@ -328,7 +329,10 @@ export class DuelRoom extends Room<{ state: DuelState; metadata: { host: string;
       s.invuln = p.invuln;
       s.shield = p.shield === 1;
       s.charge = p.charge ?? 0;
+      s.armor = p.armor ?? 0;
+      s.fx = statusMask(p.fx);
     }
+    this.state.tick = this.sim.tick;
     const live = new Set<string>();
     for (const b of this.sim.bullets) {
       const key = String(b.id);

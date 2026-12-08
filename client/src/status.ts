@@ -3,17 +3,7 @@
  * a drop, a snowflake...), their colours, and the words that float up when a reaction or a trigger goes
  * off. mechanicsView.ts draws them.
  */
-import { elementsOf, type Element, type Fx, type SimEvent, type Stats } from '@simplegame/shared';
-
-/** The statuses a body can carry, most telling first: the order icons are listed in and the tint is picked in. */
-export const STATUSES = ['frozen', 'burn', 'poison', 'shock', 'ice', 'mark', 'fear', 'oil', 'wet'] as const;
-export type Status = (typeof STATUSES)[number];
-
-/** The statuses on a body right now, most telling first. */
-export function statusesOf(fx: Fx | undefined): Status[] {
-  if (!fx) return [];
-  return STATUSES.filter((s) => (fx[s] ?? 0) > 0);
-}
+import { elementsOf, type Element, type SimEvent, type Status, type Stats } from '@simplegame/shared';
 
 /** The colour of each status: its icon, the dots it gives off. */
 export const STATUS_COLOR: Record<Status, number> = {

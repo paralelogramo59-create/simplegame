@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import { boot, type ColyseusTestServer } from '@colyseus/testing';
 import { matchMaker } from 'colyseus';
-import { arenaFor, computeStats, reachableItems, DEFAULT_STATS, DUEL_SPAWN, ITEMS, PROTOCOL_VERSION, VERSION_MISMATCH, type ItemId } from '@simplegame/shared';
+import { arenaFor, computeStats, reachableItems, statusMask, statusesOfMask, DEFAULT_STATS, DUEL_SPAWN, ITEMS, PROTOCOL_VERSION, VERSION_MISMATCH, type ItemId } from '@simplegame/shared';
 import app from '../src/app.config';
 import type { DuelRoom } from '../src/rooms/DuelRoom';
 
@@ -438,6 +438,24 @@ describe('DuelRoom', () => {
     shooter.stats = { ...shooter.stats, shot: 'botijao' };
     await sendPaced(a, 10, { aimX: 1 });
     await until(() => room.state.players.get(a.sessionId)!.charge > 0);
+  });
+
+  it("a fighter's armor and statuses are in the state, and the duel's tick runs", async () => {
+    const { room, a, b } = await fightingRoom();
+    const shooter = room.sim.players.find((p) => p.id === a.sessionId)!;
+    const target = room.sim.players.find((p) => p.id === b.sessionId)!;
+    shooter.armor = 3;
+    target.fx = { burn: 600, wet: 600 };
+    await until(() => room.state.players.get(a.sessionId)!.armor === 3);
+    await until(() => room.state.players.get(b.sessionId)!.fx === statusMask({ burn: 1, wet: 1 }));
+    expect(statusesOfMask(room.state.players.get(b.sessionId)!.fx)).toEqual(['burn', 'wet']);
+    const before = room.state.tick;
+    await until(() => room.state.tick > before + 5);
+  });
+
+  it('refuses a page from protocol 11 (no armor, statuses or tick in its duels)', async () => {
+    const room = await colyseus.createRoom<DuelRoom>('duel', { v: PROTOCOL_VERSION, name: 'Ana', mode: 'single' });
+    await expect(colyseus.connectTo(room, { v: 11, name: 'Bia' })).rejects.toMatchObject({ code: VERSION_MISMATCH });
   });
 
   it('refuses a page from protocol 6 (floors without phases)', async () => {

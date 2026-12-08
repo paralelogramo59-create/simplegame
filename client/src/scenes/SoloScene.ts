@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { setMood } from '../music';
 import { buzz } from '../vibe';
 import {
-  arenaFor, botBuild, botInput, computeStats, createBot, createDuel, createStepper, duelHp, stepDuel,
+  arenaFor, botBuild, botInput, computeStats, createBot, createDuel, createStepper, duelHp, statusesOf, stepDuel,
   DEFAULT_STATS, PLAYER_RADIUS, ROOM_COLS, ROOM_ROWS, TILE,
   type Bot, type BotLevel, type DuelSim, type Input, type ItemId, type Phase,
 } from '@simplegame/shared';
@@ -11,6 +11,7 @@ import { artScale } from '../art';
 import { destroyShot, makeShot, placeShot, type ShotView } from '../shotView';
 import { makeChargeGlow, placeChargeGlow, showBeam } from '../beamView';
 import { shotLook } from '../shots';
+import { FighterFx } from '../fighterFx';
 import { TouchSticks } from '../input/TouchSticks';
 import { makeReticle, placeReticle, type Reticle } from '../reticle';
 import { readKeyboard, type KeyState } from '../input/keyboard';
@@ -22,6 +23,7 @@ import { askToRotate } from '../orientation';
 import { createTapConfirm } from '../match';
 import { onTap } from '../press';
 import { bigButton } from '../ui/skin';
+import { makeArmorHearts, syncArmorRow } from '../ui/hudKit';
 import { resultCard } from '../ui/resultCard';
 import { play } from '../sfx';
 import { puff } from '../fx';
@@ -49,6 +51,8 @@ interface Body {
   lastCharge: number;
   tag: Phaser.GameObjects.Text;
   lastHp: number;
+  /** Armor last seen, so a hit that armor soaked still hurts on screen. */
+  lastArmor: number;
   lastX: number;
 }
 
@@ -84,6 +88,9 @@ export class SoloScene extends Phaser.Scene {
   /** Beams already drawn. */
   private beamsShown = new Set<number>();
   private hearts = new Map<string, Phaser.GameObjects.Image[]>();
+  private armor = new Map<string, Phaser.GameObjects.Image[]>();
+  /** The circling bodies and the statuses over the fighters. */
+  private fx!: FighterFx;
   private banner!: Phaser.GameObjects.Text;
   private rotateNotice!: Phaser.GameObjects.Container;
   private phase: 'countdown' | 'fight' | 'over' = 'countdown';
@@ -113,6 +120,7 @@ export class SoloScene extends Phaser.Scene {
     this.bullets = new Map();
     this.beamsShown = new Set();
     this.hearts = new Map();
+    this.armor = new Map();
     this.phase = this.practice ? 'fight' : 'countdown';
     this.countdownLeft = COUNTDOWN_MS;
     this.lastBeep = -1;
@@ -147,6 +155,8 @@ export class SoloScene extends Phaser.Scene {
       this.world.add(this.add.image(ROOM_OFFSET_X + c * TILE, r * TILE, TEX.atlas, frame).setOrigin(0).setScale(artScale()));
     }));
     drawPillars(this, this.world, arena, ROOM_OFFSET_X, this.place);
+    makeArmorHearts(this);
+    this.fx = new FighterFx(this, (o) => { this.world.add(o); return o; }, ROOM_OFFSET_X);
     this.keys = this.input.keyboard!.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT') as KeyState;
     this.touch = new TouchSticks(this, this.ui, this.uiCam);
     this.reticle = makeReticle(this, this.world);
@@ -231,7 +241,7 @@ export class SoloScene extends Phaser.Scene {
     const name = mine ? 'Você' : this.practice ? 'Boneco' : 'Computador';
     const tag = this.toUi(this.add.text(0, 0, name, uiText(22, mine ? '#ffe08a' : '#ffffff')).setOrigin(0.5, 1));
     const p = this.sim.players.find((q) => q.id === id)!;
-    this.bodies.set(id, { sprite, shadow, bubble, charge: makeChargeGlow(this, this.world), lastCharge: 0, tag, lastHp: p.hp, lastX: p.x });
+    this.bodies.set(id, { sprite, shadow, bubble, charge: makeChargeGlow(this, this.world), lastCharge: 0, tag, lastHp: p.hp, lastArmor: p.armor ?? 0, lastX: p.x });
   }
 
   private draw() {
@@ -251,7 +261,9 @@ export class SoloScene extends Phaser.Scene {
       } else {
         b.sprite.stop().setFrame(mine ? FRAME.playerHit : FRAME.rivalHit);
       }
-      const flashing = p.hp > 0 && (p.hp < b.lastHp || p.invuln > 30 - FLASH_TICKS);
+      const armor = p.armor ?? 0;
+      const soaked = p.hp >= b.lastHp && armor < b.lastArmor;
+      const flashing = p.hp > 0 && (p.hp < b.lastHp || soaked || p.invuln > 30 - FLASH_TICKS);
       if (flashing && !mine) b.sprite.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
       else if (!mine && this.practice) b.sprite.setTint(DUMMY_TINT).setTintMode(Phaser.TintModes.MULTIPLY);
       else b.sprite.clearTint();
@@ -260,7 +272,18 @@ export class SoloScene extends Phaser.Scene {
       b.shadow.setPosition(ROOM_OFFSET_X + p.x, feetY);
       b.bubble.setPosition(ROOM_OFFSET_X + p.x, feetY - 7).setVisible(p.shield === 1 && p.hp > 0);
       b.lastCharge = placeChargeGlow(b.charge, ROOM_OFFSET_X + p.x, feetY - 7, p.hp > 0 ? p.charge ?? 0 : 0, this.time.now, b.lastCharge);
-      b.tag.setPosition((ROOM_OFFSET_X + p.x) * ZOOM, (feetY - 30) * ZOOM);
+      const marks = p.hp > 0 ? statusesOf(p.fx) : [];
+      const lift = this.fx.show(p.id, p.x, p.y, feetY, this.sim.tick, p.stats, this.phase === 'fight' && p.hp > 0, marks, this.time.now);
+      b.tag.setPosition((ROOM_OFFSET_X + p.x) * ZOOM, (feetY - 30 - lift) * ZOOM);
+      if (soaked) {
+        if (mine) {
+          this.cameras.main.shake(60, 0.003).flash(90, 90, 160, 255);
+          play('clang');
+        } else {
+          play('hit');
+        }
+      }
+      b.lastArmor = armor;
       if (p.hp < b.lastHp) {
         if (mine) {
           this.cameras.main.shake(80, 0.004).flash(110, 255, 40, 40);
@@ -273,7 +296,7 @@ export class SoloScene extends Phaser.Scene {
         if (p.hp <= 0) puff(this, this.world, ROOM_OFFSET_X + p.x, feetY - 8, mine ? 0xffe08a : 0xb0d8ff, 10, 14);
       }
       b.lastHp = p.hp;
-      if (mine || !this.practice) this.drawHearts(p.id, p.hp, p.stats.maxHp);
+      if (mine || !this.practice) this.drawHearts(p.id, p.hp, p.stats.maxHp, armor);
     }
     const mine = this.sim.players[0];
     placeReticle(this.reticle, this.phase === 'fight' && mine.hp > 0 ? mine : null, this.command.aimX, this.command.aimY, mine.stats, this.sim.obstacles, ROOM_OFFSET_X);
@@ -303,11 +326,13 @@ export class SoloScene extends Phaser.Scene {
   }
 
   /** Hearts across the top: the player's on the left, the computer's on the right. */
-  private drawHearts(id: string, hp: number, maxHp: number) {
+  private drawHearts(id: string, hp: number, maxHp: number, armor: number) {
     const count = Math.ceil(maxHp / 2);
     let row = this.hearts.get(id);
     if (!row || row.length !== count) {
       for (const h of row ?? []) h.destroy();
+      for (const h of this.armor.get(id) ?? []) h.destroy();
+      this.armor.set(id, []);
       row = [];
       for (let i = 0; i < count; i++) {
         const x = id === ME ? ROOM_OFFSET_X + 3 + i * 14 : ROOM_OFFSET_X + 240 - 17 - i * 14;
@@ -321,6 +346,10 @@ export class SoloScene extends Phaser.Scene {
       const left = hp - i * 2;
       h.setFrame(left >= 2 ? FRAME.heartFull : left === 1 ? FRAME.heartHalf : FRAME.heartEmpty);
     });
+    let blues = this.armor.get(id);
+    if (!blues) this.armor.set(id, (blues = []));
+    syncArmorRow(this, (o) => { this.world.add(o); return o; }, blues, armor, count,
+      (slot) => (id === ME ? ROOM_OFFSET_X + 3 + slot * 14 : ROOM_OFFSET_X + 240 - 17 - slot * 14));
   }
 
   private showResults() {

@@ -98,6 +98,6 @@ function line(mod: ItemMod): string {
 
 /** Stats whose effect only exists on the floor, never in a duel. An item with nothing else does nothing in a duel. */
 export const FLOOR_ONLY: ReadonlySet<NumericStat> = new Set<NumericStat>([
-  'knock', 'orbit', 'fear', 'panic', 'whistle', 'killHeal', 'killBoom', 'contagion', 'clearShield', 'growth', 'streak',
+  'knock', 'fear', 'panic', 'whistle', 'slowBullets', 'killHeal', 'killBoom', 'contagion', 'clearShield', 'growth', 'streak',
   'coinDmg', 'magnet', 'luck', 'discount', 'reveal', 'killCoin', 'grazeHeal', 'grazeDmg', 'grazeShock', 'tea', 'split',
 ]);

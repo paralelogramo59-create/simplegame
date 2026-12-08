@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { FLOOR_GRID, type ItemId } from '@simplegame/shared';
+import { artScale } from '../art';
 import { bossBarFill } from '../damageView';
 import { COIN_FRAME } from '../frames';
 import { TEX } from '../scenes/BootScene';
@@ -27,6 +28,27 @@ export function makeArmorHearts(scene: Phaser.Scene): void {
     ctx.putImageData(data, 0, 0);
     tex.refresh();
   }
+}
+
+/**
+ * Keeps a row of blue hearts in step with `armor` (in half hearts): one per two, the last a half one
+ * when it is odd. `xOf(slot)` says where a heart goes, `firstSlot` is the slot after the red hearts.
+ * When the red hearts are laid out again, empty the row (`row.splice(0).forEach((h) => h.destroy())`) so it is too.
+ */
+export function syncArmorRow(
+  scene: Phaser.Scene,
+  place: <T extends Phaser.GameObjects.GameObject>(obj: T) => T,
+  row: Phaser.GameObjects.Image[],
+  armor: number,
+  firstSlot: number,
+  xOf: (slot: number) => number,
+): void {
+  const blue = Math.ceil(armor / 2);
+  while (row.length > blue) row.pop()!.destroy();
+  while (row.length < blue) {
+    row.push(place(scene.add.image(xOf(firstSlot + row.length), 2, ARMOR_HEART.full).setOrigin(0).setScale(artScale()).setDepth(500)));
+  }
+  row.forEach((heart, i) => heart.setTexture(armor - i * 2 >= 2 ? ARMOR_HEART.full : ARMOR_HEART.half));
 }
 
 // ---- Coins ----

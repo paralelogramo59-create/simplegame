@@ -66,6 +66,26 @@ export function elementsOf(stats: Stats, extra?: Element): Element[] {
 
 const TIMED: (keyof Fx)[] = ['ice', 'shock', 'wet', 'oil', 'mark', 'fear', 'frozen', 'react', 'orb'];
 
+/** The statuses a body can show, most telling first (also the bit order of `statusMask`). */
+export const STATUSES = ['frozen', 'burn', 'poison', 'shock', 'ice', 'mark', 'fear', 'oil', 'wet'] as const;
+export type Status = (typeof STATUSES)[number];
+
+/** The statuses on a body right now, most telling first. */
+export function statusesOf(fx: Fx | undefined): Status[] {
+  if (!fx) return [];
+  return STATUSES.filter((s) => (fx[s] ?? 0) > 0);
+}
+
+/** The statuses as one number, a bit each in the order of STATUSES: all a duel sends of them. */
+export function statusMask(fx: Fx | undefined): number {
+  return STATUSES.reduce((mask, s, i) => ((fx?.[s] ?? 0) > 0 ? mask | (1 << i) : mask), 0);
+}
+
+/** The statuses a mask stands for, most telling first. */
+export function statusesOfMask(mask: number): Status[] {
+  return STATUSES.filter((_, i) => (mask & (1 << i)) !== 0);
+}
+
 export function hasStatus(fx: Fx | undefined): boolean {
   if (!fx) return false;
   return (fx.burn ?? 0) > 0 || (fx.poison ?? 0) > 0 || TIMED.some((k) => ((fx[k] as number | undefined) ?? 0) > 0);

@@ -1,12 +1,13 @@
 import Phaser from 'phaser';
 import { Callbacks, CloseCode, Predict, type Room } from '@colyseus/sdk';
-import { applyMove, arenaFor, computeStats, DEFAULT_STATS, phaseFor, PLAYER_RADIUS, PROTOCOL_VERSION, ROOM_COLS, ROOM_ROWS, TILE, type Input, type Phase } from '@simplegame/shared';
+import { applyMove, arenaFor, computeStats, DEFAULT_STATS, phaseFor, PLAYER_RADIUS, PROTOCOL_VERSION, ROOM_COLS, ROOM_ROWS, statusesOfMask, TICK_RATE, TILE, type Input, type ItemId, type Phase, type Stats } from '@simplegame/shared';
 import { drawPillars } from '../arena';
 import { ANIM, FRAME, TEX } from './BootScene';
 import { artScale } from '../art';
 import { destroyShot, makeShot, placeShot, type ShotView } from '../shotView';
 import { makeChargeGlow, placeChargeGlow, showBeam } from '../beamView';
 import { shotLook } from '../shots';
+import { FighterFx } from '../fighterFx';
 import { readKeyboard, type KeyState } from '../input/keyboard';
 import { TouchSticks } from '../input/TouchSticks';
 import { settings, withAutoAim } from '../settings';
@@ -23,6 +24,7 @@ import { buzz } from '../vibe';
 import { addResult, countsOnLeave, leaveOutcome, localStore, outcomeOf, readRecord, saveRecord, shouldCount, type Outcome } from '../record';
 import { createTapConfirm, floorDoneResendDue, joinErrorNotice, practising, reasonLine, rivalProgressLine, roomScoreLine, roundTitle, scoreLine } from '../match';
 import { FramedButton } from '../ui/skin';
+import { makeArmorHearts, syncArmorRow } from '../ui/hudKit';
 import { resultCard } from '../ui/resultCard';
 import { BLEED, VIEW_H, VIEW_W, WORLD_W, ZOOM, fitCameras, orbScale, uiText } from '../view';
 import { drawBackdrop } from '../backdrop';
@@ -53,8 +55,16 @@ interface Fighter {
   lastCharge: number;
   lastX: number;
   lastHp: number;
+  /** Armor last seen, so a hit that armor soaked still hurts on screen. */
+  lastArmor: number;
   lastShield: boolean;
+  /** The build's stats, worked out again only when the items change. */
+  stats: Stats;
+  statsFor: number;
 }
+
+/** How far (ticks) the screen may run ahead of the server's last tick: patches come every 50 ms, a tick is 33. */
+const MAX_TICK_LEAD = 4;
 
 /**
  * Owns a match from the lobby to the results: waiting for a rival, the floor (run as
@@ -91,6 +101,13 @@ export class DuelScene extends Phaser.Scene {
   private bullets = new Map<string, { view: ShotView; scale: number }>();
   private myHearts: Phaser.GameObjects.Image[] = [];
   private rivalHearts: Phaser.GameObjects.Image[] = [];
+  private myArmor: Phaser.GameObjects.Image[] = [];
+  private rivalArmor: Phaser.GameObjects.Image[] = [];
+  /** The circling bodies and the statuses over the fighters. */
+  private fx!: FighterFx;
+  /** The server's last tick, when it arrived on this screen, for smooth circling bodies. */
+  private lastTick = -1;
+  private lastTickAt = 0;
   private overlay!: Phaser.GameObjects.Rectangle;
   private banner!: Phaser.GameObjects.Text;
   private sub!: Phaser.GameObjects.Text;
@@ -135,6 +152,9 @@ export class DuelScene extends Phaser.Scene {
     this.bullets = new Map();
     this.myHearts = [];
     this.rivalHearts = [];
+    this.myArmor = [];
+    this.rivalArmor = [];
+    this.lastTick = -1;
     this.results = undefined;
     this.rematchBtn = undefined;
     this.facingLeft = false;
@@ -154,6 +174,8 @@ export class DuelScene extends Phaser.Scene {
     this.uiCam = this.cameras.add(0, 0, VIEW_W, VIEW_H).ignore(this.world);
     fitCameras(this, this.cameras.main, this.uiCam);
     this.themeRoom(1);
+    makeArmorHearts(this);
+    this.fx = new FighterFx(this, (o) => { this.world.add(o); return o; }, ROOM_OFFSET_X);
     this.reticle = makeReticle(this, this.world);
     this.keys = this.input.keyboard!.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT') as KeyState;
     this.touch = new TouchSticks(this, this.ui, this.uiCam);
@@ -300,7 +322,10 @@ export class DuelScene extends Phaser.Scene {
     const bubble = this.add.circle(0, 0, 9).setFillStyle(0x8fd3ff, 0.15).setStrokeStyle(1, 0x8fd3ff, 0.9).setDepth(450).setVisible(false);
     this.world.add([shadow, sprite, bubble]);
     const tag = this.toUi(this.add.text(0, 0, p.name, uiText(22, mine ? '#ffe08a' : '#ffffff')).setOrigin(0.5, 1));
-    this.fighters.set(id, { sprite, shadow, tag, bubble, charge: makeChargeGlow(this, this.world), lastCharge: 0, lastX: p.x, lastHp: p.hp, lastShield: false });
+    this.fighters.set(id, {
+      sprite, shadow, tag, bubble, charge: makeChargeGlow(this, this.world), lastCharge: 0, lastX: p.x, lastHp: p.hp, lastArmor: 0, lastShield: false,
+      stats: DEFAULT_STATS, statsFor: -1,
+    });
   }
 
   private removeFighter(id: string) {
@@ -311,10 +336,16 @@ export class DuelScene extends Phaser.Scene {
     f.tag.destroy();
     f.bubble.destroy();
     f.charge.destroy();
+    this.fx.forget(id);
     this.fighters.delete(id);
-    for (const h of id === this.me ? this.myHearts : this.rivalHearts) h.destroy();
-    if (id === this.me) this.myHearts = [];
-    else this.rivalHearts = [];
+    for (const h of [...(id === this.me ? this.myHearts : this.rivalHearts), ...(id === this.me ? this.myArmor : this.rivalArmor)]) h.destroy();
+    if (id === this.me) {
+      this.myHearts = [];
+      this.myArmor = [];
+    } else {
+      this.rivalHearts = [];
+      this.rivalArmor = [];
+    }
   }
 
   private currentInput(): Input {
@@ -348,7 +379,7 @@ export class DuelScene extends Phaser.Scene {
         this.wire.send();
       }
     }
-    for (const [id, p] of state.players as Map<string, any>) this.drawFighter(id, p, command);
+    for (const [id, p] of state.players as Map<string, any>) this.drawFighter(id, p, command, state);
     for (const [id, b] of state.bullets as Map<string, any>) {
       const shot = this.bullets.get(id);
       if (shot) placeShot(shot.view, ROOM_OFFSET_X + this.predict.value(b, 'x'), this.predict.value(b, 'y'), shot.scale, this.time.now);
@@ -523,7 +554,7 @@ export class DuelScene extends Phaser.Scene {
     if (this.scene.isActive('GameScene') || this.scene.isPaused('GameScene')) this.scene.stop('GameScene');
   }
 
-  private drawFighter(id: string, p: any, command: Input) {
+  private drawFighter(id: string, p: any, command: Input, state: any) {
     const f = this.fighters.get(id);
     if (!f || !this.predict) return;
     const mine = id === this.me;
@@ -534,10 +565,14 @@ export class DuelScene extends Phaser.Scene {
     if (mine) this.facingLeft = facesLeft(command, this.facingLeft);
     const facingLeft = mine ? this.facingLeft : x > f.lastX + MOVE_EPSILON ? false : x < f.lastX - MOVE_EPSILON ? true : f.sprite.flipX;
     f.lastX = x;
+    const items = [...(p.items ?? [])] as ItemId[];
+    if (f.statsFor !== items.length) {
+      f.stats = computeStats(DEFAULT_STATS, items);
+      f.statsFor = items.length;
+    }
     if (mine) {
       const room = this.room?.state as any;
-      const stats = computeStats(DEFAULT_STATS, [...(p.items ?? [])]);
-      placeReticle(this.reticle, room?.phase === 'fight' && p.hp > 0 ? { x, y } : null, command.aimX, command.aimY, stats, arenaFor(room?.seed ?? 0), ROOM_OFFSET_X);
+      placeReticle(this.reticle, room?.phase === 'fight' && p.hp > 0 ? { x, y } : null, command.aimX, command.aimY, f.stats, arenaFor(room?.seed ?? 0), ROOM_OFFSET_X);
     }
     if (p.hp > 0) {
       const anim = moving ? (mine ? ANIM.playerRun : ANIM.rivalRun) : (mine ? ANIM.playerIdle : ANIM.rivalIdle);
@@ -548,16 +583,23 @@ export class DuelScene extends Phaser.Scene {
     // Health also drops when the duel is set up (a floor death halves it): only real hits
     // get the hit feedback. The knockout arrives together with 'roundOver'.
     const phase = (this.room?.state as any)?.phase;
+    const armor = p.armor ?? 0;
     const hit = p.hp < f.lastHp && (phase === 'fight' || phase === 'roundOver');
+    const soaked = !hit && armor < f.lastArmor && (phase === 'fight' || phase === 'roundOver');
     if (hit && mine) {
       this.cameras.main.shake(80, 0.004).flash(110, 255, 40, 40);
       play('hurt');
       if (p.hp > 0) buzz('hurt');
     }
-    if (hit && !mine) play('hit');
+    if (soaked && mine) {
+      this.cameras.main.shake(60, 0.003).flash(90, 90, 160, 255);
+      play('clang');
+    }
+    if ((hit || soaked) && !mine) play('hit');
+    f.lastArmor = armor;
     if (p.hp <= 0 && f.lastHp > 0) buzz('knockout');
     if (p.hp <= 0 && f.lastHp > 0) puff(this, this.world, ROOM_OFFSET_X + x, feetY - 8, mine ? 0xffe08a : 0xb0d8ff, 10, 14);
-    const flashing = p.hp > 0 && (p.hp < f.lastHp || p.invuln > 30 - FLASH_TICKS);
+    const flashing = p.hp > 0 && (p.hp < f.lastHp || soaked || p.invuln > 30 - FLASH_TICKS);
     if (flashing && !mine) f.sprite.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
     else f.sprite.clearTint();
     f.lastHp = p.hp;
@@ -571,7 +613,21 @@ export class DuelScene extends Phaser.Scene {
     f.lastCharge = placeChargeGlow(f.charge, ROOM_OFFSET_X + x, feetY - 7, phase === 'fight' && p.hp > 0 ? p.charge ?? 0 : 0, this.time.now, f.lastCharge);
     if (f.lastShield && !shieldUp && phase === 'fight') play('shield');
     f.lastShield = shieldUp;
-    f.tag.setPosition((ROOM_OFFSET_X + x) * ZOOM, (feetY - 30) * ZOOM);
+    // Circling bodies and statuses only matter in the arena.
+    const arena = phase === 'fight' || phase === 'roundOver';
+    const marks = arena && p.hp > 0 ? statusesOfMask(p.fx ?? 0) : [];
+    const lift = this.fx.show(id, x, y, feetY, this.tickNow(state.tick), f.stats, phase === 'fight' && p.hp > 0, marks, this.time.now);
+    f.tag.setPosition((ROOM_OFFSET_X + x) * ZOOM, (feetY - 30 - lift) * ZOOM);
+  }
+
+  /** The server's tick as of this frame: its last one plus the time since it arrived, so the bodies turn smoothly between patches. */
+  private tickNow(serverTick: number): number {
+    const now = this.time.now;
+    if (serverTick !== this.lastTick) {
+      this.lastTick = serverTick;
+      this.lastTickAt = now;
+    }
+    return serverTick + Math.min(MAX_TICK_LEAD, ((now - this.lastTickAt) * TICK_RATE) / 1000);
   }
 
   /** Own hearts top-left, the rival's top-right; rebuilt when max health changes. */
@@ -580,9 +636,12 @@ export class DuelScene extends Phaser.Scene {
       const mine = id === this.me;
       const count = Math.ceil(p.maxHp / 2);
       let hearts = mine ? this.myHearts : this.rivalHearts;
+      let blues = mine ? this.myArmor : this.rivalArmor;
       if (hearts.length !== count) {
-        for (const h of hearts) h.destroy();
+        // Blue hearts follow the red ones, so they are laid out again whenever the red ones are.
+        for (const h of [...hearts, ...blues]) h.destroy();
         hearts = [];
+        blues = [];
         for (let i = 0; i < count; i++) {
           const x = mine ? ROOM_OFFSET_X + 3 + i * 14 : WORLD_W - ROOM_OFFSET_X - 16 - i * 14;
           const heart = this.add.image(x, 2, TEX.atlas, FRAME.heartFull).setOrigin(0).setScale(artScale()).setDepth(500);
@@ -596,6 +655,10 @@ export class DuelScene extends Phaser.Scene {
         const left = p.hp - i * 2;
         heart.setFrame(left >= 2 ? FRAME.heartFull : left >= 1 ? FRAME.heartHalf : FRAME.heartEmpty);
       });
+      syncArmorRow(this, (o) => { this.world.add(o); return o; }, blues, p.armor ?? 0, count,
+        (slot) => (mine ? ROOM_OFFSET_X + 3 + slot * 14 : WORLD_W - ROOM_OFFSET_X - 16 - slot * 14));
+      if (mine) this.myArmor = blues;
+      else this.rivalArmor = blues;
     }
   }
 

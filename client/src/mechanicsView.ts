@@ -4,10 +4,10 @@
  * or a trigger goes off. All of it is drawn in code at world-pixel scale, over the bodies.
  */
 import Phaser from 'phaser';
-import { ORBIT_BODY, orbitPoints, type SimEvent } from '@simplegame/shared';
+import { ORBIT_BODY, STATUSES, orbitPoints, type SimEvent, type Status } from '@simplegame/shared';
 import { puff } from './fx';
 import { play } from './sfx';
-import { MAX_ICONS, STATUSES, STATUS_COLOR, STATUS_ICON, calloutFor, type Status } from './status';
+import { MAX_ICONS, STATUS_COLOR, STATUS_ICON, calloutFor } from './status';
 import { css, shade } from './ui/skin';
 import { VIEW_W, ZOOM, uiText } from './view';
 
@@ -49,14 +49,14 @@ function makeStatusTexture(scene: Phaser.Scene): void {
 
 /** The status icons hanging over each monster. */
 export class StatusIcons {
-  private icons = new Map<number, Phaser.GameObjects.Image[]>();
+  private icons = new Map<number | string, Phaser.GameObjects.Image[]>();
 
   constructor(private scene: Phaser.Scene, private place: Place) {
     makeStatusTexture(scene);
   }
 
   /** Hangs the first few of a body's statuses over its head: `x` is its middle and `top` its head, in world px. */
-  show(id: number, x: number, top: number, list: readonly Status[], time: number): void {
+  show(id: number | string, x: number, top: number, list: readonly Status[], time: number): void {
     const shown = list.slice(0, MAX_ICONS);
     if (shown.length === 0) return this.forget(id);
     let images = this.icons.get(id);
@@ -64,18 +64,18 @@ export class StatusIcons {
     while (images.length < shown.length) images.push(this.place(this.scene.add.image(0, 0, STATUS_TEX, `st_${shown[images.length]}`).setDepth(460)));
     while (images.length > shown.length) images.pop()!.destroy();
     shown.forEach((status, i) => {
-      const bob = Math.sin(time / 240 + i * 1.7 + id) * 0.8;
+      const bob = Math.sin(time / 240 + i * 1.7 + (typeof id === 'number' ? id : id.length)) * 0.8;
       images![i].setFrame(`st_${status}`).setPosition(Math.round(x + (i - (shown.length - 1) / 2) * (CELL + 1)), Math.round(top - 6 + bob));
     });
   }
 
-  forget(id: number): void {
+  forget(id: number | string): void {
     for (const img of this.icons.get(id) ?? []) img.destroy();
     this.icons.delete(id);
   }
 
   /** Drops the icons of everything that is gone. */
-  keepOnly(live: ReadonlySet<number>): void {
+  keepOnly(live: ReadonlySet<number | string>): void {
     for (const id of [...this.icons.keys()]) if (!live.has(id)) this.forget(id);
   }
 

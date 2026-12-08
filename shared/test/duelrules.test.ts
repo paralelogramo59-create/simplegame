@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  BURN_EVERY, DEFAULT_STATS, DUEL_HIT_CAP, FREEZE_TICKS, POISON_EVERY, REVIVE_HP, THAW_TICKS, createDuel, stepDuel,
+  BURN_DAMAGE, BURN_EVERY, BURN_TICKS, DEFAULT_STATS, DUEL_DOT_SCALE, DUEL_HIT_CAP, FREEZE_TICKS, POISON_EVERY, REVIVE_HP, THAW_TICKS, createDuel, stepDuel,
   type DuelSim, type Input, type Stats,
 } from '../src/index';
 
@@ -67,6 +67,21 @@ describe('one hit on a duelist', () => {
     shoot(sim, 'a', 'b', 1);
     run(sim, 1);
     expect(player(sim, 'b').hp).toBe(DEFAULT_STATS.maxHp - 1);
+  });
+});
+
+describe('burn in a duel', () => {
+  it('hurts a duelist DUEL_DOT_SCALE of what it hurts a monster, a whole half heart at a time', () => {
+    const sim = duel({}, { maxHp: 40 });
+    const b = player(sim, 'b');
+    b.hp = 40;
+    b.fx = { burn: BURN_TICKS };
+    run(sim, BURN_TICKS + 5);
+    // One burn falls due every BURN_EVERY ticks of the BURN_TICKS it lasts.
+    const owed = (BURN_TICKS / BURN_EVERY) * BURN_DAMAGE * DUEL_DOT_SCALE;
+    expect(owed).toBeGreaterThan(1);
+    expect(40 - b.hp).toBe(Math.floor(owed));
+    expect(b.dot ?? 0).toBeCloseTo(owed - Math.floor(owed), 9);
   });
 });
 

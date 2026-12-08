@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
-  DEFAULT_STATS, DESCENT_FLOORS, ITEMS, SACRIFICE_HP, carryOf, computeStats, createDescentFloor, stepFloor,
+  ARMOR_MAX, DEFAULT_STATS, DESCENT_FLOORS, ITEMS, SACRIFICE_HP, carryOf, computeStats, createDescentFloor, stepFloor,
   type Carry, type FloorState, type Input, type ItemId,
 } from '../src/index';
 
 const idle: Input = { moveX: 0, moveY: 0, aimX: 0, aimY: 0 };
-const nothing: Carry = { items: [], hp: DEFAULT_STATS.maxHp, armor: 0, coins: 0, lost: 0 };
+const nothing: Carry = { items: [], hp: DEFAULT_STATS.maxHp, armor: 0, coins: 0, lost: 0, revived: false };
 
 describe('a descent', () => {
   it('goes one phase deeper on each floor, each a floor of its own, the same way every time', () => {
@@ -45,6 +45,25 @@ describe('a descent', () => {
     expect(fine.room.player.hp).toBe(DEFAULT_STATS.maxHp - 1);
     const over = createDescentFloor(5, 2, { ...nothing, hp: 99 });
     expect(over.room.player.hp).toBe(DEFAULT_STATS.maxHp);
+    // With a heart container lost, the most there is can be odd: half of it rounds up.
+    const odd = createDescentFloor(5, 2, { ...nothing, hp: 1, lost: 1 });
+    expect(odd.stats.maxHp).toBe(DEFAULT_STATS.maxHp - 1);
+    expect(odd.room.player.hp).toBe(Math.ceil((DEFAULT_STATS.maxHp - 1) / 2));
+  });
+
+  it('never brings down more armor than a player can hold', () => {
+    expect(createDescentFloor(5, 2, { ...nothing, armor: 99 }).room.player.armor).toBe(ARMOR_MAX);
+    expect(createDescentFloor(5, 2, { ...nothing, armor: 0 }).room.player.armor ?? 0).toBe(0);
+  });
+
+  it('spends the one come-back from the dead for the whole descent, not once a floor', () => {
+    const f = createDescentFloor(5, 1);
+    expect(carryOf(f).revived).toBe(false);
+    f.room.player.revived = true;
+    const carry = carryOf(f);
+    expect(carry.revived).toBe(true);
+    expect(createDescentFloor(5, 2, carry).room.player.revived).toBe(true);
+    expect(createDescentFloor(5, 2, { ...carry, revived: false }).room.player.revived).toBeFalsy();
   });
 
   it('never offers an item the player already holds, and keeps the rare ones in the rare slots', () => {
@@ -104,7 +123,7 @@ describe('a descent', () => {
     f.room.player.hp = 2;
     f.room.player.armor = 1;
     const carry = carryOf(f);
-    expect(carry).toEqual({ items: ['pimenta', 'trevo'], hp: 2, armor: 1, coins: 4, lost: 0 });
+    expect(carry).toEqual({ items: ['pimenta', 'trevo'], hp: 2, armor: 1, coins: 4, lost: 0, revived: false });
     carry.items.push('cafe');
     expect(f.items).toEqual(['pimenta', 'trevo']);
   });

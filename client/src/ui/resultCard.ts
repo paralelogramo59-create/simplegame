@@ -62,6 +62,12 @@ export function resultCard(scene: Phaser.Scene, layer: Phaser.GameObjects.Layer,
     let x = left + 34;
     for (const label of o.chips) {
       const c = chip(scene, x, y, label, PAL.gold, css(PAL.ink), 16);
+      // A row that is full goes on to the next one.
+      if (x > left + 34 && x + c.w > left + CARD_W - 34) {
+        x = left + 34;
+        y += c.h + 8;
+        c.obj.setPosition(x, y);
+      }
       parts.push(c.obj);
       x += c.w + 8;
     }

@@ -256,6 +256,8 @@ export class GameScene extends Phaser.Scene {
     this.kingHp = undefined;
     this.armorHearts = [];
     this.paused = false;
+    // A shield that was up when the last floor ended must not "break" when this one starts.
+    this.lastShield = 0;
     // What the player brought down is not news: no card, no COMBO! for it.
     this.seenSyn = new Set(this.floor.stats.syn);
     this.seenSets = new Set(familyTrios(this.floor.items));

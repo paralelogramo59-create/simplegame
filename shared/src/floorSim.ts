@@ -78,18 +78,20 @@ export interface Carry {
   armor: number;
   coins: number;
   lost: number;
+  /** The one come-back from the dead (Codigo Secreto) was used on a floor above. */
+  revived: boolean;
 }
 
 /** What the player of a floor takes down with them. */
 export function carryOf(f: FloorState): Carry {
   const p = f.room.player;
-  return { items: [...f.items], hp: p.hp, armor: p.armor ?? 0, coins: f.coins, lost: f.lost + heartsLost(f.layout, f.items) };
+  return { items: [...f.items], hp: p.hp, armor: p.armor ?? 0, coins: f.coins, lost: f.lost + heartsLost(f.layout, f.items), revived: p.revived === true };
 }
 
 /**
  * Floor `n` (1 to DESCENT_FLOORS) of the descent that started with `seed`: the phase of that depth and a floor of
- * its own, with what the player carries (the items, the coins, the armor, the health lost to sacrifices, and at
- * least half their health back). The floor never offers an item the player already holds.
+ * its own, with what the player carries (the items, the coins, the armor, the health lost to sacrifices, whether the
+ * come-back from the dead is spent, and at least half their health back). The floor never offers an item the player already holds.
  */
 export function createDescentFloor(seed: number, n: number, carry?: Carry): FloorState {
   const layout = generateFloor((seed + n * 0x9e3779b1) >>> 0, n as Phase);
@@ -101,6 +103,7 @@ export function createDescentFloor(seed: number, n: number, carry?: Carry): Floo
   f.stats = computeStats(baseStats(f.layout, f.items, f.lost), f.items);
   f.room.player.hp = Math.min(f.stats.maxHp, Math.max(carry.hp, Math.ceil(f.stats.maxHp / 2)));
   if (carry.armor > 0) f.room.player.armor = Math.min(ARMOR_MAX, carry.armor);
+  if (carry.revived) f.room.player.revived = true;
   return f;
 }
 

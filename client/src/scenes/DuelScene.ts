@@ -24,7 +24,8 @@ import { buzz } from '../vibe';
 import { addResult, countsOnLeave, leaveOutcome, localStore, outcomeOf, readRecord, saveRecord, shouldCount, type Outcome } from '../record';
 import { createTapConfirm, floorDoneResendDue, joinErrorNotice, practising, reasonLine, rivalProgressLine, roomScoreLine, roundTitle, scoreLine } from '../match';
 import { FramedButton } from '../ui/skin';
-import { makeArmorHearts, syncArmorRow } from '../ui/hudKit';
+import { HEART_STEP } from '../hud';
+import { layoutHearts, makeArmorHearts, syncArmorRow } from '../ui/hudKit';
 import { resultCard } from '../ui/resultCard';
 import { BLEED, VIEW_H, VIEW_W, WORLD_W, ZOOM, fitCameras, orbScale, uiText } from '../view';
 import { drawBackdrop } from '../backdrop';
@@ -616,7 +617,9 @@ export class DuelScene extends Phaser.Scene {
     // Circling bodies and statuses only matter in the arena.
     const arena = phase === 'fight' || phase === 'roundOver';
     const marks = arena && p.hp > 0 ? statusesOfMask(p.fx ?? 0) : [];
-    const lift = this.fx.show(id, x, y, feetY, this.tickNow(state.tick), f.stats, phase === 'fight' && p.hp > 0, marks, this.time.now);
+    // The rival is drawn LERP_DELAY_MS in the past (so are the bullets): its bodies must be too, or they run ahead of it.
+    const shownTick = this.tickNow(state.tick) - (mine ? 0 : (LERP_DELAY_MS * TICK_RATE) / 1000);
+    const lift = this.fx.show(id, x, y, feetY, shownTick, f.stats, phase === 'fight' && p.hp > 0, marks, this.time.now);
     f.tag.setPosition((ROOM_OFFSET_X + x) * ZOOM, (feetY - 30 - lift) * ZOOM);
   }
 
@@ -655,8 +658,9 @@ export class DuelScene extends Phaser.Scene {
         const left = p.hp - i * 2;
         heart.setFrame(left >= 2 ? FRAME.heartFull : left >= 1 ? FRAME.heartHalf : FRAME.heartEmpty);
       });
-      syncArmorRow(this, (o) => { this.world.add(o); return o; }, blues, p.armor ?? 0, count,
-        (slot) => (mine ? ROOM_OFFSET_X + 3 + slot * 14 : WORLD_W - ROOM_OFFSET_X - 16 - slot * 14));
+      const at = (slot: number, step: number) => (mine ? ROOM_OFFSET_X + 3 + slot * step : WORLD_W - ROOM_OFFSET_X - 16 - slot * step);
+      syncArmorRow(this, (o) => { this.world.add(o); return o; }, blues, p.armor ?? 0, count, (slot) => at(slot, HEART_STEP));
+      layoutHearts(hearts, blues, at);
       if (mine) this.myArmor = blues;
       else this.rivalArmor = blues;
     }

@@ -4,7 +4,7 @@ import { artScale } from '../art';
 import { bossBarFill } from '../damageView';
 import { COIN_FRAME } from '../frames';
 import { TEX } from '../scenes/BootScene';
-import type { MinimapCell, MinimapLink } from '../hud';
+import { heartStep, type MinimapCell, type MinimapLink } from '../hud';
 import { VIEW_H, VIEW_W, uiText } from '../view';
 import { PAL, css, iconPlate, panel, shade } from './skin';
 
@@ -28,6 +28,12 @@ export function makeArmorHearts(scene: Phaser.Scene): void {
     ctx.putImageData(data, 0, 0);
     tex.refresh();
   }
+}
+
+/** Lays a row of hearts out again, red ones then blue ones: `xOf(slot, step)` says where a slot goes (see heartStep). */
+export function layoutHearts(red: readonly Phaser.GameObjects.Image[], blue: readonly Phaser.GameObjects.Image[], xOf: (slot: number, step: number) => number): void {
+  const step = heartStep(red.length + blue.length);
+  [...red, ...blue].forEach((heart, slot) => heart.setX(xOf(slot, step)));
 }
 
 /**

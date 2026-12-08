@@ -23,7 +23,8 @@ import { askToRotate } from '../orientation';
 import { createTapConfirm } from '../match';
 import { onTap } from '../press';
 import { bigButton } from '../ui/skin';
-import { makeArmorHearts, syncArmorRow } from '../ui/hudKit';
+import { HEART_STEP } from '../hud';
+import { layoutHearts, makeArmorHearts, syncArmorRow } from '../ui/hudKit';
 import { resultCard } from '../ui/resultCard';
 import { play } from '../sfx';
 import { puff } from '../fx';
@@ -348,8 +349,9 @@ export class SoloScene extends Phaser.Scene {
     });
     let blues = this.armor.get(id);
     if (!blues) this.armor.set(id, (blues = []));
-    syncArmorRow(this, (o) => { this.world.add(o); return o; }, blues, armor, count,
-      (slot) => (id === ME ? ROOM_OFFSET_X + 3 + slot * 14 : ROOM_OFFSET_X + 240 - 17 - slot * 14));
+    const at = (slot: number, step: number) => (id === ME ? ROOM_OFFSET_X + 3 + slot * step : ROOM_OFFSET_X + 240 - 17 - slot * step);
+    syncArmorRow(this, (o) => { this.world.add(o); return o; }, blues, armor, count, (slot) => at(slot, HEART_STEP));
+    layoutHearts(row, blues, at);
   }
 
   private showResults() {

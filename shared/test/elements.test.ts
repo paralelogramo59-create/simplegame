@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  DEFAULT_STATS, prepareHit, tickFx, BURN_TICKS, BURN_EVERY, BURN_DAMAGE, POISON_MAX, REACTION, REACT_COOLDOWN, FREEZE_TICKS, THAW_TICKS,
+  DEFAULT_STATS, createRoom, prepareHit, spawnEnemy, strikeEnemy, tickFx, BURN_TICKS, BURN_EVERY, BURN_DAMAGE, POISON_MAX, REACTION, REACT_COOLDOWN, FREEZE_TICKS, THAW_TICKS,
   type Fx, type SimEvent, type Stats,
 } from '../src/index';
 
@@ -170,5 +170,61 @@ describe('thawing', () => {
     const fx: Fx = { frozen: 30 };
     tickFx(fx, () => {});
     expect(fx.thaw ?? 0).toBe(0);
+  });
+});
+
+describe('a freeze that cannot happen is not announced', () => {
+  it('Congelou Geral does not show on a boss, on a frozen body or on one that has just thawed', () => {
+    const wetIce = { wet: 1, ice: 1 };
+    const boss = hit(wetIce, { wet: 100 }, 1, {}, { boss: true });
+    expect(boss.events.some((e) => e.t === 'react' && e.name === REACTION.deepFreeze)).toBe(false);
+    expect(boss.fx.frozen ?? 0).toBe(0);
+    const thawing = hit(wetIce, { wet: 100, thaw: 40 });
+    expect(thawing.events.some((e) => e.t === 'react' && e.name === REACTION.deepFreeze)).toBe(false);
+    const frozen = hit(wetIce, { wet: 100, frozen: 20 });
+    expect(frozen.events.some((e) => e.t === 'react' && e.name === REACTION.deepFreeze)).toBe(false);
+    expect(frozen.fx.frozen).toBe(20);
+    const free = hit(wetIce, { wet: 100 });
+    expect(free.events.some((e) => e.t === 'react' && e.name === REACTION.deepFreeze)).toBe(true);
+    expect(free.fx.frozen).toBeGreaterThan(0);
+  });
+  it('a freeze that is still running is not made longer by another', () => {
+    const out = hit({ wet: 1, ice: 1 }, { wet: 100, frozen: 5 });
+    expect(out.fx.frozen).toBe(5);
+  });
+  it('breaking a freeze (a shatter, a thermal shock) starts the thaw, so it cannot be frozen again at once', () => {
+    const shattered = hit({}, { frozen: 30 }, 3, { via: 'blast' });
+    expect(shattered.events.some((e) => e.t === 'react' && e.name === REACTION.shatter)).toBe(true);
+    expect(shattered.fx.frozen).toBe(0);
+    expect(shattered.fx.thaw).toBe(THAW_TICKS);
+    const shocked = hit({ fire: 1 }, { frozen: 30 });
+    expect(shocked.fx.frozen).toBe(0);
+    expect(shocked.fx.thaw).toBe(THAW_TICKS);
+  });
+});
+
+describe('Na Mosca', () => {
+  it('always adds its damage but shows its name once per reaction cooldown', () => {
+    const fx: Fx = { mark: 100 };
+    const first = hit({}, fx, 1, { crit: true });
+    expect(first.dmg).toBeCloseTo(1 * 1.3 * 1.5, 6);
+    expect(first.events).toHaveLength(1);
+    const second = hit({}, fx, 1, { crit: true });
+    expect(second.dmg).toBeCloseTo(1 * 1.3 * 1.5, 6);
+    expect(second.events).toHaveLength(0);
+    for (let i = 0; i < REACT_COOLDOWN; i++) tickFx(fx, () => {});
+    expect(hit({}, fx, 1, { crit: true }).events).toHaveLength(1);
+  });
+});
+
+describe('critical hits on monsters', () => {
+  it('are reported where they land, for the screen to burst', () => {
+    const room = createRoom(1, DEFAULT_STATS);
+    room.enemies = [];
+    const e = spawnEnemy(room, 'orc', 100, 70);
+    room.events = [];
+    strikeEnemy(room, e, 1, DEFAULT_STATS, { crit: true });
+    strikeEnemy(room, e, 1, DEFAULT_STATS, {});
+    expect(room.events).toEqual([{ t: 'crit', x: e.x, y: e.y }]);
   });
 });

@@ -141,9 +141,9 @@ export function stepDuel(sim: DuelSim, inputs: Record<string, Input | undefined>
     const input = inputs[p.id];
     tickPlayer(p, input ? isMoving(input.moveX, input.moveY) : false);
     if (p.fx) {
-      tickFx(p.fx, (d) => dotHurt(p, d));
-      // A come-back from the dead (in dotHurt) wipes the statuses.
       const fx = p.fx;
+      // A come-back from the dead (in dotHurt) wipes the statuses: what was due on that tick is gone with them.
+      tickFx(fx, (d) => { if (p.fx === fx) dotHurt(p, d); });
       // Frozen: cannot shoot. Slowed by ice: the gun reloads at half pace (movement is never touched: the phone predicts it).
       if (fx && (fx.frozen ?? 0) > 0) p.fireCooldown = Math.max(p.fireCooldown, 2);
       else if (fx && (fx.ice ?? 0) > 0 && sim.tick % 2 === 0 && p.fireCooldown > 0) p.fireCooldown++;

@@ -646,6 +646,7 @@ export function tryRevive(p: Player, stats: Stats): boolean {
   p.invuln = REVIVE_INVULN;
   p.hurtFlag = 2;
   p.fx = undefined;
+  p.dot = 0;
   return true;
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  BURN_EVERY, DEFAULT_STATS, DUEL_HIT_CAP, REVIVE_HP, createDuel, stepDuel,
+  BURN_EVERY, DEFAULT_STATS, DUEL_HIT_CAP, FREEZE_TICKS, POISON_EVERY, REVIVE_HP, THAW_TICKS, createDuel, stepDuel,
   type DuelSim, type Input, type Stats,
 } from '../src/index';
 
@@ -21,18 +21,34 @@ const shoot = (sim: DuelSim, owner: string, target: string, damage: number) => {
 };
 
 describe('freezing a duelist', () => {
-  it('a wet, icy build cannot keep the rival from ever shooting again', () => {
-    const sim = duel({ wet: 1, ice: 1 });
-    let frozenTicks = 0, rivalShots = 0;
+  /** A wet, icy shooter point-blank against a rival with so much health that the duel runs the whole time. */
+  const lock = (ticks: number) => {
+    const sim = duel({ wet: 1, ice: 1, maxHp: 40 }, { maxHp: 40 });
+    let first = -1, frozenTicks = 0, ticksSince = 0, rivalShots = 0;
     const seen = new Set<number>();
-    for (let i = 0; i < 240 && !sim.over; i++) {
+    for (let t = 0; t < ticks; t++) {
       stepDuel(sim, { a: { ...idle, aimX: 1 }, b: { ...idle, aimX: -1 } });
-      if ((player(sim, 'b').fx?.frozen ?? 0) > 0) frozenTicks++;
-      for (const bullet of sim.bullets) if (bullet.owner === 'b' && !seen.has(bullet.id)) { seen.add(bullet.id); rivalShots++; }
+      const frozen = (player(sim, 'b').fx?.frozen ?? 0) > 0;
+      if (frozen && first < 0) first = t;
+      if (first >= 0) {
+        ticksSince++;
+        if (frozen) frozenTicks++;
+      }
+      for (const bullet of sim.bullets) if (bullet.owner === 'b' && !seen.has(bullet.id)) {
+        seen.add(bullet.id);
+        if (first >= 0) rivalShots++;
+      }
     }
-    expect(frozenTicks).toBeGreaterThan(0);
-    expect(frozenTicks).toBeLessThan(240);
-    expect(rivalShots).toBeGreaterThan(0);
+    return { first, frozenTicks, ticksSince, rivalShots, over: sim.over };
+  };
+  it('a wet, icy build that hits every second cannot keep the rival from shooting for good', () => {
+    const run = lock(900);
+    expect(run.over).toBe(false);
+    expect(run.first).toBeGreaterThanOrEqual(0);
+    // Frozen for FREEZE_TICKS + 15, then out of reach for THAW_TICKS: well under half the time (the lock was 100%).
+    expect(run.frozenTicks / run.ticksSince).toBeLessThan((FREEZE_TICKS + 15) / (FREEZE_TICKS + 15 + THAW_TICKS) + 0.05);
+    // And the frozen duelist gets shots off in between.
+    expect(run.rivalShots).toBeGreaterThan(8);
   });
 });
 
@@ -55,6 +71,19 @@ describe('one hit on a duelist', () => {
 });
 
 describe('burn and poison against a come-back from the dead', () => {
+  it('a come-back wipes what was due on the same tick: no leftover poison hurts the revived duelist', () => {
+    const sim = duel({}, { revive: 1 });
+    const b = player(sim, 'b');
+    b.hp = 1;
+    // Burn and poison both fall due on the first tick; the burn (the first to be counted) kills, and the
+    // poison, due on that same tick, would then hit the revived duelist.
+    b.dot = 0.5;
+    b.fx = { burn: BURN_EVERY, poison: POISON_EVERY, poisonN: 4 };
+    run(sim, 1);
+    expect(b.revived).toBe(true);
+    expect(b.hp).toBe(REVIVE_HP);
+    expect(b.dot ?? 0).toBe(0);
+  });
   it('a duelist who would burn to death comes back instead, clean of the burn', () => {
     const sim = duel({}, { revive: 1 });
     const b = player(sim, 'b');

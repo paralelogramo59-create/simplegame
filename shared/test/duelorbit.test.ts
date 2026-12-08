@@ -32,15 +32,20 @@ describe('circling bodies in a duel', () => {
     expect(player(sim, 'b').hp).toBe(player(sim, 'b').stats.maxHp);
   });
 
-  it('never hurt their owner, and a hit comes at most once every ORBIT_REPEAT ticks', () => {
-    const sim = duel(withOrbit(3, { iframes: 0 }));
-    // Park the rival inside the ring, where a body passes it again and again.
-    Object.assign(player(sim, 'b'), { x: player(sim, 'a').x + 22, y: player(sim, 'a').y });
-    const maxHp = player(sim, 'b').stats.maxHp;
-    step(sim, ORBIT_REPEAT * 6);
-    const taken = maxHp - player(sim, 'b').hp;
-    expect(taken).toBeGreaterThan(0);
-    expect(taken).toBeLessThanOrEqual(6 * 1.5);
+  it('never hurt their owner, and go for the rival at most once every ORBIT_REPEAT ticks', () => {
+    const sim = duel(withOrbit(3));
+    // Park the rival on the ring, where a body passes it again and again.
+    Object.assign(player(sim, 'b'), { x: player(sim, 'a').x + 20, y: player(sim, 'a').y });
+    // The rival's own invulnerability (about 30 ticks) would hide the pace of the bodies, so count their tries:
+    // a body that goes for the rival leaves its cooldown at full on that very tick.
+    let tries = 0;
+    for (let i = 0; i < ORBIT_REPEAT * 6; i++) {
+      step(sim);
+      if (player(sim, 'b').fx?.orb === ORBIT_REPEAT) tries++;
+    }
+    expect(tries).toBeGreaterThan(2);
+    expect(tries).toBeLessThanOrEqual(6);
+    expect(player(sim, 'b').hp).toBeLessThan(player(sim, 'b').stats.maxHp);
     expect(player(sim, 'a').hp).toBe(player(sim, 'a').stats.maxHp);
   });
 

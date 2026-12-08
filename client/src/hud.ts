@@ -6,6 +6,17 @@ export function priceShown(stats: Stats, pick: { price?: number; pay?: 'coin' | 
   return pick.pay === 'heart' ? { amount: pick.price, pay: 'heart' } : { amount: priceOf(stats, pick.price), pay: 'coin' };
 }
 
+/** The gap between two hearts in a row (world px), and the width a row of them may take before it runs into the score or the boss frame. */
+export const HEART_STEP = 14;
+const HEART_WIDTH = 12;
+const HEART_ROW = 84;
+
+/** The gap between hearts when a row holds `total` of them (red and blue): the usual one, closing up so a long row still fits. */
+export function heartStep(total: number): number {
+  const fit = total > 1 ? Math.floor((HEART_ROW - HEART_WIDTH) / (total - 1)) : HEART_STEP;
+  return Math.max(6, Math.min(HEART_STEP, fit));
+}
+
 export interface MinimapCell {
   gx: number;
   gy: number;

@@ -28,8 +28,12 @@ export const POISON_MAX = 4;
 export const ICE_TICKS = 90;
 export const ICE_HITS = 3;
 export const FREEZE_TICKS = 45;
-/** After a freeze ends, a body cannot be frozen again for this long (or a wet, icy build would never let a duelist shoot again). */
-export const THAW_TICKS = 60;
+/**
+ * After a freeze ends (or is broken), a body cannot be frozen again for this long; and a body that is
+ * still frozen is not frozen for longer. Without both, a wet, icy build landing a hit every second
+ * would keep a duelist from ever shooting again.
+ */
+export const THAW_TICKS = 90;
 export const SHOCK_TICKS = 24;
 export const WET_TICKS = 150;
 export const OIL_TICKS = 180;
@@ -117,29 +121,40 @@ export function prepareHit(
 
   let dmg = damage;
   let name: string | undefined;
+  type Eff = () => void;
+  let react: Eff | undefined;
+  const ready = (fx.react ?? 0) <= 0;
   if ((fx.mark ?? 0) > 0) {
     dmg *= MARK_BONUS;
     if (extra.crit) {
       dmg *= 1.5;
-      name = REACTION.bullseye;
+      // The damage is always there; its name shows at most once per cooldown, like any reaction.
+      if (ready) {
+        name = REACTION.bullseye;
+        react = () => {};
+      }
     }
   }
   const inc = new Set<Element>(els);
   const wet = (fx.wet ?? 0) > 0, oiled = (fx.oil ?? 0) > 0, burning = (fx.burn ?? 0) > 0;
   const iced = (fx.ice ?? 0) > 0, frozen = (fx.frozen ?? 0) > 0, poisoned = (fx.poison ?? 0) > 0;
   const wetIn = wet || inc.has('wet'), oilIn = oiled || inc.has('oil');
-  type Eff = () => void;
-  /** Freezes the body for at least `ticks`, unless it cannot be (a boss, or one that has only just thawed). */
+  /** Whether a freeze would take: not a boss, not already frozen, not just thawed. */
+  const canFreeze = (): boolean => !opts.boss && (fx.frozen ?? 0) <= 0 && (fx.thaw ?? 0) <= 0;
   const freeze = (ticks: number): void => {
-    if (!opts.boss && (fx.thaw ?? 0) <= 0) fx.frozen = Math.max(fx.frozen ?? 0, ticks);
+    if (canFreeze()) fx.frozen = ticks;
   };
-  let react: Eff | undefined;
-  if ((fx.react ?? 0) <= 0) {
+  /** Breaks a freeze: the body is out of it, and cannot be frozen again for a while. */
+  const unfreeze = (): void => {
+    if ((fx.frozen ?? 0) > 0) fx.thaw = THAW_TICKS;
+    fx.frozen = 0;
+  };
+  if (ready) {
     if (inc.has('shock') && wetIn) {
       name = REACTION.shortCircuit;
       dmg *= 2.5;
       react = () => { freeze(15); fx.wet = 0; inc.delete('wet'); };
-    } else if (inc.has('ice') && wetIn) {
+    } else if (inc.has('ice') && wetIn && canFreeze()) {
       name = REACTION.deepFreeze;
       react = () => { freeze(FREEZE_TICKS + 15); fx.wet = 0; inc.delete('wet'); };
     } else if (inc.has('fire') && oilIn) {
@@ -161,11 +176,11 @@ export function prepareHit(
       react = () => { fx.wet = 0; fx.oil = 0; inc.delete('wet'); inc.delete('oil'); };
     } else if (inc.has('fire') && (iced || frozen || inc.has('ice')) || inc.has('ice') && burning) {
       name = REACTION.thermalShock;
-      react = () => { fx.burn = 0; fx.blaze = false; fx.ice = 0; fx.frozen = 0; inc.delete('fire'); inc.delete('ice'); };
+      react = () => { fx.burn = 0; fx.blaze = false; fx.ice = 0; unfreeze(); inc.delete('fire'); inc.delete('ice'); };
     } else if (frozen && (extra.via === 'blast' || dmg >= 2.2)) {
       name = REACTION.shatter;
       dmg *= 2;
-      react = () => { fx.frozen = 0; fx.ice = 0; };
+      react = () => { unfreeze(); fx.ice = 0; };
     }
   }
 
@@ -220,6 +235,7 @@ export function strikeEnemy(state: RoomState, e: Enemy, damage: number, stats: S
   const prepared = prepareHit(e, (e.fx ??= {}), damage, stats, extra, { boss: isBoss(e.kind), events: state.events });
   e.hp -= prepared.damage;
   prepared.commit();
+  if (extra.crit) state.events?.push({ t: 'crit', x: e.x, y: e.y });
   return prepared.damage;
 }
 

@@ -33,10 +33,10 @@ import {
   type Input,
   type ItemId,
   RUSH_LEVELS, heartsLost, familyTrios, newCombos, SYNERGY_BY_ID } from '@simplegame/shared';
-import { minimapAlpha, minimapCells, minimapLinks, priceShown } from '../hud';
+import { HEART_STEP, minimapAlpha, minimapCells, minimapLinks, priceShown } from '../hud';
 import { PickupFeed } from '../ui/pickup';
 import { Mochila } from '../ui/mochila';
-import { BossFrame, CoinPill, ItemStrip, drawMinimap, makeArmorHearts, syncArmorRow } from '../ui/hudKit';
+import { BossFrame, CoinPill, ItemStrip, drawMinimap, layoutHearts, makeArmorHearts, syncArmorRow } from '../ui/hudKit';
 import { itemCard, priceTag } from '../ui/itemCard';
 import { titleCard } from '../ui/title';
 import { backpackIcon, bigButton, labelButton } from '../ui/skin';
@@ -975,7 +975,9 @@ export class GameScene extends Phaser.Scene {
       const left = hp - i * 2;
       heart.setFrame(left >= 2 ? FRAME.heartFull : left === 1 ? FRAME.heartHalf : FRAME.heartEmpty);
     });
-    syncArmorRow(this, (o) => this.toWorld(o), this.armorHearts, armor, count, (slot) => ROOM_OFFSET_X + 3 + slot * 14);
+    const at = (slot: number, step: number) => ROOM_OFFSET_X + 3 + slot * step;
+    syncArmorRow(this, (o) => this.toWorld(o), this.armorHearts, armor, count, (slot) => at(slot, HEART_STEP));
+    layoutHearts(this.hearts, this.armorHearts, at);
   }
 
   /** Feet on the floor at the bottom of the collision circle; deeper rows draw in front. */

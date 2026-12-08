@@ -216,9 +216,13 @@ export interface DressView {
   offers: readonly { x: number; y: number; price?: number; pay?: string }[];
 }
 
+/** How often the flames are redrawn, in ms. */
+const FLAME_MS = 80;
+
 export class RoomDress {
   private objects: Phaser.GameObjects.GameObject[] = [];
   private flames: Gfx;
+  private flameFrame = -1;
   private torches: { x: number; big: boolean; glow: Phaser.GameObjects.Image; phase: number }[] = [];
   private candles: { g: Gfx; glow: Phaser.GameObjects.Image; phase: number; x: number; y: number }[] = [];
   private ambient: { glow: Phaser.GameObjects.Image; alpha: number; phase: number }[] = [];
@@ -302,20 +306,29 @@ export class RoomDress {
   }
 
   update(time: number, v: DressView): void {
+    // The flames are redrawn a dozen times a second, not every frame: a pixel flame needs no more, and
+    // every redraw is a few hundred rectangles on a phone. The glows breathe every frame (it costs nothing).
+    const frame = Math.floor(time / FLAME_MS);
+    const redraw = frame !== this.flameFrame;
+    this.flameFrame = frame;
     const fx = this.flames;
-    fx.clear();
-    fx.setPosition(this.ox, 0);
+    if (redraw) {
+      fx.clear();
+      fx.setPosition(this.ox, 0);
+    }
     for (const t of this.torches) {
-      drawTorch(fx, this.plan.light, t.x, t.big, time, t.phase);
+      if (redraw) drawTorch(fx, this.plan.light, t.x, t.big, time, t.phase);
       t.glow.setAlpha((t.big ? 0.38 : 0.32) + 0.07 * Math.sin(time / 110 + t.phase) + 0.04 * Math.sin(time / 37 + t.phase * 2));
     }
     for (const c of this.candles) {
       const flick = Math.sin(time / 70 + c.phase) + Math.sin(time / 31 + c.phase * 3);
-      c.g.clear();
-      c.g.setPosition(this.ox, 0);
-      px(c.g, 0xf0e6c8, c.x - 1, c.y - 3, 2, 4);
-      px(c.g, 0xb8ac8e, c.x - 1, c.y, 2, 1);
-      flame(c.g, this.plan.light, c.x, c.y - 3, 2, 2 + (flick > 0.6 ? 1 : 0));
+      if (redraw) {
+        c.g.clear();
+        c.g.setPosition(this.ox, 0);
+        px(c.g, 0xf0e6c8, c.x - 1, c.y - 3, 2, 4);
+        px(c.g, 0xb8ac8e, c.x - 1, c.y, 2, 1);
+        flame(c.g, this.plan.light, c.x, c.y - 3, 2, 2 + (flick > 0.6 ? 1 : 0));
+      }
       c.glow.setAlpha(0.28 + 0.07 * flick);
     }
     for (const a of this.ambient) a.glow.setAlpha(a.alpha + 0.05 * Math.sin(time / 600 + a.phase));

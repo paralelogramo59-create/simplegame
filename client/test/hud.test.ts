@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { DEFAULT_STATS, SHOP_ITEM_PRICE, computeStats, createFloor, enterRoom } from '@simplegame/shared';
-import { minimapAlpha, minimapCells, minimapLinks, priceShown } from '../src/hud';
+import { HEART_STEP, heartStep, minimapAlpha, minimapCells, minimapLinks, priceShown } from '../src/hud';
 
 describe('minimapCells', () => {
   it('shows the start room and its neighbours on a new floor', () => {
@@ -75,5 +75,20 @@ describe('priceShown', () => {
   });
   it('never takes a discount off a price paid in hearts', () => {
     expect(priceShown(cheap, { price: 2, pay: 'heart' })).toEqual({ amount: 2, pay: 'heart' });
+  });
+});
+
+describe('heartStep', () => {
+  it('keeps the usual gap for a short row and closes up for a long one', () => {
+    for (const total of [1, 3, 6]) expect(heartStep(total)).toBe(HEART_STEP);
+    expect(heartStep(7)).toBeLessThan(HEART_STEP);
+    expect(heartStep(10)).toBeLessThan(heartStep(7));
+  });
+  it('fits the most hearts a build can carry (six red and four blue) in the room the score leaves', () => {
+    const total = 10;
+    expect((total - 1) * heartStep(total) + 12).toBeLessThanOrEqual(84);
+  });
+  it('never closes up so far that the hearts pile on each other', () => {
+    expect(heartStep(40)).toBeGreaterThanOrEqual(6);
   });
 });

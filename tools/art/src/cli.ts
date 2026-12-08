@@ -6,6 +6,8 @@
  *   ref <id>             reference strip: the asset's original frames x16 on grey -> art/raw/<id>-ref.png
  *   gen <id>...          Codex redraws each asset from its reference + the approved style -> art/raw/<id>.png
  *   process <id> [--stabilize]   slice, fit and (optionally) stabilise art/raw/<id>.png -> art/frames
+ *   draw <id>...         icons only, without Codex: the AI Horde (free, no account) draws each icon from its description, two candidates every -> art/raw/icons/<frame>.<n>.png
+ *   fit <id>...          icons only: clears the background of the candidate copied to art/raw/icons/<frame>.png and fits it into the square -> art/frames
  *   gif <id>             before/after animation -> art/raw/<id>.gif
  *   sheet                every frame in art/frames -> art/raw/contact-sheet.png
  */
@@ -17,11 +19,12 @@ import { shotFrame, type ShotLook } from '../../../client/src/shots.ts';
 import { blank, readPng, writePng, type Rgba } from './png.ts';
 import { packAtlas } from './pack.ts';
 import { sliceStrip, splitEven, visibleBounds, type Box } from './slice.ts';
-import { fitExact, fitFrames, fitIcon } from './fit.ts';
+import { fitExact, fitFrames, fitIcon, fitRawIcon } from './fit.ts';
 import { stabilize } from './stabilize.ts';
 import { removeBackground } from './background.ts';
 import { assetById, iconPrompt, stripPrompt, tilePrompt } from './assets.ts';
 import { generateImage } from './generate.ts';
+import { drawIcons } from './horde.ts';
 import { blit, contactSheet, writeGif } from './sheet.ts';
 import { fallbackIcon } from './fallbackIcons.ts';
 import type { ItemId } from '../../../shared/src/index.ts';
@@ -161,6 +164,9 @@ export function pack() {
 }
 
 const RAW = path.join(ROOT, 'art/raw');
+const ICONS = path.join(RAW, 'icons');
+/** Drawings the Horde makes of every icon; the best one is copied to art/raw/icons/<frame>.png. */
+const CANDIDATES = 2;
 const STYLE = path.join(ROOT, 'art/reference/approved-orc-run.png');
 const REF_SCALE = 16;
 const REF_GAP = 32;
@@ -192,6 +198,29 @@ function gen(...ids: string[]) {
     if (!fs.existsSync(refFile)) ref(id);
     generateImage(a.kind === 'tiles' ? tilePrompt(a) : stripPrompt(a), [refFile, STYLE], path.join(RAW, `${id}.png`));
     console.log(`generated ${id}`);
+  }
+}
+
+async function draw(...ids: string[]) {
+  const assets = ids.map(assetById);
+  if (assets.some((a) => a.kind !== 'icons')) throw new Error('draw is for icons only');
+  // All the batches go to the service together, so its volunteers work on them side by side.
+  await drawIcons(assets.flatMap((a) => a.frames.flatMap((frame, i) => Array.from({ length: CANDIDATES }, (_, k) => ({
+    name: `${frame}.${k + 1}`, description: a.icons?.[i] ?? '', seed: 1000 * (k + 1) + i,
+  })))), ICONS);
+}
+
+/** Only an icon somebody looked at and copied to art/raw/icons/<frame>.png goes into the game. */
+function fit(...ids: string[]) {
+  for (const id of ids) {
+    const a = assetById(id);
+    const size = a.size ?? 64;
+    for (const frame of a.frames) {
+      const picked = path.join(ICONS, `${frame}.png`);
+      if (!fs.existsSync(picked)) throw new Error(`${id}: no pick for ${frame}: copy the best of its candidates to ${picked}`);
+      writePng(path.join(FRAMES_DIR, `${frame}.png`), fitRawIcon(readPng(picked), size));
+    }
+    console.log(`${id}: ${a.frames.length} icons of ${size}x${size}`);
   }
 }
 
@@ -278,12 +307,12 @@ function compare(...ids: string[]) {
   console.log(`compare.png ${out.width}x${out.height}`);
 }
 
-const commands: Record<string, (...args: string[]) => void> = { seed, fallbacks, pack, ref, gen, process: process_, gif, sheet, compare };
+const commands: Record<string, (...args: string[]) => void | Promise<void>> = { seed, fallbacks, pack, ref, gen, process: process_, draw, fit, gif, sheet, compare };
 const [command, ...args] = process.argv.slice(2);
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
   if (!commands[command]) {
     console.error(`commands: ${Object.keys(commands).join(', ')}`);
     process.exit(1);
   }
-  commands[command](...args);
+  await commands[command](...args);
 }

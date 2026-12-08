@@ -1,5 +1,6 @@
+import { removeChromaBackground } from './background';
 import { blank, type Rgba } from './png';
-import type { Box } from './slice';
+import { visibleBounds, type Box } from './slice';
 
 /** For icons and shots: one box scaled uniformly to fit a size x size square minus `margin`, centred. */
 export function fitIcon(img: Rgba, b: Box, size: number, margin: number): Rgba {
@@ -12,6 +13,31 @@ export function fitIcon(img: Rgba, b: Box, size: number, margin: number): Rgba {
   const x0 = Math.floor((size - ow) / 2);
   const y0 = Math.floor((size - oh) / 2);
   return fitExact(img, b, { width: size, height: size, visible: { x0, y0, x1: x0 + ow - 1, y1: y0 + oh - 1 } });
+}
+
+/** The dark of the outline the redrawn sprites have all around. */
+const OUTLINE = [24, 16, 22];
+
+/** The image with a one texel outline around its visible pixels. */
+function outlined(img: Rgba): Rgba {
+  const out: Rgba = { width: img.width, height: img.height, data: new Uint8Array(img.data) };
+  const solid = (x: number, y: number) => x >= 0 && y >= 0 && x < img.width && y < img.height && img.data[(y * img.width + x) * 4 + 3] > 0;
+  for (let y = 0; y < img.height; y++) {
+    for (let x = 0; x < img.width; x++) {
+      if (solid(x, y)) continue;
+      if ([-1, 0, 1].some((dy) => [-1, 0, 1].some((dx) => solid(x + dx, y + dy)))) out.data.set([...OUTLINE, 255], (y * img.width + x) * 4);
+    }
+  }
+  return out;
+}
+
+/**
+ * A generated icon on a flat green background: the background and the shadow on it are cleared,
+ * the object is fitted into a size x size square and gets the dark outline all the icons share.
+ */
+export function fitRawIcon(raw: Rgba, size: number): Rgba {
+  const img = removeChromaBackground(raw);
+  return outlined(fitIcon(img, visibleBounds([img]), size, size >= 64 ? 4 : 1));
 }
 
 /**

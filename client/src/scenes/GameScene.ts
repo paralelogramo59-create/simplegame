@@ -53,6 +53,8 @@ import { settings, withAutoAim } from '../settings';
 import { earned, unlock, type RunFacts } from '../achievements';
 import { artScale } from '../art';
 import { Plinth, RoomDress } from '../dressing';
+import { Callouts, OrbitView, StatusIcons } from '../mechanicsView';
+import { orbitColor, statusTint, statusesOf } from '../status';
 import { planRoom } from '../dressPlan';
 import { destroyShot, makeShot, placeShot, type ShotView } from '../shotView';
 import { shotLook } from '../shots';
@@ -124,6 +126,10 @@ export class GameScene extends Phaser.Scene {
   private roomView: Phaser.GameObjects.GameObject[] = [];
   /** The torches, rugs and folk of the room on screen. */
   private dress: RoomDress | null = null;
+  /** What the build's mechanics look like: statuses over monsters, circling bodies, words for reactions. */
+  private statusIcons!: StatusIcons;
+  private orbitView!: OrbitView;
+  private callouts!: Callouts;
   /** One per block of the shown room, in the same order: what is drawn and the crate health it shows. */
   private blockViews: { kind: BlockKind; hp?: number; img: Phaser.GameObjects.Image }[] = [];
   /** Whether the shown room's traps were already off at the last frame (for the button feedback). */
@@ -288,6 +294,9 @@ export class GameScene extends Phaser.Scene {
     if (this.rush) titleCard(this, this.ui, VIEW_H / 2 - 40, 'Boss rush', RUSH_LEVELS[this.level].name);
     else titleCard(this, this.ui, VIEW_H / 2 - 40, `Fase ${this.phase}`, PHASE_NAME[this.phase]);
     this.chargeGlow = makeChargeGlow(this, this.world);
+    this.statusIcons = new StatusIcons(this, (o) => this.toWorld(o));
+    this.orbitView = new OrbitView(this, (o) => this.toWorld(o), ROOM_OFFSET_X);
+    this.callouts = new Callouts(this, this.world, this.ui, ROOM_OFFSET_X);
     this.reticle = makeReticle(this, this.world);
     this.bossFrame = new BossFrame(this, this.ui, BOSS_STAGE_MARKS);
     this.lastCharge = 0;
@@ -314,8 +323,17 @@ export class GameScene extends Phaser.Scene {
     const input = this.getInput();
     if (isMoving(input) || input.aimX !== 0 || input.aimY !== 0) this.sawInput = true;
     const ticks = this.stepper(delta);
-    for (let i = 0; i < ticks; i++) stepFloor(this.floor, input);
+    // The sim only records what happened (reactions, triggers, close calls) into an array the screen gives it.
+    for (let i = 0; i < ticks; i++) {
+      this.floor.room.events ??= [];
+      stepFloor(this.floor, input);
+    }
     this.sync(input);
+    const events = this.floor.room.events;
+    if (events && events.length > 0) {
+      this.callouts.show(events, this.floor.room.player.streak ?? 0, this.time.now);
+      events.length = 0;
+    }
     this.checkEnd();
   }
 
@@ -748,6 +766,7 @@ export class GameScene extends Phaser.Scene {
         body.shadow?.setScale(1).setAlpha(1);
       }
       this.enemyHp.set(e.id, e.hp);
+      const statuses = statusesOf(e.fx);
       const flash = this.flashes.get(e.id) ?? 0;
       if (flash > 0) {
         body.sprite.setTint(0xffffff).setTintMode(Phaser.TintModes.FILL);
@@ -758,10 +777,19 @@ export class GameScene extends Phaser.Scene {
         else body.sprite.setTint(0xff6060).setTintMode(Phaser.TintModes.MULTIPLY);
       } else if (windingUp) {
         body.sprite.setTint(0xff6060).setTintMode(Phaser.TintModes.MULTIPLY);
+      } else if (statusTint(statuses) !== undefined) {
+        body.sprite.setTint(statusTint(statuses)!).setTintMode(Phaser.TintModes.MULTIPLY);
       } else {
         body.sprite.clearTint();
       }
+      // A frozen monster stands still in its frame.
+      const anims = (body.sprite as Phaser.GameObjects.Sprite).anims;
+      const frozen = statuses[0] === 'frozen';
+      if (frozen && !anims.isPaused) anims.pause();
+      else if (!frozen && anims.isPaused) anims.resume();
+      this.statusIcons.show(e.id, ROOM_OFFSET_X + e.x, body.sprite.y - body.sprite.displayHeight, statuses, this.time.now);
     }
+    this.orbitView.update(s.tick, p, p.hp > 0 ? f.stats.orbit : 0, orbitColor(f.stats));
     for (const b of s.bullets) {
       live.add(b.id);
       const body = this.bodyFor(b.id, () => {
@@ -853,6 +881,7 @@ export class GameScene extends Phaser.Scene {
       this.enemyHp.delete(id);
       this.flashes.delete(id);
     }
+    this.statusIcons.keepOnly(live);
   }
 
   /** The floor so far in the top-right corner: linked rooms, a picture on the special ones, the player's room ringed. */

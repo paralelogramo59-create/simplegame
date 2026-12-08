@@ -12,7 +12,7 @@ export type SoundName =
   | 'shoot' | 'enemyShoot' | 'hit' | 'enemyDie' | 'hurt' | 'pickup' | 'heart'
   | 'door' | 'bossBurst' | 'dash' | 'beep' | 'go' | 'win' | 'lose' | 'click'
   | 'enrage' | 'shield' | 'slam' | 'splat' | 'crack' | 'zap' | 'boom' | 'flame' | 'charged' | 'clang'
-  | 'coin' | 'buy' | 'clear' | 'bossDie' | 'stage' | 'warn';
+  | 'coin' | 'buy' | 'clear' | 'bossDie' | 'stage' | 'warn' | 'react' | 'fizzle';
 
 const C5 = 523.25, E5 = 659.26, G5 = 783.99, C6 = 1046.5, E6 = 1318.5, G6 = 1568, C7 = 2093;
 
@@ -121,6 +121,16 @@ export const SOUNDS: Record<SoundName, Tone[]> = {
   warn: [
     { wave: 'triangle', from: 220, to: 160, dur: 0.11, vol: 0.1 },
     { wave: 'triangle', from: 262, to: 190, dur: 0.14, vol: 0.1, delay: 0.13 },
+  ],
+  /** Two elements react (or a trigger goes off): a bright two-note chime. */
+  react: [
+    { wave: 'triangle', from: E6, to: E6, dur: 0.07, vol: 0.1, rev: 0.3 },
+    { wave: 'triangle', from: G6, to: C7, dur: 0.16, vol: 0.1, delay: 0.06, rev: 0.4 },
+  ],
+  /** A reaction that works against the build: a sour slide down. */
+  fizzle: [
+    { wave: 'sawtooth', from: 520, to: 160, dur: 0.22, vol: 0.09, filter: 'lowpass', cut: [2400, 500] },
+    { wave: 'noise', from: 2000, to: 400, dur: 0.15, vol: 0.06, filter: 'bandpass', q: 1 },
   ],
   /** A boss's third stage: a two-step siren over a heavy hit. */
   stage: [

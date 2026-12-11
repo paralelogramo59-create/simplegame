@@ -89,7 +89,7 @@ const anim = (prefix: string) => [0, 1, 2, 3].map((i) => prefix + i);
 /** The floor spike trap, from flat holes (f0) to fully up (f3). */
 export const SPIKE_FRAMES = anim('floor_spikes_anim_f');
 
-/** What each floor obstacle looks like. Spikes stand fully up. */
+/** What each floor obstacle looks like. Spikes stand fully up; `tile_*` entries are procedural 16×16 textures (mapArt.ts). */
 export const BLOCK_FRAME: Record<BlockKind, string> = {
   rock: 'rock',
   crate: 'crate',
@@ -99,7 +99,17 @@ export const BLOCK_FRAME: Record<BlockKind, string> = {
   turret: 'dart_trap',
   button: 'button_red_up',
   chest: 'chest_full_open_anim_f0',
+  barrel: 'tile_barrel',
+  water: 'tile_water',
+  oil: 'tile_oil',
+  web: 'tile_web',
+  vent: 'tile_vent_0',
+  rune: 'tile_rune',
+  totem: 'tile_totem',
 };
+
+/** Procedural 16×16 world-pixel textures (drawn at scale 1 instead of from the 4× sprite atlas). */
+export const isCustomTile = (frame: string): boolean => frame.startsWith('tile_');
 
 /** A coin on the floor (0x72's first coin frame). */
 export const COIN_FRAME = 'coin_anim_f0';

@@ -50,9 +50,10 @@ import {
   TILE,
   TRAIL_RADIUS,
   TRAIL_TTL,
+  WEB_SLOW,
   isBoss,
 } from './constants';
-import { clearLine, flowField, pushOut, walkObstacles, waypoint } from './blocks';
+import { clearLine, flowField, onWeb, pushOut, walkObstacles, waypoint, type BrokenBlock } from './blocks';
 import { grazed, grazeReach } from './floorperks';
 import { BOSS_SCRIPTS } from './bosses';
 import { runBoss } from './bossScript';
@@ -76,8 +77,9 @@ export function navFor(state: RoomState): Nav | null {
   return obstacles.length > 0 ? { field: flowField(state.blocks, state.player), obstacles } : null;
 }
 
-export function actEnemies(state: RoomState, nav: Nav | null): void {
+export function actEnemies(state: RoomState, nav: Nav | null): BrokenBlock[] {
   const p = state.player;
+  const broken: BrokenBlock[] = [];
   for (const e of state.enemies) {
     const fx = e.fx;
     // A frozen monster does nothing; a frightened one runs from the player and does not attack.
@@ -87,13 +89,51 @@ export function actEnemies(state: RoomState, nav: Nav | null): void {
       continue;
     }
     const x0 = e.x, y0 = e.y;
-    actOne(state, e, nav);
-    // Slowed by ice: a monster covers half the ground it meant to.
-    if (fx && (fx.ice ?? 0) > 0) {
-      e.x = x0 + (e.x - x0) * ICE_SLOW;
-      e.y = y0 + (e.y - y0) * ICE_SLOW;
+    actOne(state, e, nav, broken);
+    // Speed modifiers: ice, cobwebs (ground only), and swift champions.
+    let scale = 1;
+    if (fx && (fx.ice ?? 0) > 0) scale *= ICE_SLOW;
+    if (e.kind !== 'bat' && !e.air && onWeb(state.blocks, e.x, e.y)) scale *= WEB_SLOW;
+    if (e.elite === 'swift') scale *= 1.3;
+    if (scale < 1) {
+      e.x = x0 + (e.x - x0) * scale;
+      e.y = y0 + (e.y - y0) * scale;
+    } else if (scale > 1 && (e.x !== x0 || e.y !== y0)) {
+      moveBody(e, (e.x - x0) * (scale - 1), (e.y - y0) * (scale - 1), radiusOf(e), e.kind === 'bat' || e.air ? [] : nav?.obstacles);
+    }
+    // Periodic champion traits (fire leaves embers; shock fires an aimed bolt).
+    if (e.elite && !e.air) {
+      e.eliteCd = (e.eliteCd ?? (e.elite === 'fire' ? 45 : 75)) - 1;
+      if (e.eliteCd <= 0) {
+        if (e.elite === 'fire') {
+          e.eliteCd = 45;
+          if (Math.hypot(e.x - x0, e.y - y0) > 0.2) {
+            state.hazards.push({ id: state.nextId++, kind: 'trail', x: e.x, y: e.y, radius: 6, warn: 0, ttl: 75, damage: 1 });
+          }
+        } else if (e.elite === 'shock') {
+          e.eliteCd = 90;
+          const b = enemyShot(state, e, Math.atan2(p.y - e.y, p.x - e.x), ENEMY_SHOT_SPEED * 1.05);
+          b.look = 'gold';
+        }
+      }
     }
   }
+  return broken;
+}
+
+/** Checks if a dashing charger/wogol slammed into a cracked rock or explosive barrel and breaks it. */
+function smashFront(state: RoomState, e: Enemy, broken: BrokenBlock[]): void {
+  const reach = radiusOf(e) + 4;
+  const col = Math.floor((e.x + e.vx * reach) / TILE);
+  const row = Math.floor((e.y + e.vy * reach) / TILE);
+  const b = state.blocks.find((blk) => blk.col === col && blk.row === row && (blk.kind === 'barrel' || (blk.kind === 'rock' && blk.cracked)));
+  if (!b) return;
+  const prev = b.kind;
+  const cracked = b.cracked;
+  b.kind = 'debris';
+  delete b.hp;
+  delete b.cracked;
+  broken.push({ col: b.col, row: b.row, kind: prev, ...(cracked ? { cracked: true } : {}) });
 }
 
 /** How much of its move a slowed monster keeps. */
@@ -107,12 +147,12 @@ function flee(e: Enemy, from: { x: number; y: number }, nav: Nav | null): void {
   moveBody(e, (dx / d) * step, (dy / d) * step, radiusOf(e), nav?.obstacles ?? []);
 }
 
-function actOne(state: RoomState, e: Enemy, nav: Nav | null): void {
+function actOne(state: RoomState, e: Enemy, nav: Nav | null, broken: BrokenBlock[]): void {
   {
     if (e.kind === 'chaser') chase(state, e, ENEMY.chaser.speed, nav);
     else if (e.kind === 'bat') flutter(state, e);
     else if (e.kind === 'shooter') shoot(state, e);
-    else if (e.kind === 'charger') charge(state, e, nav);
+    else if (e.kind === 'charger') charge(state, e, nav, broken);
     else if (e.kind === 'skeleton') skeleton(state, e, nav);
     else if (e.kind === 'tinyZombie' || e.kind === 'pumpkin' || e.kind === 'tinySlug') chase(state, e, ENEMY[e.kind].speed, nav);
     else if (e.kind === 'slug') slug(state, e, nav);
@@ -121,7 +161,7 @@ function actOne(state: RoomState, e: Enemy, nav: Nav | null): void {
     else if (e.kind === 'mud') mud(state, e, nav);
     else if (e.kind === 'shaman') shaman(state, e, nav);
     else if (e.kind === 'chort') chort(state, e, nav);
-    else if (e.kind === 'wogol') wogol(state, e, nav);
+    else if (e.kind === 'wogol') wogol(state, e, nav, broken);
     else if (e.kind === 'doc') doc(state, e);
     else if (e.kind === 'escriba') shoot(state, e);
     else if (e.kind === 'traca') chase(state, e, ENEMY.traca.speed, nav);
@@ -198,7 +238,7 @@ export function farther(nav: Nav, a: Enemy, b: Enemy): number {
  * Phase 0 rests; phase 1 winds up, aimed at where the player was when it began;
  * phase 2 dashes along that line until the dash ends or it hits a wall.
  */
-export function charge(state: RoomState, e: Enemy, nav: Nav | null): void {
+export function charge(state: RoomState, e: Enemy, nav: Nav | null, broken?: BrokenBlock[]): void {
   if (e.phase === 0) {
     if (--e.timer > 0) return;
     const p = state.player;
@@ -217,6 +257,7 @@ export function charge(state: RoomState, e: Enemy, nav: Nav | null): void {
     return;
   }
   const hitWall = dash(e, ENEMY.charger.speed * DT, nav);
+  if (hitWall && broken) smashFront(state, e, broken);
   if (--e.timer <= 0 || hitWall) {
     e.phase = 0;
     e.timer = CHARGER_REST;
@@ -397,7 +438,7 @@ export function chort(state: RoomState, e: Enemy, nav: Nav | null): void {
  * between; phase 1 winds up (aimed along that axis); phase 2 rushes until it hits something
  * or WOGOL_RUSH ticks pass; phase 3 rests.
  */
-export function wogol(state: RoomState, e: Enemy, nav: Nav | null): void {
+export function wogol(state: RoomState, e: Enemy, nav: Nav | null, broken?: BrokenBlock[]): void {
   const p = state.player;
   if (e.phase === 0) {
     const sameRow = Math.abs(p.y - e.y) < WOGOL_LANE, sameCol = Math.abs(p.x - e.x) < WOGOL_LANE;
@@ -417,6 +458,7 @@ export function wogol(state: RoomState, e: Enemy, nav: Nav | null): void {
   }
   if (e.phase === 2) {
     const blocked = dash(e, WOGOL_SPEED * DT, nav);
+    if (blocked && broken) smashFront(state, e, broken);
     if (--e.timer <= 0 || blocked) {
       e.phase = 3;
       e.timer = WOGOL_REST;

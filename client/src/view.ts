@@ -5,15 +5,48 @@ export const ZOOM = 4;
 export const VIEW_W = WORLD_W * ZOOM;
 export const VIEW_H = WORLD_H * ZOOM;
 
-export const UI_FONT = '"Trebuchet MS", Verdana, sans-serif';
+export const DISPLAY_FONT = '"Pixelify Sans", "Chakra Petch", "Trebuchet MS", Verdana, sans-serif';
+export const BODY_FONT = '"Chakra Petch", "Trebuchet MS", Verdana, sans-serif';
+export const UI_FONT = BODY_FONT;
 
-export const uiText = (size: number, color = '#ffe08a') => ({
-  fontFamily: UI_FONT,
-  fontStyle: 'bold',
+/**
+ * Primary UI text helper: big display titles (>= 34px) use semi-bold Pixelify Sans for chunky
+ * dungeon-roguelike character, while buttons, chips and HUD labels (< 34px) use crisp bold
+ * Chakra Petch so every letter (especially C/O/ç/ã) stays razor-sharp at compact sizes.
+ */
+export const uiText = (size: number, color = '#ffe394') => {
+  const display = size >= 34;
+  return {
+    fontFamily: display ? DISPLAY_FONT : BODY_FONT,
+    fontStyle: display ? '600' : 'bold',
+    fontSize: `${size}px`,
+    color,
+    stroke: '#16101c',
+    strokeThickness: Math.max(3, Math.round(size / (display ? 9 : 8))),
+    shadow: { offsetX: 0, offsetY: 2, color: '#120c18', blur: 0, stroke: true, fill: true },
+  };
+};
+
+/** Clean, highly legible body copy for descriptions, help cards and multi-line text. */
+export const bodyText = (size: number, color = '#e6ddd2') => ({
+  fontFamily: BODY_FONT,
+  fontStyle: '600',
   fontSize: `${size}px`,
   color,
-  stroke: '#1b1420',
-  strokeThickness: Math.max(4, Math.round(size / 6)),
+  stroke: '#16101c',
+  strokeThickness: 2,
+  shadow: { offsetX: 0, offsetY: 1, color: '#120c18', blur: 0, stroke: false, fill: true },
+});
+
+/** Italic flavour line (item quips, jokes, hints). */
+export const italicText = (size: number, color = '#d4c8ba') => ({
+  fontFamily: BODY_FONT,
+  fontStyle: 'italic 500',
+  fontSize: `${size}px`,
+  color,
+  stroke: '#16101c',
+  strokeThickness: 2,
+  shadow: { offsetX: 0, offsetY: 1, color: '#120c18', blur: 0, stroke: false, fill: true },
 });
 
 /** Where the room sits in the world (world px) and its size in 16 px tiles. */

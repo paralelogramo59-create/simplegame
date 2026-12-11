@@ -1,18 +1,18 @@
-import { ROOM_COLS, ROOM_H, ROOM_ROWS, ROOM_W, SPIKE_PERIOD, SPIKE_UP, SPIKE_WARN, TILE, TURRET_PERIOD, TURRET_WARN } from './constants';
+import { ROOM_COLS, ROOM_H, ROOM_ROWS, ROOM_W, SPIKE_PERIOD, SPIKE_UP, SPIKE_WARN, TILE, TOTEM_AURA, TURRET_PERIOD, TURRET_WARN } from './constants';
 import type { Block, BlockKind, Obstacle } from './types';
 
-/** Rocks, crates, pits, dart traps and chests stop anyone walking. */
+/** Rocks, crates, pits, dart traps, chests, explosive barrels and warding totems stop anyone walking. */
 export function blocksWalk(kind: BlockKind): boolean {
-  return kind === 'rock' || kind === 'crate' || kind === 'pit' || kind === 'turret' || kind === 'chest';
+  return kind === 'rock' || kind === 'crate' || kind === 'pit' || kind === 'turret' || kind === 'chest' || kind === 'barrel' || kind === 'totem';
 }
 
-/** Rocks, crates, dart traps and chests stop shots; shots fly over pits. */
+/** Everything solid except pits stops shots; shots fly over pits and floor tiles (water, oil, web, vent, rune). */
 export function blocksShots(kind: BlockKind): boolean {
-  return kind === 'rock' || kind === 'crate' || kind === 'turret' || kind === 'chest';
+  return kind === 'rock' || kind === 'crate' || kind === 'turret' || kind === 'chest' || kind === 'barrel' || kind === 'totem';
 }
 
 /**
- * How far up a spike tile is: 0 flat, 1 and 2 rising (the warning), 3 up (it hurts).
+ * How far up a spike tile or flame vent is: 0 flat/off, 1 and 2 warning, 3 active (it hurts).
  * Plain spikes are always up; rhythmic ones follow the beat; switched off, all lie flat.
  */
 export function spikeStage(tick: number, phase: 0 | 1 | undefined, off: boolean): 0 | 1 | 2 | 3 {
@@ -48,14 +48,49 @@ export function walkObstacles(blocks: Block[]): Obstacle[] {
   return blocks.filter((b) => blocksWalk(b.kind)).map(tileRect);
 }
 
+/** Returns the block of `kind` at the tile containing (x, y), if any. */
+export function onBlockKind(blocks: Block[], x: number, y: number, kind: BlockKind): Block | undefined {
+  const col = Math.floor(x / TILE), row = Math.floor(y / TILE);
+  return blocks.find((b) => b.kind === kind && b.col === col && b.row === row);
+}
+
 /** True when the point stands on a spikes tile that is up on this tick. */
 export function onSpikes(blocks: Block[], x: number, y: number, tick = 0, off = false): boolean {
   const col = Math.floor(x / TILE), row = Math.floor(y / TILE);
   return blocks.some((b) => b.kind === 'spikes' && b.col === col && b.row === row && spikeStage(tick, b.phase, off) === 3);
 }
 
+/** True when the point stands on a flame vent that is erupting on this tick. */
+export function onVent(blocks: Block[], x: number, y: number, tick = 0, off = false): boolean {
+  const col = Math.floor(x / TILE), row = Math.floor(y / TILE);
+  return blocks.some((b) => b.kind === 'vent' && b.col === col && b.row === row && spikeStage(tick, b.phase, off) === 3);
+}
+
+export const onWeb = (blocks: Block[], x: number, y: number): boolean => onBlockKind(blocks, x, y, 'web') !== undefined;
+export const onWater = (blocks: Block[], x: number, y: number): boolean => onBlockKind(blocks, x, y, 'water') !== undefined;
+export const onOil = (blocks: Block[], x: number, y: number): Block | undefined => onBlockKind(blocks, x, y, 'oil');
+export const onPit = (blocks: Block[], x: number, y: number): boolean => onBlockKind(blocks, x, y, 'pit') !== undefined;
+
+/** True when the room still has an unpressed trap shutoff button. */
+export function hasActiveButton(blocks: Block[], trapsOff?: boolean): boolean {
+  return !trapsOff && blocks.some((b) => b.kind === 'button');
+}
+
+/** True when an unbroken warding totem stands within TOTEM_AURA of (x, y). */
+export function totemShielded(blocks: Block[], x: number, y: number): boolean {
+  return blocks.some((b) => b.kind === 'totem' && Math.hypot(b.col * TILE + TILE / 2 - x, b.row * TILE + TILE / 2 - y) <= TOTEM_AURA);
+}
+
+/** Record of a block that broke or ignited, so the simulation can drop loot, chain blasts or spawn fire pools. */
+export interface BrokenBlock {
+  col: number;
+  row: number;
+  kind: BlockKind;
+  cracked?: boolean;
+}
+
 /**
- * The centre of the inside tile nearest to (x, y) with no block at all (ties: lower row,
+ * The centre of the inside tile nearest to (x, y) with no solid or hazard block (ties: lower row,
  * then lower column). Where a reward drops when the room centre is taken.
  */
 export function freeSpot(blocks: Block[], x: number, y: number): { x: number; y: number } {
@@ -63,7 +98,7 @@ export function freeSpot(blocks: Block[], x: number, y: number): { x: number; y:
   let bestDist = Infinity;
   for (let row = 1; row < ROOM_ROWS - 1; row++) {
     for (let col = 1; col < ROOM_COLS - 1; col++) {
-      if (blocks.some((b) => b.col === col && b.row === row)) continue;
+      if (blocks.some((b) => b.col === col && b.row === row && b.kind !== 'debris' && b.kind !== 'water' && b.kind !== 'web')) continue;
       const cx = col * TILE + TILE / 2, cy = row * TILE + TILE / 2;
       const d = Math.hypot(cx - x, cy - y);
       if (d < bestDist) {
@@ -75,25 +110,50 @@ export function freeSpot(blocks: Block[], x: number, y: number): { x: number; y:
   return best ?? { x, y };
 }
 
-/** A blast breaks the rocks and crates whose tile it reaches into debris; nothing else breaks. */
-export function blastBlocks(blocks: Block[], x: number, y: number, r: number): void {
+/** A blast breaks rocks, crates, barrels and totems, burns cobwebs and ignites oil within `r` px. */
+export function blastBlocks(blocks: Block[], x: number, y: number, r: number): BrokenBlock[] {
+  const broken: BrokenBlock[] = [];
   for (const b of blocks) {
-    if (b.kind !== 'rock' && b.kind !== 'crate') continue;
+    if (b.kind !== 'rock' && b.kind !== 'crate' && b.kind !== 'barrel' && b.kind !== 'totem' && b.kind !== 'web' && b.kind !== 'oil') continue;
     const nx = Math.max(b.col * TILE, Math.min(x, b.col * TILE + TILE));
     const ny = Math.max(b.row * TILE, Math.min(y, b.row * TILE + TILE));
     if (Math.hypot(nx - x, ny - y) > r) continue;
+    const prev = b.kind;
+    const cracked = b.cracked;
     b.kind = 'debris';
     delete b.hp;
+    delete b.cracked;
+    if (prev === 'web' || prev === 'oil') b.spent = true;
+    broken.push({ col: b.col, row: b.row, kind: prev, ...(cracked ? { cracked: true } : {}) });
   }
+  return broken;
 }
 
-/** A shot's damage on a block: a crate loses it and breaks into debris at 0; nothing else changes. */
-export function hitBlock(b: Block, damage: number): void {
-  if (b.kind !== 'crate') return;
+/** A shot's damage on a block: crates, barrels and totems lose hp and break into debris at 0. */
+export function hitBlock(b: Block, damage: number): BrokenBlock | null {
+  if (b.kind !== 'crate' && b.kind !== 'barrel' && b.kind !== 'totem') return null;
   b.hp = (b.hp ?? 0) - damage;
-  if (b.hp > 0) return;
+  if (b.hp > 0) return null;
+  const prev = b.kind;
   b.kind = 'debris';
   delete b.hp;
+  return { col: b.col, row: b.row, kind: prev };
+}
+
+/** Ignites an oil tile into spent scorched floor and returns a BrokenBlock so the sim spawns a burning pool. */
+export function igniteOilBlock(b: Block): BrokenBlock | null {
+  if (b.kind !== 'oil') return null;
+  b.kind = 'debris';
+  b.spent = true;
+  return { col: b.col, row: b.row, kind: 'oil' };
+}
+
+/** Burns away a cobweb tile into faint spent floor. */
+export function burnWebBlock(b: Block): boolean {
+  if (b.kind !== 'web') return false;
+  b.kind = 'debris';
+  b.spent = true;
+  return true;
 }
 
 /** Up, right, down, left: the fixed order every search and step choice uses. */

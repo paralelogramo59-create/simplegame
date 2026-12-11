@@ -66,6 +66,7 @@ const FLOOR_TONE: Partial<Record<RoomKind, [number, number, number]>> = {
   boss: [0.95, 0.78, 0.78],
   rush: [0.95, 0.78, 0.78],
   challenge: [1, 0.84, 0.84],
+  ambush: [1, 0.86, 0.76],
 };
 const VIGNETTE: Partial<Record<RoomKind, { color: number; alpha: number }>> = {
   item: { color: 0x120c04, alpha: 0.45 },
@@ -74,8 +75,9 @@ const VIGNETTE: Partial<Record<RoomKind, { color: number; alpha: number }>> = {
   boss: { color: 0x14040a, alpha: 0.7 },
   rush: { color: 0x14040a, alpha: 0.7 },
   challenge: { color: 0x14060a, alpha: 0.6 },
+  ambush: { color: 0x200a04, alpha: 0.62 },
 };
-const LIGHT: Partial<Record<RoomKind, number>> = { item: 0xffe08a, shop: 0xffc060, sacrifice: 0xff3030, boss: 0xff6a3d, rush: 0xff6a3d, challenge: 0xff6050 };
+const LIGHT: Partial<Record<RoomKind, number>> = { item: 0xffe08a, shop: 0xffc060, sacrifice: 0xff3030, boss: 0xff6a3d, rush: 0xff6a3d, challenge: 0xff6050, ambush: 0xff9248 };
 
 export function planRoom(look: RoomLook): DressPlan {
   const rng = createRng((look.seed ^ Math.imul(look.roomId + 1, 0x9e3779b9) ^ 0x2f6e2b1) >>> 0);
@@ -88,9 +90,10 @@ export function planRoom(look: RoomLook): DressPlan {
   if (kind === 'boss' || kind === 'rush') {
     for (const col of [3, 5, 9, 11]) props.push({ t: 'torch', x: wallX(col), big: true });
     for (const col of [4, 10]) props.push({ t: 'banner', x: wallX(col) });
-  } else if (kind === 'item' || kind === 'shop' || kind === 'sacrifice') {
-    for (const col of [3, 11]) props.push({ t: 'torch', x: wallX(col) });
+  } else if (kind === 'item' || kind === 'shop' || kind === 'sacrifice' || kind === 'ambush') {
+    for (const col of [3, 11]) props.push({ t: 'torch', x: wallX(col), ...(kind === 'ambush' ? { big: true } : {}) });
     if (kind === 'shop') props.push({ t: 'awning', x: ROOM_W / 2 - 48, w: 96 });
+    if (kind === 'ambush') for (const col of [4, 10]) props.push({ t: 'banner', x: wallX(col) });
   } else {
     const first = pick(WALL_COLS);
     const second = pick(WALL_COLS.filter((c) => Math.abs(c - first) >= 3));
@@ -119,6 +122,8 @@ export function planRoom(look: RoomLook): DressPlan {
       props.push({ t: 'candle', x: Math.round(at.x + Math.cos(a) * 42), y: Math.round(at.y + Math.sin(a) * 42) });
     }
     props.push({ t: 'imp', x: at.x + 58, y: at.y - 14 });
+  } else if (kind === 'ambush') {
+    props.push({ t: 'ring', x: ROOM_W / 2, y: ROOM_H / 2, r: 34, star: false });
   } else if (kind === 'boss' || kind === 'rush') {
     props.push({ t: 'ring', x: ROOM_W / 2, y: ROOM_H / 2, r: 42, star: false });
     for (const dir of look.doors) {

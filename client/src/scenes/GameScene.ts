@@ -6,7 +6,6 @@ import {
   isBoss,
   ROOM_W,
   BOT_LEVELS,
-  CHORT_HOP,
   createRushFloor,
   createDescentFloor,
   carryOf,
@@ -22,16 +21,17 @@ import {
   DOOR_TILE,
   ENEMY,
   ITEMS,
-  OGRE_AIR,
   PLAYER_RADIUS,
   SLAM_RADIUS,
   ROOM_COLS,
   ROOM_ROWS,
   TILE,
+  TOTEM_AURA,
   type Block,
   type BlockKind,
   type Carry,
   type Dir,
+  type EliteKind,
   type EnemyKind,
   type FloorState,
   type Input,
@@ -40,20 +40,23 @@ import {
 import { HEART_STEP, itemsLine, minimapAlpha, minimapCells, minimapLinks, priceShown } from '../hud';
 import { PickupFeed } from '../ui/pickup';
 import { Mochila } from '../ui/mochila';
-import { BossFrame, CoinPill, ItemStrip, drawMinimap, layoutHearts, makeArmorHearts, syncArmorRow } from '../ui/hudKit';
+import { ARMOR_HEART, BossFrame, CoinPill, ItemStrip, drawMinimap, layoutHearts, makeArmorHearts, syncArmorRow } from '../ui/hudKit';
+import { makeMapTextures } from '../mapArt';
+import { ENEMY_PROFILES, createAnimMemory, updateEnemyPose, type EnemyAnimMemory } from '../enemyAnim';
+import { spawnAfterimage, spawnAmbientMote, spawnEnemyDeath, spawnFootDust, spawnStageWave, spawnTeleportBurst } from '../enemyFx';
 import { itemCard, priceTag } from '../ui/itemCard';
 import { titleCard } from '../ui/title';
-import { backpackIcon, bigButton, labelButton } from '../ui/skin';
+import { PAL, backpackIcon, bigButton, labelButton } from '../ui/skin';
 import { resultCard } from '../ui/resultCard';
 import { play } from '../sfx';
-import { puff } from '../fx';
+import { impactSparks, muzzleFlash, puff, ringPulse } from '../fx';
 import { createTapConfirm } from '../match';
 import { BOSS_NAME, WINDUP_PHASE } from '../names';
 import { LEVEL_LABEL, readBotLevel, saveBotLevel } from '../botLevel';
 import { localStore } from '../record';
 import { formatTime, readBest, saveIfBest } from '../rush';
 import { ANIM, FRAME, ITEM_FRAME, TEX } from './BootScene';
-import { COIN_FRAME } from '../frames';
+import { COIN_FRAME, isCustomTile } from '../frames';
 import { settings, withAutoAim } from '../settings';
 import { earned, unlock, type RunFacts } from '../achievements';
 import { artScale } from '../art';
@@ -69,7 +72,7 @@ import { askToRotate } from '../orientation';
 import { roomTiles } from '../room';
 import { blockFrame, blockView } from '../blocks';
 import { makeChargeGlow, placeChargeGlow, showBeam } from '../beamView';
-import { damageLabel } from '../damageView';
+import { damagePopSpec } from '../damageView';
 import { makeReticle, placeReticle, shotBlockers, type Reticle } from '../reticle';
 import { facesLeft, isMoving } from '../facing';
 import { BLEED, VIEW_H, VIEW_W, ZOOM, fitCameras, uiText } from '../view';
@@ -110,6 +113,7 @@ interface Body {
   label?: Phaser.GameObjects.Container;
   labelFor?: number;
   labelCard?: boolean;
+  labelAbove?: boolean;
   /** A shot: its look and, for an enemy shot, the purple outline. */
   shot?: ShotView;
   /** The stone under a pickup on offer. */
@@ -135,8 +139,10 @@ export class GameScene extends Phaser.Scene {
   private statusIcons!: StatusIcons;
   private orbitView!: OrbitView;
   private callouts!: Callouts;
-  /** One per block of the shown room, in the same order: what is drawn and the crate health it shows. */
-  private blockViews: { kind: BlockKind; hp?: number; img: Phaser.GameObjects.Image }[] = [];
+  /** One per block of the shown room, in the same order: what is drawn and the crate/prop health it shows. */
+  private blockViews: { kind: BlockKind; hp?: number; img: Phaser.GameObjects.Image; overlay?: Phaser.GameObjects.Image }[] = [];
+  /** World graphics layer for totem ward tethers, wave telegraphs and champion auras. */
+  private mapFx!: Phaser.GameObjects.Graphics;
   /** Whether the shown room's traps were already off at the last frame (for the button feedback). */
   private trapsWereOff = false;
   /** Boss rush: seven bosses one after the other (six shuffled, then the king). */
@@ -175,23 +181,30 @@ export class GameScene extends Phaser.Scene {
   private rotateNotice!: Phaser.GameObjects.Container;
   private hearts: Phaser.GameObjects.Image[] = [];
   private minimap!: Phaser.GameObjects.Graphics;
+  private minimapPulseBucket = -1;
+  private lowHpFrame!: Phaser.GameObjects.Graphics;
   private shownItems = 0;
   private enemyHp = new Map<number, number>();
+  /** Per-enemy procedural animation memory (squash/stretch, gait, hit/cast/land recoil). */
+  private enemyAnim = new Map<number, EnemyAnimMemory>();
+  /** Enemy kind by id, remembered so death effects match the creature's theme. */
+  private enemyKind = new Map<number, EnemyKind>();
   /** Bosses already seen in their second phase (the flash plays once). */
   private enragedIds = new Set<number>();
   /** Bosses already seen in their third stage. */
   private standIds = new Set<number>();
-  /** Hazard circles on the floor, by hazard id, with the warning ticks last seen. */
-  private hazardViews = new Map<number, { view: Phaser.GameObjects.Arc; warn: number; kind: string; x: number; y: number }>();
+  /** Hazard telegraphs & pools on the floor, by hazard id. */
+  private hazardViews = new Map<number, { view: Phaser.GameObjects.Graphics; warn: number; maxWarn: number; kind: string; x: number; y: number }>();
   /** Escudo's bubble around the player. */
   private shieldView!: Phaser.GameObjects.Arc;
   private lastShield = 0;
   /** Enemies seen in the air last frame (the ogre's leap): landing plays the slam. */
   private airIds = new Set<number>();
   /** The landing area drawn under a leaping ogre, by enemy id. */
-  private slamRings = new Map<number, Phaser.GameObjects.Arc>();
+  private slamRings = new Map<number, Phaser.GameObjects.Graphics>();
   private flashes = new Map<number, number>();
   private lastPlayerHp = 0;
+  private lastArmor = 0;
   /** Coins last frame: more is a coin picked up, fewer a purchase. */
   private lastCoins = 0;
   /** Whether the room on screen was already cleared at the last frame (for the door sound). */
@@ -249,8 +262,12 @@ export class GameScene extends Phaser.Scene {
     this.bodies = new Map();
     this.hearts = [];
     this.enemyHp = new Map();
+    this.enemyAnim = new Map();
+    this.enemyKind = new Map();
     this.flashes = new Map();
     this.lastPlayerHp = this.floor.room.player.hp;
+    this.lastArmor = this.floor.room.player.armor ?? 0;
+    this.minimapPulseBucket = -1;
     this.facingLeft = false;
     this.ended = false;
     this.kingHp = undefined;
@@ -283,17 +300,20 @@ export class GameScene extends Phaser.Scene {
       // Top-left under the hearts, over the wall, away from where thumbs rest; confirmed
       // by a second tap.
       const confirmLeave = createTapConfirm(LEAVE_CONFIRM_MS);
-      const leave = labelButton(this, this.ui, 14, 72, 96, 44, 'Sair', () => {
+      const leave = labelButton(this, this.ui, 14, 72, 102, 42, 'Sair', () => {
         if (confirmLeave(this.time.now)) return this.game.events.emit('leave-match');
         leaveLabel.setText('De novo?');
         this.time.delayedCall(LEAVE_CONFIRM_MS, () => { if (leaveLabel.active) leaveLabel.setText('Sair'); });
-      }, { fill: 0x4a2030 }).setDepth(70);
+      }, { fill: PAL.danger, size: 20 }).setDepth(70);
       const leaveLabel = leave.getAt(1) as Phaser.GameObjects.Text;
       this.time.addEvent({ delay: PROGRESS_MS, loop: true, callback: () => this.reportProgress() });
     } else {
-      labelButton(this, this.ui, 14, VIEW_H - 62, 96, 48, 'Menu', () => this.scene.start('MenuScene')).setDepth(70);
+      labelButton(this, this.ui, 14, VIEW_H - 56, 92, 44, 'Menu', () => this.scene.start('MenuScene'), { size: 20 }).setDepth(70);
     }
     makeArmorHearts(this);
+    makeMapTextures(this);
+    this.mapFx = this.toWorld(this.add.graphics().setDepth(55));
+    this.lowHpFrame = this.toUi(this.add.graphics().setDepth(58));
     this.minimap = this.toUi(this.add.graphics().setDepth(60).setAlpha(0.85));
     this.coinPill = new CoinPill(this, this.ui);
     this.coinPill.setVisible(!this.rush);
@@ -301,19 +321,25 @@ export class GameScene extends Phaser.Scene {
     if (this.floor.items.length > 0) this.strip.set(this.floor.items);
     this.feed = new PickupFeed(this, this.ui);
     this.mochila = new Mochila(this, this.ui, (open) => { this.paused = open; });
-    labelButton(this, this.ui, this.online ? 14 : 122, VIEW_H - 62, 160, 48, 'Mochila', () => this.toggleMochila(), { icon: backpackIcon }).setDepth(70);
+    const os = this.sys.game.device.os;
+    const isDesktop = !os.android && !os.iOS;
+    labelButton(this, this.ui, this.online ? 14 : 116, VIEW_H - 56, isDesktop ? 176 : 154, 44, 'Mochila', () => this.toggleMochila(), {
+      icon: backpackIcon,
+      size: 20,
+      hotkey: isDesktop ? 'I' : undefined,
+    }).setDepth(70);
     this.input.keyboard!.on('keydown-I', () => this.toggleMochila());
     this.input.keyboard!.on('keydown-ESC', () => { if (this.mochila.isOpen) this.mochila.close(); });
     // Which place this floor is, for a moment.
-    if (this.rush) titleCard(this, this.ui, VIEW_H / 2 - 40, 'Boss rush', RUSH_LEVELS[this.level].name);
-    else if (this.descent) titleCard(this, this.ui, VIEW_H / 2 - 40, `Descida · andar ${this.descent.n} de ${DESCENT_FLOORS}`, PHASE_NAME[this.phase]);
+    if (this.rush) titleCard(this, this.ui, VIEW_H / 2 - 40, 'Boss Rush', RUSH_LEVELS[this.level].name);
+    else if (this.descent) titleCard(this, this.ui, VIEW_H / 2 - 40, `Descida — Andar ${this.descent.n} de ${DESCENT_FLOORS}`, PHASE_NAME[this.phase]);
     else titleCard(this, this.ui, VIEW_H / 2 - 40, `Fase ${this.phase}`, PHASE_NAME[this.phase]);
     this.chargeGlow = makeChargeGlow(this, this.world);
     this.statusIcons = new StatusIcons(this, (o) => this.toWorld(o));
     this.orbitView = new OrbitView(this, (o) => this.toWorld(o), ROOM_OFFSET_X);
     this.callouts = new Callouts(this, this.world, this.ui, ROOM_OFFSET_X);
     this.reticle = makeReticle(this, this.world);
-    this.bossFrame = new BossFrame(this, this.ui, BOSS_STAGE_MARKS);
+    this.bossFrame = new BossFrame(this, this.ui, BOSS_STAGE_MARKS, this.online ? 46 : 8);
     this.lastCharge = 0;
     this.shieldView = this.toWorld(this.add.circle(0, 0, 9).setFillStyle(0x8fd3ff, 0.15)
       .setStrokeStyle(1, 0x8fd3ff, 0.9).setDepth(450).setVisible(false));
@@ -343,7 +369,7 @@ export class GameScene extends Phaser.Scene {
       this.floor.room.events ??= [];
       stepFloor(this.floor, input);
     }
-    this.sync(input);
+    this.sync(input, delta);
     const events = this.floor.room.events;
     if (events && events.length > 0) {
       this.callouts.show(events, this.floor.room.player.streak ?? 0, this.time.now);
@@ -374,9 +400,8 @@ export class GameScene extends Phaser.Scene {
   }
 
   /**
-   * Telegraphs: a pulsing red circle where fire will fall, a green outline where a blob
-   * will land, a green pool while a puddle lasts. A circle that was about to land and is
-   * gone landed: a burst and a thud.
+   * Clean roguelike ground telegraphs (Hades / Gungeon style): low-opacity interior so the room
+   * stays legible, crisp outer danger ring, and an expanding inner timing ring showing detonation.
    */
   private drawHazards(hazards: FloorState['room']['hazards'], tick: number) {
     const seen = new Set<number>();
@@ -384,22 +409,46 @@ export class GameScene extends Phaser.Scene {
       seen.add(h.id);
       let hv = this.hazardViews.get(h.id);
       if (!hv) {
-        hv = { view: this.toWorld(this.add.circle(ROOM_OFFSET_X + h.x, h.y, h.radius).setDepth(3)), warn: h.warn, kind: h.kind, x: h.x, y: h.y };
+        const view = this.toWorld(this.add.graphics().setDepth(3));
+        hv = { view, warn: h.warn, maxWarn: Math.max(1, h.warn), kind: h.kind, x: h.x, y: h.y };
         this.hazardViews.set(h.id, hv);
       }
       hv.warn = h.warn;
+      hv.maxWarn = Math.max(hv.maxWarn, h.warn);
+      const g = hv.view;
+      g.clear();
+      const cx = ROOM_OFFSET_X + h.x, cy = h.y, r = h.radius;
+
       if (h.kind === 'puddle') {
-        if (this.currentPhase === 3) hv.view.setFillStyle(0xe0701c, 0.45).setStrokeStyle(1, 0x9a3a10, 0.8);
-        else hv.view.setFillStyle(0x6ad04a, 0.45).setStrokeStyle(1, 0x3f8f2a, 0.8);
-      } else if (h.kind === 'spit') {
-        hv.view.setFillStyle(0x6ad04a, 0.12).setStrokeStyle(1, 0x6ad04a, 0.9);
+        const fill = this.currentPhase === 3 ? 0xe0701c : 0x5cc844;
+        const edge = this.currentPhase === 3 ? 0xffb84a : 0x9ef068;
+        g.fillStyle(fill, 0.34).fillCircle(cx, cy, r);
+        g.fillStyle(edge, 0.22).fillCircle(cx - r * 0.2, cy - r * 0.15, r * 0.48);
+        g.lineStyle(0.9, edge, 0.72).strokeCircle(cx, cy, r);
+        // Gentle surface bubble fleck
+        const bx = cx + Math.sin(tick / 10 + h.id) * (r * 0.35);
+        const by = cy + Math.cos(tick / 12 + h.id * 1.7) * (r * 0.3);
+        g.fillStyle(0xffffff, 0.38).fillCircle(bx, by, 1.1);
       } else if (h.kind === 'trail') {
-        hv.view.setFillStyle(0x7a9a3a, 0.45).setStrokeStyle(1, 0x4f6a22, 0.8);
-      } else if (h.kind === 'flask') {
-        hv.view.setFillStyle(0xffa020, 0.2 + 0.25 * Math.abs(Math.sin(tick / 3))).setStrokeStyle(1, 0xffc060, 0.9);
+        g.fillStyle(0x749636, 0.32).fillCircle(cx, cy, r);
+        g.lineStyle(0.8, 0x98bd4c, 0.65).strokeCircle(cx, cy, r);
+      } else if (h.kind === 'burnPool') {
+        const flick = 0.26 + 0.14 * Math.abs(Math.sin(tick / 2 + h.id));
+        g.fillStyle(0xff6018, flick).fillCircle(cx, cy, r);
+        g.fillStyle(0xffd24a, flick * 0.75).fillCircle(cx, cy, r * 0.55);
+        g.lineStyle(0.9, 0xffd24a, 0.85).strokeCircle(cx, cy, r);
       } else {
-        const pulse = 0.2 + 0.25 * Math.abs(Math.sin(tick / 3));
-        hv.view.setFillStyle(0xff4030, pulse).setStrokeStyle(1, 0xff7050, 0.9);
+        // Timed AoE warning ('fire', 'spit', 'flask'): transparent wash + outer ring + inner countdown ring
+        const progress = Math.max(0.08, Math.min(1, 1 - h.warn / hv.maxWarn));
+        const imminent = h.warn <= 6 && tick % 2 === 0;
+        const strokeCol = imminent ? 0xfff2b0 : h.kind === 'spit' ? 0x76e058 : h.kind === 'flask' ? 0xffc048 : 0xff6248;
+        const fillCol = h.kind === 'spit' ? 0x5cd044 : h.kind === 'flask' ? 0xff9a24 : 0xff3b2b;
+        g.fillStyle(fillCol, imminent ? 0.22 : 0.1).fillCircle(cx, cy, r);
+        g.fillStyle(fillCol, 0.12 + progress * 0.14).fillCircle(cx, cy, r * progress);
+        g.lineStyle(1, strokeCol, imminent ? 0.95 : 0.82).strokeCircle(cx, cy, r);
+        g.lineStyle(0.75, strokeCol, 0.65).strokeCircle(cx, cy, r * progress);
+        // Small center mark so landing center is obvious even when rings overlap
+        g.fillStyle(strokeCol, 0.85).fillRect(cx - 0.5, cy - 2, 1, 4).fillRect(cx - 2, cy - 0.5, 4, 1);
       }
     }
     for (const [id, hv] of this.hazardViews) {
@@ -412,7 +461,9 @@ export class GameScene extends Phaser.Scene {
   }
 
   private blast(x: number, y: number, color: number) {
-    puff(this, this.world, ROOM_OFFSET_X + x, y, color, 10, 14);
+    ringPulse(this, this.world, ROOM_OFFSET_X + x, y, color, 5, 3.1, 240);
+    impactSparks(this, this.world, ROOM_OFFSET_X + x, y, color, 7, 14);
+    puff(this, this.world, ROOM_OFFSET_X + x, y, color, 8, 14);
     this.cameras.main.shake(120, 0.006);
     play('slam');
   }
@@ -457,7 +508,8 @@ export class GameScene extends Phaser.Scene {
     }
     const combos = f.stats.syn.length;
     const card = resultCard(this, this.ui, {
-      title: dead ? 'Você caiu' : this.rush ? 'Boss rush completo!' : 'Andar concluído!',
+      title: dead ? 'Você caiu' : this.rush ? 'Boss Rush completo!' : 'Andar concluído!',
+      accent: dead ? PAL.hurt : PAL.good,
       lines: this.rush ? this.rushSummary(dead).split('\n') : [itemsLine(f.items.length, combos)],
       rows: this.rush ? [] : [{ label: 'Seus itens', items: f.items }],
       chips: this.newAchievements.map((a) => `Conquista: ${a}`),
@@ -466,8 +518,8 @@ export class GameScene extends Phaser.Scene {
     const y = card.bottom;
     if (this.rush) {
       this.time.delayedCall(RESTART_DELAY_MS, () => {
-        bigButton(this, this.ui, VIEW_W / 2 - 130, y + 70, 'Jogar de novo', () => this.scene.start('GameScene', { online: false, rush: true, level: this.level }));
-        bigButton(this, this.ui, VIEW_W / 2 + 130, y + 70, 'Menu', () => this.scene.start('MenuScene'));
+        bigButton(this, this.ui, VIEW_W / 2 - 134, y + 68, 'Jogar de novo', () => this.scene.start('GameScene', { online: false, rush: true, level: this.level }), PAL.primary);
+        bigButton(this, this.ui, VIEW_W / 2 + 134, y + 68, 'Menu', () => this.scene.start('MenuScene'));
       });
       return;
     }
@@ -477,14 +529,14 @@ export class GameScene extends Phaser.Scene {
       const items = [...f.items];
       // Duel the computer at a level of your choice; the last one picked is highlighted.
       const remembered = readBotLevel(localStore());
-      this.ui.add(this.add.text(VIEW_W / 2, y + 34, 'Duelar contra o computador', { ...uiText(26, '#cfc6b8'), strokeThickness: 4 }).setOrigin(0.5).setDepth(91));
+      this.ui.add(this.add.text(VIEW_W / 2, y + 32, 'Duelar contra o computador', uiText(24, PAL.soft)).setOrigin(0.5).setDepth(91));
       BOT_LEVELS.forEach((level, i) => {
-        bigButton(this, this.ui, VIEW_W / 2 + (i - 1) * 250, y + 96, LEVEL_LABEL[level], () => {
+        bigButton(this, this.ui, VIEW_W / 2 + (i - 1) * 250, y + 92, LEVEL_LABEL[level], () => {
           saveBotLevel(localStore(), level);
           this.scene.start('SoloScene', { items, died: dead, level, phase: this.phase, lost: heartsLost(f.layout, items) });
-        }, level === remembered ? 0x7a5a2a : undefined);
+        }, level === remembered ? PAL.primary : undefined);
       });
-      bigButton(this, this.ui, VIEW_W / 2, y + 172, 'Menu', () => this.scene.start('MenuScene'));
+      bigButton(this, this.ui, VIEW_W / 2, y + 168, 'Menu', () => this.scene.start('MenuScene'));
     });
   }
 
@@ -496,6 +548,7 @@ export class GameScene extends Phaser.Scene {
     const combos = f.stats.syn.length;
     const card = resultCard(this, this.ui, {
       title: dead ? 'Você caiu' : last ? 'Descida completa!' : `Andar ${d.n} concluído!`,
+      accent: dead ? PAL.hurt : PAL.good,
       lines: [
         `Andar ${d.n} de ${DESCENT_FLOORS} · ${formatTime(ticks)}`,
         itemsLine(f.items.length, combos),
@@ -507,9 +560,9 @@ export class GameScene extends Phaser.Scene {
     const y = card.bottom;
     // The buttons come a moment later: a thumb that was on a stick when the floor ended must not press one.
     this.time.delayedCall(RESTART_DELAY_MS, () => {
-      if (dead || last) bigButton(this, this.ui, VIEW_W / 2 - 130, y + 70, 'Jogar de novo', () => this.scene.start('GameScene', { descent: { seed: Date.now() >>> 0, n: 1, ticks: 0 } }));
-      else bigButton(this, this.ui, VIEW_W / 2 - 130, y + 70, 'Descer', () => this.scene.start('GameScene', { descent: { seed: d.seed, n: d.n + 1, ticks, carry: carryOf(f) } }));
-      bigButton(this, this.ui, VIEW_W / 2 + 130, y + 70, 'Menu', () => this.scene.start('MenuScene'));
+      if (dead || last) bigButton(this, this.ui, VIEW_W / 2 - 134, y + 68, 'Jogar de novo', () => this.scene.start('GameScene', { descent: { seed: Date.now() >>> 0, n: 1, ticks: 0 } }), PAL.primary);
+      else bigButton(this, this.ui, VIEW_W / 2 - 134, y + 68, 'Descer', () => this.scene.start('GameScene', { descent: { seed: d.seed, n: d.n + 1, ticks, carry: carryOf(f) } }), PAL.primary);
+      bigButton(this, this.ui, VIEW_W / 2 + 134, y + 68, 'Menu', () => this.scene.start('MenuScene'));
     });
   }
 
@@ -577,6 +630,8 @@ export class GameScene extends Phaser.Scene {
     }
     this.bodies.clear();
     this.enemyHp.clear();
+    this.enemyAnim.clear();
+    this.enemyKind.clear();
     this.bossIds.clear();
     this.flashes.clear();
     const f = this.floor;
@@ -630,20 +685,28 @@ export class GameScene extends Phaser.Scene {
 
   /** A block's sprite: flat ones on the floor, standing ones sorted with bodies by their bottom edge. */
   private drawBlock(b: Block) {
-    const { frame, flat } = blockView(b.kind, this.currentPhase);
+    const { flat } = blockView(b.kind, this.currentPhase);
+    const frame = blockFrame(b, this.floor.room.tick, this.floor.room.trapsOff === true, this.currentPhase);
     const x = ROOM_OFFSET_X + b.col * TILE, top = b.row * TILE;
-    const img = flat
-      ? this.add.image(x, top, TEX.atlas, frame).setOrigin(0).setDepth(0.5)
-      : this.add.image(x, top + TILE, TEX.atlas, frame).setOrigin(0, 1).setDepth(100 + top + TILE);
-    this.roomView.push(this.toWorld(img.setScale(artScale())));
+    const custom = isCustomTile(frame);
+    const img = custom
+      ? this.add.image(x, flat ? top : top + TILE, frame).setOrigin(0, flat ? 0 : 1).setDepth(flat ? 0.5 : 100 + top + TILE)
+      : (flat
+        ? this.add.image(x, top, TEX.atlas, frame).setOrigin(0).setDepth(0.5)
+        : this.add.image(x, top + TILE, TEX.atlas, frame).setOrigin(0, 1).setDepth(100 + top + TILE)).setScale(artScale());
+    this.roomView.push(this.toWorld(img));
+    let overlay: Phaser.GameObjects.Image | undefined;
+    if (b.kind === 'rock' && b.cracked) {
+      overlay = this.toWorld(this.add.image(x, top + TILE, 'tile_cracked_rock').setOrigin(0, 1).setDepth(100 + top + TILE + 0.5));
+      this.roomView.push(overlay);
+    }
     if (b.kind === 'turret' && b.dir) this.drawDartArrow(b);
-    return { kind: b.kind, hp: b.hp, img };
+    return { kind: b.kind, hp: b.hp, img, overlay };
   }
 
   /**
-   * A crate hit flashes; a crate broken bursts into splinters and is redrawn as debris.
-   * Challenge traps: spikes rise and fall with the beat, a dart trap about to shoot glows
-   * red, and pressing the button clicks, bursts and opens the chest.
+   * Breakable props flash on hit and burst when shattered; rhythmic spikes and flame vents cycle
+   * with the beat; dart traps glow red before firing; pressing a button clicks and opens chests.
    */
   private syncBlocks() {
     const room = this.floor.room;
@@ -660,13 +723,22 @@ export class GameScene extends Phaser.Scene {
       if (!b) return;
       if (b.kind !== view.kind) {
         view.img.destroy();
-        this.roomView = this.roomView.filter((o) => o !== view.img);
+        view.overlay?.destroy();
+        this.roomView = this.roomView.filter((o) => o !== view.img && o !== view.overlay);
         this.blockViews[i] = this.drawBlock(b);
-        puff(this, this.world, ROOM_OFFSET_X + b.col * TILE + TILE / 2, b.row * TILE + TILE / 2, 0xb07a40, 9, 12);
-        play('crack');
+        const cx = ROOM_OFFSET_X + b.col * TILE + TILE / 2, cy = b.row * TILE + TILE / 2;
+        if (b.spent) {
+          puff(this, this.world, cx, cy, 0xff8a2a, 6, 10);
+        } else {
+          puff(this, this.world, cx, cy, view.kind === 'totem' ? 0x6cd8ff : 0xb07a40, 9, 12);
+          play('crack');
+        }
         return;
       }
       if (b.kind === 'spikes' || b.kind === 'button' || b.kind === 'chest') view.img.setFrame(blockFrame(b, room.tick, off, this.currentPhase));
+      if (b.kind === 'vent') view.img.setTexture(blockFrame(b, room.tick, off || room.cleared, this.currentPhase));
+      if (b.kind === 'rune') view.img.setAlpha(0.72 + 0.28 * Math.sin(room.tick / 5));
+      if (b.kind === 'totem') view.img.setY((b.row + 1) * TILE + Math.sin(room.tick / 6) * 0.7);
       if (b.kind === 'turret') {
         if (!off && turretWarning(b, room.tick)) view.img.setTint(0xff5040).setTintMode(Phaser.TintModes.MULTIPLY);
         else view.img.clearTint();
@@ -680,13 +752,19 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** Make the sprites match the simulation: create new ids, move live ones, destroy gone ones. */
-  private sync(input: Input) {
+  private sync(input: Input, deltaMs = 33.33) {
     const f = this.floor;
     if (f.roomId !== this.shownRoomId) {
       const first = this.shownRoomId === -1;
       this.showRoom();
       this.redrawMinimap();
-      if (!first) this.cameras.main.fadeIn(ROOM_FADE_MS, 27, 20, 32);
+      if (!first) this.cameras.main.fadeIn(ROOM_FADE_MS, 22, 16, 28);
+    } else {
+      const pulseBucket = Math.floor(this.time.now / 120);
+      if (pulseBucket !== this.minimapPulseBucket) {
+        this.minimapPulseBucket = pulseBucket;
+        this.redrawMinimap();
+      }
     }
     const gotItem = f.items.length > this.shownItems;
     if (gotItem) {
@@ -696,24 +774,38 @@ export class GameScene extends Phaser.Scene {
     }
     const s = f.room;
     const p = s.player;
+    const critPts = (s.events ?? []).filter((ev) => ev.t === 'crit');
     if (f.roomId === this.shownRoomId) this.syncBlocks();
     this.minimap.setAlpha(minimapAlpha([p, ...s.enemies, ...s.pickups]));
-    for (const door of this.closedDoors) door.setVisible(!f.cleared[f.roomId]);
-    if (f.cleared[f.roomId] && !this.roomWasCleared && f.roomId === this.shownRoomId) play('clear');
+    const doorsOpen = f.cleared[f.roomId] || s.ambush === 'waiting';
+    for (const door of this.closedDoors) door.setVisible(!doorsOpen);
+    if (f.cleared[f.roomId] && !this.roomWasCleared && f.roomId === this.shownRoomId) {
+      play('clear');
+      ringPulse(this, this.world, ROOM_OFFSET_X + p.x, p.y, 0xffe394, 6, 3.2, 320);
+    }
     this.syncMood();
     if (f.coins > this.lastCoins) play('coin');
     else if (f.coins < this.lastCoins) play('buy');
     this.lastCoins = f.coins;
     this.roomWasCleared = f.cleared[f.roomId];
+    if (s.sprint && s.cleared && p.hp > 0 && isMoving(input) && s.tick % 6 === 0) {
+      puff(this, this.world, ROOM_OFFSET_X + p.x, p.y + PLAYER_RADIUS, 0xdcd6c8, 2, 4);
+    }
+    this.drawMapFx(s, doorsOpen);
 
-    if (p.hp < this.lastPlayerHp) {
+    const hpLost = p.hp < this.lastPlayerHp;
+    const hpGained = p.hp > this.lastPlayerHp;
+    const armor = p.armor ?? 0;
+    const armorGained = armor > this.lastArmor;
+    if (hpLost) {
       this.cameras.main.shake(80, 0.004).flash(110, 255, 40, 40);
       play('hurt');
       if (p.hp > 0) buzz('hurt');
-    } else if (p.hp > this.lastPlayerHp && !gotItem) {
+    } else if (hpGained && !gotItem) {
       play('heart');
     }
     this.lastPlayerHp = p.hp;
+    this.lastArmor = armor;
     if (p.hp > 0) {
       this.facingLeft = facesLeft(input, this.facingLeft);
       const anim = isMoving(input) ? ANIM.playerRun : ANIM.playerIdle;
@@ -722,7 +814,8 @@ export class GameScene extends Phaser.Scene {
     const blinkOff = p.invuln > 0 && Math.floor(s.tick / 3) % 2 === 1;
     this.place(this.player, p.x, p.y, PLAYER_RADIUS);
     this.player.sprite.setFlipX(this.facingLeft).setAlpha(p.hp <= 0 ? 0.7 : blinkOff ? 0.25 : 1);
-    this.syncHearts(p.hp, f.stats.maxHp, p.armor ?? 0);
+    this.syncHearts(p.hp, f.stats.maxHp, armor, hpLost, hpGained, armorGained);
+    this.drawLowHpVignette(p.hp, armor);
     this.coinPill.set(f.coins);
     const shieldUp = p.shield === 1;
     this.shieldView.setPosition(ROOM_OFFSET_X + p.x, p.y - 2).setVisible(shieldUp && p.hp > 0);
@@ -730,21 +823,56 @@ export class GameScene extends Phaser.Scene {
     this.lastShield = shieldUp ? 1 : 0;
 
     const live = new Set<number>();
+    const renderTicks = Math.max(0.05, Math.min(2, deltaMs / (1000 / 30)));
     for (const e of s.enemies) {
       live.add(e.id);
       const radius = ENEMY[e.kind].radius;
+      const prof = ENEMY_PROFILES[e.kind];
+      const baseScale = artScale() * (e.elite ? 1.15 : 1);
       const body = this.bodyFor(e.id, () => ({
         shadow: this.makeShadow(radius * 2 + 2),
-        sprite: this.toWorld(this.add.sprite(0, 0, TEX.atlas).setOrigin(0.5, 1).setScale(artScale()).play(e.kind)),
+        sprite: this.toWorld(this.add.sprite(0, 0, TEX.atlas).setOrigin(0.5, 1).setScale(baseScale).play({ key: e.kind, startFrame: e.id % 4 })),
       }));
-      this.place(body, e.x, e.y, radius);
+      this.enemyKind.set(e.id, e.kind);
+      let mem = this.enemyAnim.get(e.id);
+      if (!mem) {
+        mem = createAnimMemory(e, s.tick);
+        this.enemyAnim.set(e.id, mem);
+      }
+      const pose = updateEnemyPose(e, mem, s.tick, renderTicks);
+      const feetY = e.y + radius;
+      body.sprite.setPosition(ROOM_OFFSET_X + e.x + pose.offsetX, feetY + 1 + pose.offsetY)
+        .setDepth(100 + feetY)
+        .setScale(baseScale * pose.scaleX, baseScale * pose.scaleY)
+        .setAngle(pose.angleDeg)
+        .setAlpha(pose.alpha);
+      body.shadow?.setPosition(ROOM_OFFSET_X + e.x, feetY)
+        .setScale(pose.shadowScale)
+        .setAlpha(0.35 * pose.shadowAlpha);
       // A brute shows which way its shield faces; everything else looks at the player.
       body.sprite.setFlipX(e.kind === 'brute' ? e.vx < 0 : p.x < e.x);
+
+      if (pose.teleported && mem.teleportedFrom) {
+        spawnTeleportBurst(this, this.world, ROOM_OFFSET_X + mem.teleportedFrom.x, mem.teleportedFrom.y, ROOM_OFFSET_X + e.x, e.y, prof.dashTrailColor ?? prof.deathColor);
+      }
+      if (pose.dashTrail) {
+        spawnAfterimage(this, this.world, body.sprite as Phaser.GameObjects.Sprite, prof.dashTrailColor ?? prof.deathColor);
+      }
+      if (pose.stompDust) {
+        spawnFootDust(this, this.world, ROOM_OFFSET_X + e.x, feetY);
+      }
+      if (pose.ambient && prof.ambientColor !== undefined) {
+        const rise = prof.style !== 'crawl' && prof.style !== 'slime';
+        spawnAmbientMote(this, this.world, ROOM_OFFSET_X + e.x, body.sprite.y - body.sprite.displayHeight * (rise ? 0.55 : 0.2), prof.ambientColor, rise);
+      }
+
       const before = this.enemyHp.get(e.id);
       if (before !== undefined && e.hp < before) {
         this.flashes.set(e.id, FLASH_FRAMES);
         play('hit', panAt(e.x));
-        this.floatDamage(e.x, e.y - radius - 14, before - e.hp, isBoss(e.kind));
+        const wasCrit = critPts.some((c) => Math.hypot(c.x - e.x, c.y - e.y) <= radius + 12);
+        impactSparks(this, this.world, ROOM_OFFSET_X + e.x, e.y - 3, wasCrit ? 0xffe066 : 0xfff6e6, wasCrit ? 6 : 4, wasCrit ? 12 : 8);
+        this.floatDamage(e.x, e.y - radius - 14, before - e.hp, isBoss(e.kind), wasCrit);
       }
       if (e.blockedAt !== undefined && this.blockedSeen.get(e.id) !== e.blockedAt) {
         this.blockedSeen.set(e.id, e.blockedAt);
@@ -760,55 +888,43 @@ export class GameScene extends Phaser.Scene {
         else this.chargerWindup.delete(e.id);
       }
       if (e.enraged && !this.enragedIds.has(e.id)) {
-        // Second phase: a flash, a shake and a roar, once.
+        // Second phase: a flash, a shake, an expanding shockwave ring and a roar, once.
         this.enragedIds.add(e.id);
         this.flashes.set(e.id, FLASH_FRAMES * 4);
         this.cameras.main.shake(220, 0.008);
+        spawnStageWave(this, this.world, ROOM_OFFSET_X + e.x, e.y, 0xff6a3d);
         play('enrage');
       }
       if (e.lastStand && !this.standIds.has(e.id)) {
-        // Third stage: a harder flash and shake, once.
+        // Third stage: a harder flash, golden-red shockwave and shake, once.
         this.standIds.add(e.id);
         this.flashes.set(e.id, FLASH_FRAMES * 6);
         this.cameras.main.flash(120, 255, 90, 60).shake(320, 0.012);
+        spawnStageWave(this, this.world, ROOM_OFFSET_X + e.x, e.y, 0xffe08a);
         play('stage');
       }
-      // A boss in the air is leaping and has a landing ring; a mud heap under the floor or a
-      // hopping chort is just see-through or a little off the ground.
+      // A boss in the air is leaping and has a landing ring.
       const leaps = e.air === true && boss;
       if (this.airIds.has(e.id) && !leaps) this.blast(e.x, e.y, 0xb08060);
       if (leaps) this.airIds.add(e.id);
       else this.airIds.delete(e.id);
-      // The real landing area of Salto Esmagador, pulsing like the fire circles.
+      // The real landing area of Salto Esmagador: clean translucent telegraph ring + center crosshair.
       let ring = this.slamRings.get(e.id);
       if (leaps && !ring) {
-        ring = this.toWorld(this.add.circle(0, 0, SLAM_RADIUS).setDepth(3));
+        ring = this.toWorld(this.add.graphics().setDepth(3));
         this.slamRings.set(e.id, ring);
       }
       if (leaps && ring) {
-        ring.setPosition(ROOM_OFFSET_X + e.x, e.y)
-          .setFillStyle(0xff4030, 0.2 + 0.25 * Math.abs(Math.sin(s.tick / 3))).setStrokeStyle(1, 0xff7050, 0.9);
+        const cx = ROOM_OFFSET_X + e.x, cy = e.y;
+        const pulse = 0.5 + 0.5 * Math.sin(s.tick / 2.5);
+        ring.clear();
+        ring.fillStyle(0xff3b2b, 0.1 + 0.08 * pulse).fillCircle(cx, cy, SLAM_RADIUS);
+        ring.lineStyle(1.1, 0xff7050, 0.88).strokeCircle(cx, cy, SLAM_RADIUS);
+        ring.lineStyle(0.8, 0xffe08a, 0.7).strokeCircle(cx, cy, SLAM_RADIUS * (0.45 + 0.45 * pulse));
+        ring.fillStyle(0xffc060, 0.85).fillRect(cx - 0.5, cy - 3, 1, 6).fillRect(cx - 3, cy - 0.5, 6, 1);
       } else if (ring) {
         ring.destroy();
         this.slamRings.delete(e.id);
-      }
-      if (leaps) {
-        // Salto Esmagador: the ogre is up in the air; its shadow (the landing spot) grows as it falls.
-        const left = Math.max(0, e.timer) / OGRE_AIR;
-        body.sprite.setY(body.sprite.y - 40 * Math.sin(Math.PI * left)).setAlpha(0.35);
-        body.shadow?.setScale(1.6 - 0.6 * left).setAlpha(0.6);
-      } else if (e.air && e.kind === 'mud') {
-        // Under the floor: only a faint shape moving.
-        body.sprite.setAlpha(0.3);
-        body.shadow?.setAlpha(0.2);
-      } else if (e.air) {
-        // A chort's hop: a short arc off the ground.
-        const progress = 1 - Math.max(0, e.timer) / CHORT_HOP;
-        body.sprite.setY(body.sprite.y - 14 * Math.sin(Math.PI * progress));
-        body.shadow?.setScale(1).setAlpha(1);
-      } else {
-        body.sprite.setAlpha(1);
-        body.shadow?.setScale(1).setAlpha(1);
       }
       this.enemyHp.set(e.id, e.hp);
       const statuses = statusesOf(e.fx);
@@ -831,18 +947,23 @@ export class GameScene extends Phaser.Scene {
       } else {
         body.sprite.clearTint();
       }
-      // A frozen monster stands still in its frame.
+      // Frame animation speed follows movement, wind-up and stage; a frozen monster pauses its frame.
       const anims = (body.sprite as Phaser.GameObjects.Sprite).anims;
       const frozen = statuses[0] === 'frozen';
-      if (frozen && !anims.isPaused) anims.pause();
-      else if (!frozen && anims.isPaused) anims.resume();
-      this.statusIcons.show(e.id, ROOM_OFFSET_X + e.x, body.sprite.y - body.sprite.displayHeight, statuses, this.time.now);
+      if (frozen) {
+        if (!anims.isPaused) anims.pause();
+      } else {
+        if (anims.isPaused) anims.resume();
+        anims.timeScale = pose.animRate;
+      }
+      this.statusIcons.show(e.id, ROOM_OFFSET_X + e.x + pose.offsetX, body.sprite.y - body.sprite.displayHeight, statuses, this.time.now);
     }
     this.orbitView.update(s.tick, p, p.hp > 0 ? f.stats.orbit : 0, orbitColor(f.stats));
     for (const b of s.bullets) {
       live.add(b.id);
       const body = this.bodyFor(b.id, () => {
         play('shoot');
+        muzzleFlash(this, this.world, ROOM_OFFSET_X + b.x, b.y);
         const shot = makeShot(this, shotLook(this.floor.items), false, (o) => this.toWorld(o));
         return { sprite: shot.img, shot };
       });
@@ -853,7 +974,7 @@ export class GameScene extends Phaser.Scene {
       this.beamsShown.add(b.id);
       showBeam(this, this.world, b, ROOM_OFFSET_X, b.id);
     }
-    this.drawBossBar(s.enemies);
+    this.drawBossBar(s.enemies, deltaMs);
     placeReticle(this.reticle, p.hp > 0 && !this.ended ? p : null, input.aimX, input.aimY, f.stats, shotBlockers(s.blocks), ROOM_OFFSET_X);
     this.lastCharge = placeChargeGlow(this.chargeGlow, ROOM_OFFSET_X + p.x, p.y - 2, p.hp > 0 ? p.charge ?? 0 : 0, this.time.now, this.lastCharge);
     const newEnemyShots = s.enemyBullets.filter((b) => !this.bodies.has(b.id)).length;
@@ -877,6 +998,12 @@ export class GameScene extends Phaser.Scene {
       live.add(pick.id);
       const body = this.bodyFor(pick.id, () => {
         if (pick.kind === 'exit') return { sprite: this.toWorld(this.add.image(0, 0, TEX.atlas, FRAME.exit).setScale(artScale()).setDepth(2)) };
+        if (pick.kind === 'armor') {
+          return {
+            shadow: this.makeShadow(10),
+            sprite: this.toWorld(this.add.image(0, 0, ARMOR_HEART.full).setScale(artScale())),
+          };
+        }
         const frame = pick.kind === 'coin' ? COIN_FRAME : pick.kind === 'heart' ? FRAME.heartFull : ITEM_FRAME[pick.item!];
         const offer = onOffer(pick);
         return {
@@ -905,23 +1032,25 @@ export class GameScene extends Phaser.Scene {
       if (live.has(id)) continue;
       if (this.enemyHp.has(id)) {
         play('enemyDie', panAt(body.sprite.x - ROOM_OFFSET_X));
-        // Bigger monsters burst bigger.
         const h = body.sprite.displayHeight;
         // The killing blow: the sim already removed the enemy, so show what health it had left (at least that much was dealt).
         const left = this.enemyHp.get(id);
         if (left !== undefined && left > 0) this.floatDamage(body.sprite.x - ROOM_OFFSET_X, body.sprite.y - h - 4, left, this.bossIds.has(id));
-        puff(this, this.world, body.sprite.x, body.sprite.y - h / 2, 0xc8f5b0, 6 + Math.round(h / 4), 8 + h / 3);
-        if (this.bossIds.has(id)) {
-          // A boss falls with a flash, a long shake and a burst of its own colour.
+        const kind = this.enemyKind.get(id);
+        const deathColor = kind ? ENEMY_PROFILES[kind].deathColor : 0xc8f5b0;
+        const wasBoss = this.bossIds.has(id);
+        spawnEnemyDeath(this, this.world, body.sprite as Phaser.GameObjects.Sprite, deathColor, wasBoss);
+        if (wasBoss) {
+          // A boss falls with a flash, a long shake and its death fanfare.
           this.cameras.main.flash(140, 255, 245, 220).shake(380, 0.012);
-          puff(this, this.world, body.sprite.x, body.sprite.y - 8, 0xffe08a, 26, 34);
           play('bossDie');
         }
       }
-      // A shot goes with its outline (a leftover purple outline would read as a live threat), and a spark where it ended.
+      // A shot goes with its outline (a leftover purple outline would read as a live threat), and crisp sparks where it ended.
       if (body.shot) {
-        // With the screen full of bullets, only a few of the ones that end get a spark.
-        if (s.enemyBullets.length <= CROWDED || sparks++ < MAX_SPARKS) puff(this, this.world, body.sprite.x, body.sprite.y, 0xffffff, 4, 5);
+        if (s.enemyBullets.length <= CROWDED || sparks++ < MAX_SPARKS) {
+          impactSparks(this, this.world, body.sprite.x, body.sprite.y, body.shot.glow ? 0xc080ff : 0xfff0c8, 3, 6);
+        }
         destroyShot(body.shot);
       }
       else body.sprite.destroy();
@@ -930,14 +1059,90 @@ export class GameScene extends Phaser.Scene {
       body.plinth?.destroy();
       this.bodies.delete(id);
       this.enemyHp.delete(id);
+      this.enemyAnim.delete(id);
+      this.enemyKind.delete(id);
       this.flashes.delete(id);
     }
     this.statusIcons.keepOnly(live);
   }
 
-  /** The floor so far in the top-right corner: linked rooms, a picture on the special ones, the player's room ringed. */
+  /** Draws world-space cues for map mechanics, open doorway chevrons and boss exit glow. */
+  private drawMapFx(s: FloorState['room'], doorsOpen: boolean) {
+    const g = this.mapFx;
+    g.clear();
+    const ELITE_RING: Record<EliteKind, number> = { fire: 0xff6a2a, ice: 0x6cd8ff, shock: 0xffe84a, swift: 0xd06aff };
+    // Subtle pulsing doorway threshold chevrons when doors are open so exits read clearly in dark rooms / Boss Rush.
+    if (doorsOpen) {
+      const spec = this.floor.layout.rooms[this.floor.roomId];
+      const bob = Math.sin(this.time.now / 260) * 1.4;
+      const alpha = 0.45 + 0.35 * (0.5 + 0.5 * Math.sin(this.time.now / 260));
+      for (const dir of Object.keys(spec.doors) as Dir[]) {
+        const destId = spec.doors[dir];
+        if (destId === undefined) continue;
+        const { col, row } = DOOR_TILE[dir];
+        const [dx, dy] = DIR_VEC[dir];
+        const dest = this.floor.layout.rooms[destId];
+        const colAccent = dest.kind === 'boss' || dest.kind === 'rush' ? 0xff5a5a
+          : dest.kind === 'item' ? 0xffd85a
+            : dest.kind === 'shop' ? 0x5fe098
+              : dest.kind === 'sacrifice' ? 0xe060a0
+                : 0xffe394;
+        const cx = ROOM_OFFSET_X + col * TILE + TILE / 2 - dx * (2 - bob);
+        const cy = row * TILE + TILE / 2 - dy * (2 - bob);
+        // Subtle warm doorway threshold light
+        g.fillStyle(colAccent, alpha * 0.22).fillCircle(ROOM_OFFSET_X + col * TILE + TILE / 2, row * TILE + TILE / 2, 6);
+        // Crisp directional pixel chevron pointing through the open door
+        const px = -dy, py = dx;
+        g.lineStyle(1.3, colAccent, alpha)
+          .beginPath()
+          .moveTo(cx - dx * 2 + px * 3, cy - dy * 2 + py * 3)
+          .lineTo(cx + dx * 2, cy + dy * 2)
+          .lineTo(cx - dx * 2 - px * 3, cy - dy * 2 - py * 3)
+          .strokePath();
+      }
+    }
+    // Pulsing golden halo around the boss-room exit trapdoor.
+    for (const pick of s.pickups) {
+      if (pick.kind !== 'exit') continue;
+      const pulse = 0.5 + 0.5 * Math.sin(this.time.now / 280);
+      g.lineStyle(1.2, 0xffe394, 0.5 + 0.4 * pulse).strokeCircle(ROOM_OFFSET_X + pick.x, pick.y, 10 + pulse * 2.5);
+    }
+    // Champion aura rings under elite monsters' feet.
+    for (const e of s.enemies) {
+      if (!e.elite || e.air) continue;
+      const r = ENEMY[e.kind].radius + 2.5 + 0.6 * Math.sin(s.tick / 4 + e.id);
+      g.lineStyle(1.1, ELITE_RING[e.elite], 0.9).strokeEllipse(ROOM_OFFSET_X + e.x, e.y + ENEMY[e.kind].radius - 1, r * 2, r * 1.1);
+    }
+    // Warding totem cyan tethers to every monster they shield.
+    const totems = s.blocks.filter((b) => b.kind === 'totem');
+    for (const t of totems) {
+      const tx = t.col * TILE + TILE / 2, ty = t.row * TILE + TILE / 2;
+      g.lineStyle(0.7, 0x6cd8ff, 0.22).strokeCircle(ROOM_OFFSET_X + tx, ty, TOTEM_AURA);
+      for (const e of s.enemies) {
+        if (isBoss(e.kind) || e.air) continue;
+        if (Math.hypot(e.x - tx, e.y - ty) <= TOTEM_AURA) {
+          g.lineStyle(1, 0x6cd8ff, 0.55 + 0.25 * Math.sin(s.tick / 3)).lineBetween(ROOM_OFFSET_X + tx, ty - 2, ROOM_OFFSET_X + e.x, e.y);
+          g.lineStyle(0.9, 0x9fe6ff, 0.7).strokeCircle(ROOM_OFFSET_X + e.x, e.y, ENEMY[e.kind].radius + 2);
+        }
+      }
+    }
+    // Reinforcement / ambush wave floor summon telegraphs.
+    if ((s.waveWarn ?? 0) > 0 && s.pendingWave) {
+      const pulse = 0.35 + 0.35 * Math.abs(Math.sin(s.tick / 2));
+      for (const sp of s.pendingWave) {
+        const cx = ROOM_OFFSET_X + sp.x, cy = sp.y;
+        const r = ENEMY[sp.kind].radius + 3;
+        const color = sp.elite ? ELITE_RING[sp.elite] : 0xd060ff;
+        g.fillStyle(color, pulse * 0.28).fillCircle(cx, cy, r);
+        g.lineStyle(1.1, color, 0.95).strokeCircle(cx, cy, r + 1.5 * Math.sin(s.tick / 3));
+      }
+    }
+  }
+
+  /** The floor so far in the top-right corner: linked rooms, a picture on the special ones, the player's room pulsing. */
   private redrawMinimap() {
-    drawMinimap(this.minimap, minimapCells(this.floor), minimapLinks(this.floor));
+    const pulse = 0.5 + 0.5 * Math.sin(this.time.now / 260);
+    drawMinimap(this.minimap, minimapCells(this.floor), minimapLinks(this.floor), pulse);
   }
 
   /** A picked-up item: its card, a toast for every combination or set it completed, and the strip of items held. */
@@ -975,39 +1180,78 @@ export class GameScene extends Phaser.Scene {
     // The full card (name, joke, price) shows when you stand near; from afar only the price hangs there.
     const me = this.floor.room.player;
     const card = pick.item !== undefined && Math.hypot(me.x - pick.x, me.y - pick.y) < (body.labelCard ? CARD_OUT : CARD_IN);
-    if (body.label && body.labelFor === held && body.labelCard === card) return;
+    const above = me.y > pick.y + 4;
+    if (body.label && body.labelFor === held && body.labelCard === card && body.labelAbove === above) return;
     body.label?.destroy();
     body.label = undefined;
-    const x = (ROOM_OFFSET_X + pick.x) * ZOOM, y = (pick.y + 14) * ZOOM;
+    const x = (ROOM_OFFSET_X + pick.x) * ZOOM;
+    const y = (pick.y + (above ? -10 : 14)) * ZOOM;
     const price = priceShown(this.floor.stats, pick);
     if (card && pick.item) {
       const fresh = newCombos(this.floor.items, pick.item);
       const combos = { good: fresh.filter((c) => c.good).length, bad: fresh.filter((c) => !c.good).length };
-      body.label = this.toUi(itemCard(this, pick.item, x, y, { price, combos })).setDepth(65);
+      body.label = this.toUi(itemCard(this, pick.item, x, y, { price, combos, above })).setDepth(65);
     } else if (price) {
-      body.label = this.toUi(priceTag(this, price, x, y)).setDepth(65);
+      body.label = this.toUi(priceTag(this, price, x, (pick.y + 14) * ZOOM)).setDepth(65);
     }
     body.labelFor = held;
     body.labelCard = card;
+    body.labelAbove = above;
   }
 
-  /** One heart per two hit points of max health; rebuilt when max health changes. */
-  /** A damage number that rises and fades above the enemy (bigger on a boss). */
-  private floatDamage(x: number, y: number, amount: number, big: boolean) {
-    const text = this.toUi(this.add.text((ROOM_OFFSET_X + x) * ZOOM, y * ZOOM, damageLabel(amount), uiText(big ? 30 : 22, big ? '#ffd24a' : '#ffffff')).setOrigin(0.5).setDepth(80));
-    this.tweens.add({ targets: text, y: text.y - 46, alpha: 0, duration: 520, onComplete: () => text.destroy() });
-  }
-
-  /** The boss's frame at the top while one is alive in the room. */
-  private drawBossBar(enemies: FloorState['room']['enemies']) {
-    const boss = enemies.find((e) => isBoss(e.kind) && e.hp > 0);
-    this.bossFrame.update(boss && {
-      name: BOSS_NAME[boss.kind] ?? '', hp: boss.hp, max: boss.maxHp ?? ENEMY[boss.kind].hp, stage: boss.lastStand ? 3 : boss.enraged ? 2 : 1,
+  /** An arcing, popping damage number above the enemy (golden & oversized on crits and bosses). */
+  private floatDamage(x: number, y: number, amount: number, big: boolean, crit = false) {
+    const spec = damagePopSpec(amount, { boss: big, crit, rand: Math.random() });
+    const sx = (ROOM_OFFSET_X + x) * ZOOM;
+    const sy = y * ZOOM;
+    const text = this.toUi(
+      this.add.text(sx, sy, spec.label, uiText(spec.size, spec.color))
+        .setOrigin(0.5)
+        .setDepth(crit ? 84 : 80)
+        .setScale(spec.popScale),
+    );
+    this.tweens.add({ targets: text, scale: 1, duration: 150, ease: 'Back.Out' });
+    this.tweens.add({
+      targets: text,
+      x: sx + spec.driftX,
+      y: sy - spec.riseY,
+      duration: spec.durationMs,
+      ease: 'Cubic.Out',
+    });
+    this.tweens.add({
+      targets: text,
+      alpha: 0,
+      delay: Math.round(spec.durationMs * 0.45),
+      duration: Math.round(spec.durationMs * 0.55),
+      ease: 'Sine.In',
+      onComplete: () => text.destroy(),
     });
   }
 
+  /** The boss's frame along the top wall while one is alive in the room. */
+  private drawBossBar(enemies: FloorState['room']['enemies'], deltaMs = 16.67) {
+    const boss = enemies.find((e) => isBoss(e.kind) && e.hp > 0);
+    this.bossFrame.update(boss && {
+      name: BOSS_NAME[boss.kind] ?? '', hp: boss.hp, max: boss.maxHp ?? ENEMY[boss.kind].hp, stage: boss.lastStand ? 3 : boss.enraged ? 2 : 1,
+    }, deltaMs);
+  }
+
+  /** Subtle crimson inner-edge heartbeat pulse when the player is down to their last heart. */
+  private drawLowHpVignette(hp: number, armor: number) {
+    this.lowHpFrame.clear();
+    if (hp <= 0 || hp > 2 || armor > 0) return;
+    const beat = 0.5 + 0.5 * Math.sin(this.time.now / 170);
+    const alpha = 0.08 + 0.14 * beat;
+    const thick = 20;
+    this.lowHpFrame.fillStyle(PAL.hurt, alpha)
+      .fillRect(0, 0, VIEW_W, thick)
+      .fillRect(0, VIEW_H - thick, VIEW_W, thick)
+      .fillRect(0, thick, thick, VIEW_H - 2 * thick)
+      .fillRect(VIEW_W - thick, thick, thick, VIEW_H - 2 * thick);
+  }
+
   /** One heart per two hit points of max health, then one blue heart per two points of armor. */
-  private syncHearts(hp: number, maxHp: number, armor: number) {
+  private syncHearts(hp: number, maxHp: number, armor: number, hpLost = false, hpGained = false, armorGained = false) {
     const count = Math.ceil(maxHp / 2);
     if (this.hearts.length !== count) {
       for (const h of this.hearts) h.destroy();
@@ -1019,13 +1263,29 @@ export class GameScene extends Phaser.Scene {
         ));
       }
     }
+    const baseScale = artScale();
+    const lowPulse = hp > 0 && hp <= 2 && armor === 0 ? 1 + 0.1 * Math.sin(this.time.now / 150) : 1;
     this.hearts.forEach((heart, i) => {
       const left = hp - i * 2;
       heart.setFrame(left >= 2 ? FRAME.heartFull : left === 1 ? FRAME.heartHalf : FRAME.heartEmpty);
+      if (i === 0 && lowPulse !== 1) heart.setScale(baseScale * lowPulse);
+      else if (!this.tweens.isTweening(heart)) heart.setScale(baseScale);
     });
     const at = (slot: number, step: number) => ROOM_OFFSET_X + 3 + slot * step;
     syncArmorRow(this, (o) => this.toWorld(o), this.armorHearts, armor, count, (slot) => at(slot, HEART_STEP));
     layoutHearts(this.hearts, this.armorHearts, at);
+
+    if (hpLost && this.hearts.length > 0) {
+      this.tweens.add({ targets: this.hearts, y: { from: 4, to: 2 }, duration: 150, ease: 'Bounce.Out' });
+    } else if (hpGained) {
+      const idx = Math.max(0, Math.min(this.hearts.length - 1, Math.ceil(hp / 2) - 1));
+      const target = this.hearts[idx];
+      if (target) this.tweens.add({ targets: target, scale: { from: baseScale * 1.35, to: baseScale }, duration: 220, ease: 'Back.Out' });
+    }
+    if (armorGained && this.armorHearts.length > 0) {
+      const target = this.armorHearts[this.armorHearts.length - 1];
+      this.tweens.add({ targets: target, scale: { from: baseScale * 1.35, to: baseScale }, duration: 220, ease: 'Back.Out' });
+    }
   }
 
   /** Feet on the floor at the bottom of the collision circle; deeper rows draw in front. */

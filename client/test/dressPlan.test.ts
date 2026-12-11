@@ -39,7 +39,7 @@ describe('planRoom', () => {
   });
 
   it('hangs torches and banners clear of the hearts and the coin pill in the corners', () => {
-    for (const kind of ['start', 'normal', 'item', 'boss', 'challenge', 'rush', 'shop', 'sacrifice'] as const) {
+    for (const kind of ['start', 'normal', 'item', 'boss', 'challenge', 'rush', 'shop', 'sacrifice', 'ambush'] as const) {
       for (let roomId = 0; roomId < 20; roomId++) {
         for (const p of planRoom(look(kind, ['up', 'right'], { roomId })).props) {
           if (p.t === 'torch' || p.t === 'banner') {
@@ -72,7 +72,7 @@ describe('planRoom', () => {
   });
 
   it('keeps everything inside the room', () => {
-    for (const kind of ['start', 'normal', 'item', 'boss', 'challenge', 'rush', 'shop', 'sacrifice'] as const) {
+    for (const kind of ['start', 'normal', 'item', 'boss', 'challenge', 'rush', 'shop', 'sacrifice', 'ambush'] as const) {
       for (const p of planRoom(look(kind, ['up', 'down', 'left', 'right'])).props) {
         if (p.t === 'rug' || p.t === 'counter') {
           expect(p.x, kind).toBeGreaterThanOrEqual(TILE);

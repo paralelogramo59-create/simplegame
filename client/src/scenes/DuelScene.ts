@@ -23,11 +23,11 @@ import { makeReticle, placeReticle, type Reticle } from '../reticle';
 import { buzz } from '../vibe';
 import { addResult, countsOnLeave, leaveOutcome, localStore, outcomeOf, readRecord, saveRecord, shouldCount, type Outcome } from '../record';
 import { createTapConfirm, floorDoneResendDue, joinErrorNotice, practising, reasonLine, rivalProgressLine, roomScoreLine, roundTitle, scoreLine } from '../match';
-import { FramedButton } from '../ui/skin';
+import { FramedButton, PAL, css, panel } from '../ui/skin';
 import { HEART_STEP } from '../hud';
 import { layoutHearts, makeArmorHearts, syncArmorRow } from '../ui/hudKit';
 import { resultCard } from '../ui/resultCard';
-import { BLEED, VIEW_H, VIEW_W, WORLD_W, ZOOM, fitCameras, orbScale, uiText } from '../view';
+import { BLEED, VIEW_H, VIEW_W, WORLD_W, ZOOM, bodyText, fitCameras, orbScale, uiText } from '../view';
 import { drawBackdrop } from '../backdrop';
 
 const ROOM_OFFSET_X = 8;
@@ -113,6 +113,7 @@ export class DuelScene extends Phaser.Scene {
   private banner!: Phaser.GameObjects.Text;
   private sub!: Phaser.GameObjects.Text;
   private netNotice!: Phaser.GameObjects.Text;
+  private scorePlate!: Phaser.GameObjects.Graphics;
   private score!: Phaser.GameObjects.Text;
   private cancel!: FramedButton;
   private results?: Phaser.GameObjects.Container;
@@ -180,12 +181,13 @@ export class DuelScene extends Phaser.Scene {
     this.reticle = makeReticle(this, this.world);
     this.keys = this.input.keyboard!.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT') as KeyState;
     this.touch = new TouchSticks(this, this.ui, this.uiCam);
-    this.overlay = this.toUi(this.add.rectangle(-BLEED, -BLEED, VIEW_W + 2 * BLEED, VIEW_H + 2 * BLEED, 0x1b1420, 0.6).setOrigin(0).setDepth(90));
-    this.banner = this.toUi(this.add.text(VIEW_W / 2, VIEW_H / 2 - 40, 'Conectando...', uiText(64)).setOrigin(0.5).setDepth(91));
-    this.sub = this.toUi(this.add.text(VIEW_W / 2, VIEW_H / 2 + 40, '', uiText(30, '#ffffff'))
+    this.overlay = this.toUi(this.add.rectangle(-BLEED, -BLEED, VIEW_W + 2 * BLEED, VIEW_H + 2 * BLEED, PAL.ink, 0.68).setOrigin(0).setDepth(90));
+    this.banner = this.toUi(this.add.text(VIEW_W / 2, VIEW_H / 2 - 42, 'Conectando...', uiText(60, css(PAL.goldHi))).setOrigin(0.5).setDepth(91));
+    this.sub = this.toUi(this.add.text(VIEW_W / 2, VIEW_H / 2 + 38, '', bodyText(24, PAL.soft))
       .setOrigin(0.5).setAlign('center').setDepth(91));
-    this.netNotice = this.toUi(this.add.text(VIEW_W / 2, 70, '', uiText(28, '#ff9f8a')).setOrigin(0.5).setDepth(95));
-    this.score = this.toUi(this.add.text(VIEW_W / 2, 12, '', uiText(26, '#ffffff')).setOrigin(0.5, 0).setDepth(80));
+    this.netNotice = this.toUi(this.add.text(VIEW_W / 2, 66, '', uiText(24, '#ff9f8a')).setOrigin(0.5).setDepth(95));
+    this.scorePlate = this.toUi(this.add.graphics().setDepth(79));
+    this.score = this.toUi(this.add.text(VIEW_W / 2, 24, '', uiText(22, PAL.text)).setOrigin(0.5).setDepth(80));
     // Leaving the scene leaves the room (shutdown), which closes a room that is still waiting.
     // 'Voltar' (no rival yet) just closes the room. 'Sair da partida' (rival still on the
     // floor) ends the match, so it needs a second tap.
@@ -436,8 +438,19 @@ export class DuelScene extends Phaser.Scene {
       this.scene.bringToTop('GameScene');
     } else if (state.phase === 'countdown') {
       this.meCtl?.reset();
+      this.lastCountdown = 0;
     } else if (state.phase === 'fight') {
       play('go');
+      this.banner.setText('JÁ!').setAlpha(1).setScale(1.45);
+      this.tweens.killTweensOf(this.banner);
+      this.tweens.add({
+        targets: this.banner,
+        scale: 1,
+        alpha: 0,
+        duration: 420,
+        ease: 'Cubic.Out',
+        onComplete: () => { if (this.banner.active) this.banner.setText('').setAlpha(1); },
+      });
     } else if (state.phase === 'roundOver') {
       this.banner.setText(roundTitle(state.roundWinner, this.me));
       if (state.roundWinner) play(state.roundWinner === this.me ? 'win' : 'lose');
@@ -462,14 +475,27 @@ export class DuelScene extends Phaser.Scene {
       this.room?.send('floorDone', this.floorReport);
       this.floorReportAt = this.time.now;
     }
-    this.score.setText(state.phase === 'waiting' ? '' : scoreLine(state.mode, state.round, mine?.wins ?? 0, rival?.wins ?? 0));
+    const nextScore = state.phase === 'waiting' ? '' : scoreLine(state.mode, state.round, mine?.wins ?? 0, rival?.wins ?? 0);
+    if (this.score.text !== nextScore) {
+      this.score.setText(nextScore);
+      this.scorePlate.clear();
+      if (nextScore) {
+        const w = Math.ceil(this.score.width) + 34, h = 34;
+        panel(this.scorePlate, VIEW_W / 2 - w / 2, 7, w, h, { fill: PAL.plateLo, edge: PAL.brass, alpha: 0.9, shadow: false });
+      }
+    }
     if (state.phase === 'floor' && this.doneSeed === state.seed) {
       this.banner.setText('Esperando o oponente...');
       this.sub.setText(rival ? rivalProgressLine(rival.cleared, rival.floorDone) : '');
     } else if (state.phase === 'countdown') {
-      if (state.countdown !== this.lastCountdown && state.countdown > 0) play('beep');
+      if (state.countdown !== this.lastCountdown && state.countdown > 0) {
+        play('beep');
+        this.banner.setText(String(state.countdown)).setAlpha(1).setScale(1.55);
+        this.tweens.killTweensOf(this.banner);
+        this.tweens.add({ targets: this.banner, scale: 1, duration: 240, ease: 'Back.Out' });
+      }
       this.lastCountdown = state.countdown;
-      this.banner.setText(String(state.countdown || ''));
+      if (!state.countdown) this.banner.setText('');
     } else if (state.phase === 'roundOver') {
       this.sub.setText(scoreLine(state.mode, state.round, mine?.wins ?? 0, rival?.wins ?? 0));
     } else if (state.phase === 'over' && this.rematchBtn) {
@@ -501,6 +527,7 @@ export class DuelScene extends Phaser.Scene {
     ].filter(Boolean);
     const card = resultCard(this, this.ui, {
       title: state.winner === '' ? 'Empate' : won ? 'Você venceu!' : 'Você perdeu',
+      accent: state.winner === '' ? PAL.brass : won ? PAL.good : PAL.hurt,
       lines,
       rows: [
         { label: 'Você', items: [...(mine?.items ?? [])] },
@@ -508,10 +535,10 @@ export class DuelScene extends Phaser.Scene {
       ],
       top: 18,
     });
-    this.rematchBtn = this.textButton(VIEW_W / 2 - 170, VIEW_H - 90, 'Revanche', () => this.room?.send('rematch'));
-    const back = this.textButton(VIEW_W / 2 + 170, VIEW_H - 90, 'Voltar ao menu', () => this.scene.start('MenuScene'));
+    this.rematchBtn = new FramedButton(this, VIEW_W / 2 - 160, VIEW_H - 86, 'Revanche', () => this.room?.send('rematch'), PAL.primary).setDepth(92);
+    const back = new FramedButton(this, VIEW_W / 2 + 160, VIEW_H - 86, 'Voltar ao menu', () => this.scene.start('MenuScene')).setDepth(92);
     this.results = this.toUi(this.add.container(0, 0, [card.container, this.rematchBtn, back]).setDepth(92));
-    this.sub.setY(VIEW_H - 160);
+    this.sub.setY(VIEW_H - 154);
   }
 
   /** The phone finished (or died on) this round's floor: report it and wait for the rival. */
@@ -686,7 +713,7 @@ export class DuelScene extends Phaser.Scene {
     this.cancel.setVisible(false);
     this.overlay.setVisible(true);
     this.banner.setText(title).setY(VIEW_H / 2 - 40);
-    this.sub.setText('toque para voltar').setY(VIEW_H / 2 + 40);
+    this.sub.setText('Toque para voltar').setY(VIEW_H / 2 + 40);
     this.time.delayedCall(600, () => {
       const back = () => this.scene.start('MenuScene');
       this.input.once('pointerdown', back);

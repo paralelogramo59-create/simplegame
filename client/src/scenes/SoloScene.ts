@@ -21,8 +21,7 @@ import { drawBackdrop } from '../backdrop';
 import { drawPillars } from '../arena';
 import { askToRotate } from '../orientation';
 import { createTapConfirm } from '../match';
-import { onTap } from '../press';
-import { bigButton } from '../ui/skin';
+import { PAL, bigButton, labelButton, panel } from '../ui/skin';
 import { HEART_STEP } from '../hud';
 import { layoutHearts, makeArmorHearts, syncArmorRow } from '../ui/hudKit';
 import { resultCard } from '../ui/resultCard';
@@ -168,19 +167,23 @@ export class SoloScene extends Phaser.Scene {
     // (DuelScene owns the room), exactly like "Sair" on the floor.
     const label = this.practice ? 'Sair' : 'Menu';
     const confirmLeave = createTapConfirm(LEAVE_CONFIRM_MS);
-    const menu = this.toUi(this.add.text(6, 74, label, uiText(24, '#ffffff')).setOrigin(0, 0).setPadding(10).setDepth(70).setInteractive());
-    onTap(menu, () => {
+    const leaveBtn = labelButton(this, this.ui, 14, 72, 108, 44, label, () => {
       if (confirmLeave(this.time.now)) {
         if (this.practice) return void this.game.events.emit('leave-match');
         return this.scene.start('MenuScene');
       }
-      menu.setText('Toque de novo para sair');
-      this.time.delayedCall(LEAVE_CONFIRM_MS, () => { if (menu.active) menu.setText(label); });
-    });
+      leaveLabel.setText('De novo?');
+      this.time.delayedCall(LEAVE_CONFIRM_MS, () => { if (leaveLabel.active) leaveLabel.setText(label); });
+    }, { fill: this.practice ? PAL.danger : PAL.plate, size: 20 }).setDepth(70);
+    const leaveLabel = leaveBtn.getAt(1) as Phaser.GameObjects.Text;
     if (this.practice) {
-      this.toUi(this.add.text(VIEW_W / 2, VIEW_H - 34, 'Esperando o oponente · treine no boneco', uiText(24, '#ffe08a')).setOrigin(0.5).setDepth(70));
-      this.rivalText = this.toUi(this.add.text(VIEW_W / 2, 16, '', uiText(24, '#ffffff')).setOrigin(0.5, 0).setDepth(70));
-      this.netText = this.toUi(this.add.text(VIEW_W / 2, 52, '', uiText(28, '#ff9f8a')).setOrigin(0.5, 0).setDepth(95));
+      const hint = this.add.text(0, 0, 'Esperando o oponente · treine no boneco', uiText(20, '#ffe394')).setOrigin(0.5);
+      const pw = Math.ceil(hint.width) + 42, ph = 38;
+      const pg = this.add.graphics();
+      panel(pg, -pw / 2, -ph / 2, pw, ph, { fill: PAL.plateLo, edge: PAL.brass, alpha: 0.9, shadow: false });
+      this.toUi(this.add.container(VIEW_W / 2, VIEW_H - 32, [pg, hint]).setDepth(70));
+      this.rivalText = this.toUi(this.add.text(VIEW_W / 2, 14, '', uiText(22, PAL.text)).setOrigin(0.5, 0).setDepth(70));
+      this.netText = this.toUi(this.add.text(VIEW_W / 2, 48, '', uiText(24, '#ff9f8a')).setOrigin(0.5, 0).setDepth(95));
     }
     const shade = this.add.rectangle(-BLEED, -BLEED, VIEW_W + 2 * BLEED, VIEW_H + 2 * BLEED, 0x1b1420, 0.92).setOrigin(0);
     const text = this.add.text(VIEW_W / 2, VIEW_H / 2, 'Gire o celular', uiText(64)).setOrigin(0.5);
@@ -201,11 +204,23 @@ export class SoloScene extends Phaser.Scene {
       if (n !== this.lastBeep && n > 0) {
         play('beep');
         this.lastBeep = n;
+        this.banner.setText(String(n)).setAlpha(1).setScale(1.55);
+        this.tweens.killTweensOf(this.banner);
+        this.tweens.add({ targets: this.banner, scale: 1, duration: 240, ease: 'Back.Out' });
       }
-      this.banner.setText(n > 0 ? String(n) : '');
       if (this.countdownLeft <= 0) {
         this.phase = 'fight';
         play('go');
+        this.banner.setText('JÁ!').setAlpha(1).setScale(1.45);
+        this.tweens.killTweensOf(this.banner);
+        this.tweens.add({
+          targets: this.banner,
+          scale: 1,
+          alpha: 0,
+          duration: 420,
+          ease: 'Cubic.Out',
+          onComplete: () => { if (this.banner.active) this.banner.setText('').setAlpha(1); },
+        });
       }
       return;
     }
@@ -363,13 +378,14 @@ export class SoloScene extends Phaser.Scene {
     this.banner.setText('');
     resultCard(this, this.ui, {
       title,
+      accent: this.sim.winner === null ? PAL.brass : won ? PAL.good : PAL.hurt,
       rows: [{ label: 'Você', items: this.items }, { label: 'Computador', items: this.botItems }],
       top: 50,
     });
     // Buttons only after a moment: a thumb still on a stick must not press one.
     this.time.delayedCall(600, () => {
-      bigButton(this, this.ui, VIEW_W / 2 - 140, VIEW_H - 70, 'Jogar de novo', () => this.scene.start('GameScene', { online: false }));
-      bigButton(this, this.ui, VIEW_W / 2 + 140, VIEW_H - 70, 'Voltar ao menu', () => this.scene.start('MenuScene'));
+      bigButton(this, this.ui, VIEW_W / 2 - 144, VIEW_H - 70, 'Jogar de novo', () => this.scene.start('GameScene', { online: false }), PAL.primary);
+      bigButton(this, this.ui, VIEW_W / 2 + 144, VIEW_H - 70, 'Voltar ao menu', () => this.scene.start('MenuScene'));
     });
   }
 }

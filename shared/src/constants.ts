@@ -253,8 +253,47 @@ export const VAMPIRE_COOLDOWN = 90;
 
 /** Damage a crate takes from the player's shots before it breaks. */
 export const CRATE_HP = 3;
+/** Explosive barrel: damage before blowing up, blast radius (px), damage to enemies and to a close player. */
+export const BARREL_HP = 2;
+export const BARREL_RADIUS = 28;
+export const BARREL_ENEMY_DAMAGE = 4;
+export const BARREL_PLAYER_DAMAGE = 1;
+/** Warding totem (Biblioteca): hit points, shield radius (px), and share of damage shielded monsters take. */
+export const TOTEM_HP = 4;
+export const TOTEM_AURA = 76;
+export const TOTEM_REDUCE = 0.5;
+/** Cobweb (Porão): share of walking speed kept while crossing a web. */
+export const WEB_SLOW = 0.65;
+/** Out-of-combat sprint: walking speed multiplier in a cleared, trap-free room. */
+export const CLEAR_SPEED_BOOST = 1.38;
 /** Standing on spikes hurts this much (half a heart), through the normal invulnerability. */
 export const SPIKE_DAMAGE = 1;
+/** Shoved or frightened ground enemies take this much from spikes (and wait this many ticks between hits). */
+export const ENEMY_SPIKE_DAMAGE = 2;
+export const ENEMY_SPIKE_COOLDOWN = 18;
+/** Minimum shove speed (px/tick) needed to knock a non-boss ground monster into a pit. */
+export const PIT_SHOVE_MIN = 0.55;
+/** Flame vents (Fornalha): damage to the player and to ground monsters on stage 3. */
+export const VENT_DAMAGE = 1;
+export const VENT_ENEMY_DAMAGE = 1.5;
+/** Ignited oil slicks: pool radius (px) and lifetime (ticks). */
+export const OIL_BURN_RADIUS = 10;
+export const OIL_BURN_TTL = 150;
+/** Teleport runes (Biblioteca): ticks before the player can warp again. */
+export const RUNE_COOLDOWN = 45;
+/** Turret dart damage when a dart hits a monster in crossfire. */
+export const DART_ENEMY_DAMAGE = 2;
+/** Telegraph ticks before a second wave or ambush wave spawns in. */
+export const WAVE_WARN = 30;
+/** Champion monster health multiplier. */
+export const ELITE_HP_SCALE = 1.6;
+/** Crate loot chances: coin, heart, or (while the room is live) a surprise tiny pest. */
+export const CRATE_COIN_CHANCE = 0.09;
+export const CRATE_HEART_CHANCE = 0.04;
+export const CRATE_PEST_CHANCE = 0.04;
+/** Ambush room: trigger distance (px) from the centre chest, and coins awarded on clear. */
+export const AMBUSH_TRIGGER_DIST = 26;
+export const AMBUSH_COINS = 3;
 
 /** Rhythmic spikes: a beat of SPIKE_PERIOD ticks, up for the last SPIKE_UP, rising (a warning) for SPIKE_WARN before. */
 export const SPIKE_PERIOD = 60;
@@ -270,7 +309,7 @@ export const FLOOR_GRID = 7;
 export const FLOOR_ROOMS = 9;
 
 /** Bumped whenever client and server must change together; a mismatched client is refused. */
-export const PROTOCOL_VERSION = 13;
+export const PROTOCOL_VERSION = 14;
 /** Error code a room answers a client of another version with. */
 export const VERSION_MISMATCH = 4100;
 

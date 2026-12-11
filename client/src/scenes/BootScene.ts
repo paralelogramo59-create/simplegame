@@ -31,7 +31,24 @@ export class BootScene extends Phaser.Scene {
     this.makeAnim(ANIM.rivalIdle, HERO_ANIMS.rivalIdle, 8);
     this.makeAnim(ANIM.rivalRun, HERO_ANIMS.rivalRun, 12);
     for (const [kind, [prefix, rate]] of Object.entries(ENEMY_ANIMS)) this.makeAnim(kind, prefix, rate);
-    this.scene.start('MenuScene');
+    // Actively request both web fonts before MenuScene draws (capped so offline/mobile never stalls).
+    const fonts = typeof document !== 'undefined' ? document.fonts : undefined;
+    if (fonts?.load) {
+      let started = false;
+      const go = () => {
+        if (started || !this.sys.isActive()) return;
+        started = true;
+        this.scene.start('MenuScene');
+      };
+      void Promise.all([
+        fonts.load('600 40px "Pixelify Sans"'),
+        fonts.load('700 24px "Chakra Petch"'),
+        fonts.load('italic 500 20px "Chakra Petch"'),
+      ]).then(go).catch(go);
+      this.time.delayedCall(1200, go);
+    } else {
+      this.scene.start('MenuScene');
+    }
   }
 
   private makeAnim(key: string, prefix: string, frameRate: number) {

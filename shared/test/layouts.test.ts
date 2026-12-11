@@ -6,13 +6,13 @@ import {
 } from '../src/index';
 
 const ROWS = 7, COLS = 13;
-const LEGEND = /^[.#co^wsfhz]+$/;
+const LEGEND = /^[.#co^xybUDLRB~OWvVPTwsfhz]+$/;
 const MIRRORS = [[false, false], [true, false], [false, true], [true, true]] as const;
 /** Every layout in all four mirrors. */
-const variants = LAYOUTS.flatMap((l, i) => MIRRORS.map(([fx, fy]) => ({ i, tier: l.tier, fx, fy, grid: mirrorGrid(l.grid, fx, fy) })));
+const variants = LAYOUTS.flatMap((l, i) => MIRRORS.map(([fx, fy]) => ({ i, tier: l.tier, phase: l.phase, fx, fy, grid: mirrorGrid(l.grid, fx, fy) })));
 /** Layout cell of a room tile. */
 const cellOf = (grid: readonly string[], col: number, row: number) => grid[row - 1][col - 1];
-const solid = (ch: string) => ch === '#' || ch === 'c' || ch === 'o';
+const solid = (ch: string) => '#coUDLRBT'.includes(ch);
 
 /** Room tiles (col, row) reachable from the up door's front over cells that are not solid. */
 function reachable(grid: readonly string[]): Set<string> {

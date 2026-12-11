@@ -9,13 +9,14 @@ const SEEDS = Array.from({ length: 200 }, (_, i) => i + 1);
 const DELTA: Record<Dir, [number, number]> = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 const OPPOSITE: Record<Dir, Dir> = { up: 'down', down: 'up', left: 'right', right: 'left' };
 const doorCount = (f: FloorLayout, id: number) => Object.keys(f.rooms[id].doors).length;
-const EXTRA = ['challenge', 'shop', 'sacrifice'];
+const EXTRA = ['challenge', 'shop', 'sacrifice', 'ambush'];
 const MIRRORS = [[false, false], [true, false], [false, true], [true, true]] as const;
 
-/** The room's blocks are layout i's in that mirror, and every spawn stands on one of its slots. */
+/** The room's blocks (ignoring a floor's cracked-rock mark) are layout i's in that mirror, and every spawn stands on one of its slots. */
 function sameRoom(r: RoomSpec, i: number, fx: boolean, fy: boolean): boolean {
   const { blocks, slots } = parseGrid(mirrorGrid(LAYOUTS[i].grid, fx, fy));
-  if (JSON.stringify(blocks) !== JSON.stringify(r.blocks)) return false;
+  const stripped = r.blocks.map(({ cracked: _cracked, ...b }) => b);
+  if (JSON.stringify(blocks) !== JSON.stringify(stripped)) return false;
   const spots = slots.flatMap((s) => {
     const cx = s.col * TILE + TILE / 2, cy = s.row * TILE + TILE / 2;
     return s.role === 'swarm' ? SWARM_OFFSETS.map(([dx, dy]) => `${cx + dx},${cy + dy}`) : [`${cx},${cy}`];
@@ -24,14 +25,14 @@ function sameRoom(r: RoomSpec, i: number, fx: boolean, fy: boolean): boolean {
 }
 
 describe('generateFloor', () => {
-  it('builds a tree of 9 rooms plus the challenge room and the optional extras, with symmetric, grid-adjacent doors, for 200 seeds', () => {
+  it('builds a connected graph of 9 rooms plus the challenge room and optional extras (with 0 or 1 controlled loop), with symmetric, grid-adjacent doors, for 200 seeds', () => {
     for (const seed of SEEDS) {
       const f = generateFloor(seed);
       expect(f.rooms.filter((r) => !EXTRA.includes(r.kind))).toHaveLength(FLOOR_ROOMS);
-      expect(f.rooms.length - FLOOR_ROOMS).toBe(1 + [f.shopId, f.sacrificeId].filter((x) => x !== undefined).length);
+      expect(f.rooms.length - FLOOR_ROOMS).toBe(1 + [f.shopId, f.sacrificeId, f.ambushId].filter((x) => x !== undefined).length);
       f.rooms.forEach((r, i) => expect(r.id).toBe(i));
       const total = f.rooms.reduce((n, r) => n + Object.keys(r.doors).length, 0);
-      expect(total).toBe(2 * (f.rooms.length - 1));
+      expect(total === 2 * (f.rooms.length - 1) || total === 2 * f.rooms.length, `seed ${seed} total=${total}`).toBe(true);
       for (const r of f.rooms) {
         expect(r.gx).toBeGreaterThanOrEqual(0);
         expect(r.gx).toBeLessThan(FLOOR_GRID);
@@ -113,12 +114,12 @@ describe('generateFloor', () => {
       const used = new Map<number, number[]>();
       for (const r of f.rooms.filter((x) => x.kind === 'normal')) {
         const tier = Math.min(3, r.depth);
-        const match = LAYOUTS.findIndex((l, i) => l.tier === tier && MIRRORS.some(([fx, fy]) => sameRoom(r, i, fx, fy)));
+        const match = LAYOUTS.findIndex((l, i) => l.tier === tier && (l.phase === undefined || l.phase === f.phase) && MIRRORS.some(([fx, fy]) => sameRoom(r, i, fx, fy)));
         expect(match, `seed ${seed} room ${r.id}`).toBeGreaterThanOrEqual(0);
         used.set(tier, [...(used.get(tier) ?? []), match]);
       }
       for (const [tier, ids] of used) {
-        const available = LAYOUTS.filter((l) => l.tier === tier).length;
+        const available = LAYOUTS.filter((l) => l.tier === tier && (l.phase === undefined || l.phase === f.phase)).length;
         if (ids.length <= available) expect(new Set(ids).size, `seed ${seed} tier ${tier}`).toBe(ids.length);
       }
     }
@@ -161,9 +162,9 @@ describe('generateFloor', () => {
 });
 
 describe('the optional extra rooms', () => {
-  const kinds = (f: FloorLayout) => f.rooms.filter((r) => ['shop', 'sacrifice'].includes(r.kind));
+  const kinds = (f: FloorLayout) => f.rooms.filter((r) => ['shop', 'sacrifice', 'ambush'].includes(r.kind));
   it('are dead ends next to a normal room, tied to the layout ids, and show up on some floors but not all', () => {
-    let withShop = 0, withSacrifice = 0, bare = 0;
+    let withShop = 0, withSacrifice = 0, withAmbush = 0, bare = 0;
     for (const seed of SEEDS) {
       const f = generateFloor(seed);
       for (const r of kinds(f)) {
@@ -174,12 +175,15 @@ describe('the optional extra rooms', () => {
       }
       expect(f.shopId === undefined ? undefined : f.rooms[f.shopId].kind).toBe(f.shopId === undefined ? undefined : 'shop');
       expect(f.sacrificeId === undefined ? undefined : f.rooms[f.sacrificeId].kind).toBe(f.sacrificeId === undefined ? undefined : 'sacrifice');
+      expect(f.ambushId === undefined ? undefined : f.rooms[f.ambushId].kind).toBe(f.ambushId === undefined ? undefined : 'ambush');
       if (f.shopId !== undefined) withShop++;
       if (f.sacrificeId !== undefined) withSacrifice++;
+      if (f.ambushId !== undefined) withAmbush++;
       if (kinds(f).length === 0) bare++;
     }
     expect(withShop).toBeGreaterThan(50);
     expect(withSacrifice).toBeGreaterThan(30);
+    expect(withAmbush).toBeGreaterThan(30);
     expect(bare).toBeGreaterThan(0);
   });
 });

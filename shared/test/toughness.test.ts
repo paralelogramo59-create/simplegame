@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  BOSS_HP_SCALE, DEFAULT_STATS, DESCENT_BOSS_HP, DESCENT_TIER, DESCENT_FLOORS, DESCENT_HP, DESCENT_REST, ENEMY, PHASE_HP, createDescentFloor, createFloor, createRoom,
+  BOSS_HP_SCALE, DEFAULT_STATS, DESCENT_BOSS_HP, DESCENT_TIER, DESCENT_FLOORS, DESCENT_HP, DESCENT_REST, ELITE_HP_SCALE, ENEMY, PHASE_HP, createDescentFloor, createFloor, createRoom,
   enterRoom, isBoss, spawnEnemy, step,
   type FloorState, type Phase,
 } from '../src/index';
@@ -35,7 +35,11 @@ describe('how tough the monsters of a floor are', () => {
     for (let n = 1; n <= DESCENT_FLOORS; n++) {
       const f = createDescentFloor(33, n);
       const monsters = firstNormal(f);
-      for (const e of monsters) expect(e.hp, `floor ${n} ${e.kind}`).toBe(Math.round(ENEMY[e.kind].hp * PHASE_HP[n as Phase] * DESCENT_HP[n - 1]));
+      for (const e of monsters) {
+        const base = Math.round(ENEMY[e.kind].hp * PHASE_HP[n as Phase] * DESCENT_HP[n - 1]);
+        const expected = e.elite ? Math.round(base * (e.elite === 'swift' ? 1.4 : ELITE_HP_SCALE)) : base;
+        expect(e.hp, `floor ${n} ${e.kind}`).toBe(expected);
+      }
       const boss = bossOf(createDescentFloor(33, n));
       expect(boss.hp, `floor ${n} ${boss.kind}`).toBe(Math.round(ENEMY[boss.kind].hp * BOSS_HP_SCALE * DESCENT_BOSS_HP[n - 1]));
       expect(boss.maxHp).toBe(boss.hp);

@@ -32,4 +32,12 @@ describe('blockView', () => {
     expect(blockView('turret').flat).toBe(false);
     expect(blockView('chest').flat).toBe(false);
   });
+  it('handles the new interactive and phase floor tiles', () => {
+    for (const flat of ['water', 'oil', 'web', 'vent', 'rune'] as const) expect(blockView(flat).flat, flat).toBe(true);
+    for (const stand of ['barrel', 'totem'] as const) expect(blockView(stand).flat, stand).toBe(false);
+    expect(blockFrame({ col: 3, row: 3, kind: 'vent', phase: 0 }, 0, false)).toBe('tile_vent_0');
+    expect(blockFrame({ col: 3, row: 3, kind: 'vent', phase: 0 }, 40, false)).toBe('tile_vent_3');
+    expect(blockFrame({ col: 3, row: 3, kind: 'vent', phase: 0 }, 40, true)).toBe('tile_vent_0');
+    expect(blockFrame({ col: 3, row: 3, kind: 'debris', spent: true }, 0, false)).toBe('tile_soot');
+  });
 });

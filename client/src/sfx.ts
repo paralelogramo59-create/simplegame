@@ -12,7 +12,7 @@ export type SoundName =
   | 'shoot' | 'enemyShoot' | 'hit' | 'enemyDie' | 'hurt' | 'pickup' | 'heart'
   | 'door' | 'bossBurst' | 'dash' | 'beep' | 'go' | 'win' | 'lose' | 'click'
   | 'enrage' | 'shield' | 'slam' | 'splat' | 'crack' | 'zap' | 'boom' | 'flame' | 'charged' | 'clang'
-  | 'coin' | 'buy' | 'clear' | 'bossDie' | 'stage' | 'warn' | 'react' | 'fizzle';
+  | 'coin' | 'buy' | 'clear' | 'bossDie' | 'stage' | 'warn' | 'react' | 'fizzle' | 'warp' | 'wave';
 
 const C5 = 523.25, E5 = 659.26, G5 = 783.99, C6 = 1046.5, E6 = 1318.5, G6 = 1568, C7 = 2093;
 
@@ -210,6 +210,16 @@ export const SOUNDS: Record<SoundName, Tone[]> = {
     { wave: 'square', from: E6, to: E6, dur: 0.08, vol: 0.05, filter: 'lowpass', cut: [4000, 3000] },
     { wave: 'square', from: 1760, to: 1760, dur: 0.1, vol: 0.05, delay: 0.08, filter: 'lowpass', cut: [4500, 3000] },
     { wave: 'triangle', from: 2637, to: 2637, dur: 0.3, vol: 0.04, delay: 0.16, rev: 0.4 },
+  ],
+  /** Teleport rune: a crystalline arcane shimmer. */
+  warp: [
+    { wave: 'sine', from: 440, to: 1320, dur: 0.18, vol: 0.12, rev: 0.45 },
+    { wave: 'triangle', from: 880, to: 1760, dur: 0.22, vol: 0.08, delay: 0.05, rev: 0.5 },
+  ],
+  /** Reinforcement wave summoning: a deep resonant double pulse. */
+  wave: [
+    { wave: 'triangle', from: 180, to: 260, dur: 0.16, vol: 0.12, rev: 0.35 },
+    { wave: 'triangle', from: 240, to: 360, dur: 0.2, vol: 0.11, delay: 0.14, rev: 0.4 },
   ],
 };
 

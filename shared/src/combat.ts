@@ -1,4 +1,5 @@
-import { ENEMY, isBoss } from './constants';
+import { ENEMY, TOTEM_REDUCE, isBoss } from './constants';
+import { totemShielded } from './blocks';
 import { RAIO_TICKS } from './shots';
 import type { Enemy, Fx, RoomState, SimEvent, Stats } from './types';
 
@@ -267,7 +268,8 @@ export function damageEnemy(e: Enemy, damage: number): number {
 /** A hit on a floor monster through the build's elements. Returns the damage dealt. */
 export function strikeEnemy(state: RoomState, e: Enemy, damage: number, stats: Stats, extra: HitExtra): number {
   if ((e.hold ?? 0) > 0) return 0;
-  const prepared = prepareHit(e, (e.fx ??= {}), damage, stats, extra, { boss: isBoss(e.kind), events: state.events });
+  const warded = !isBoss(e.kind) && totemShielded(state.blocks, e.x, e.y);
+  const prepared = prepareHit(e, (e.fx ??= {}), warded ? damage * TOTEM_REDUCE : damage, stats, extra, { boss: isBoss(e.kind), events: state.events });
   const dealt = damageEnemy(e, prepared.damage);
   prepared.commit();
   if (extra.crit) state.events?.push({ t: 'crit', x: e.x, y: e.y });

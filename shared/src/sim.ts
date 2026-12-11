@@ -1,11 +1,26 @@
 import {
+  BARREL_ENEMY_DAMAGE,
+  BARREL_PLAYER_DAMAGE,
+  BARREL_RADIUS,
   BAT_TURN_TICKS,
   CHARGER_REST,
+  CLEAR_SPEED_BOOST,
   CONTACT_DAMAGE,
+  CRATE_COIN_CHANCE,
+  CRATE_HEART_CHANCE,
+  CRATE_PEST_CHANCE,
+  DART_ENEMY_DAMAGE,
   DART_RANGE,
   DART_SPEED,
+  ELITE_HP_SCALE,
+  ENEMY_SPIKE_COOLDOWN,
+  ENEMY_SPIKE_DAMAGE,
+  OIL_BURN_RADIUS,
+  OIL_BURN_TTL,
+  PIT_SHOVE_MIN,
   RAGE_FIRE,
   RAGE_TICKS,
+  RUNE_COOLDOWN,
   SHARD_ANGLE,
   SHARD_DAMAGE,
   SHARD_TTL,
@@ -39,10 +54,19 @@ import {
   TILE,
   VAMPIRE_COOLDOWN,
   VAMPIRE_HITS,
+  VENT_DAMAGE,
+  VENT_ENEMY_DAMAGE,
+  WAVE_WARN,
+  WEB_SLOW,
   isBoss,
 } from './constants';
-import { blastBlocks, blocksShots, hitBlock, onSpikes, tileRect, turretFires, walkObstacles } from './blocks';
 import {
+  blastBlocks, blocksShots, blocksWalk, burnWebBlock, freeSpot, hasActiveButton, hitBlock, igniteOilBlock,
+  onBlockKind, onOil, onPit, onSpikes, onVent, onWater, onWeb, tileRect, turretFires, walkObstacles,
+  type BrokenBlock,
+} from './blocks';
+import {
+  BLAST_TICKS,
   BOOMERANG_RETURN,
   CHARGE_TICKS,
   ROCKET_ACCEL,
@@ -61,11 +85,11 @@ import {
   type Beam,
   type ShotWorld,
 } from './shots';
-import { arcFrom, damageEnemy, strikeEnemy, tickFx } from './combat';
-import { KILL_CHAIN_PASSES, killEffects, orbitStep } from './floorperks';
+import { BURN_TICKS, arcFrom, damageEnemy, strikeEnemy, tickFx } from './combat';
+import { KILL_CHAIN_PASSES, LUCK_STEP, killEffects, orbitStep } from './floorperks';
 import { afterHurt, effDamage, isMoving, slowNear, speedOf, tickPlayer, THORNS_DAMAGE } from './perks';
 import { createRng, rand } from './rng';
-import { Bullet, Dir, Enemy, EnemyKind, Hazard, Input, Obstacle, Player, RoomState, Stats } from './types';
+import { Bullet, Dir, Enemy, EnemyKind, Hazard, Input, Obstacle, Player, RoomState, SpawnSpec, Stats } from './types';
 import { touching, navFor, actEnemies, separate, shielded, enemyShot, hitPlayer, turn } from './enemies';
 import { stepEnemyBullets } from './patterns';
 
@@ -135,6 +159,238 @@ export function spawnEnemy(state: RoomState, kind: EnemyKind, x: number, y: numb
   return e;
 }
 
+/** Spawns an enemy from a room spec, applying the room's health scale and any champion variant. */
+export function spawnFromSpec(state: RoomState, s: SpawnSpec): Enemy {
+  const e = spawnEnemy(state, s.kind, s.x, s.y);
+  const scale = state.hpScale ?? 1;
+  if (!isBoss(s.kind) && scale !== 1) {
+    e.hp = Math.round(e.hp * scale);
+    e.maxHp = e.hp;
+  }
+  if (s.elite && !isBoss(s.kind)) {
+    e.elite = s.elite;
+    const mul = s.elite === 'swift' ? 1.4 : ELITE_HP_SCALE;
+    e.hp = Math.round(e.hp * mul);
+    e.maxHp = e.hp;
+  }
+  return e;
+}
+
+/** Moves a player through paired Biblioteca teleport runes when standing on one off cooldown. */
+function stepRunes(state: RoomState): void {
+  const p = state.player;
+  if ((p.warpCd ?? 0) > 0) p.warpCd = p.warpCd! - 1;
+  if ((p.warpCd ?? 0) > 0) return;
+  const runes = state.blocks.filter((b) => b.kind === 'rune');
+  if (runes.length < 2) return;
+  const idx = runes.findIndex((r) => Math.hypot(r.col * TILE + TILE / 2 - p.x, r.row * TILE + TILE / 2 - p.y) <= 6);
+  if (idx < 0) return;
+  const dest = runes[(idx + 1) % runes.length];
+  const fromX = p.x, fromY = p.y;
+  p.x = dest.col * TILE + TILE / 2;
+  p.y = dest.row * TILE + TILE / 2;
+  p.warpCd = RUNE_COOLDOWN;
+  state.events?.push({ t: 'warp', x: fromX, y: fromY, toX: p.x, toY: p.y });
+}
+
+/** Processes broken props: barrel chain explosions, cracked rock treasure, crate drops, oil ignition and totem breaks. */
+function handleBrokenBlocks(state: RoomState, initial: BrokenBlock[], stats: Stats): void {
+  const queue = [...initial];
+  let safety = 0;
+  while (queue.length > 0 && safety++ < 48) {
+    const item = queue.shift()!;
+    const cx = item.col * TILE + TILE / 2, cy = item.row * TILE + TILE / 2;
+    if (item.kind === 'barrel') {
+      state.beams.push({
+        id: state.nextId++, kind: 'blast', x1: cx, y1: cy, x2: cx, y2: cy,
+        width: BARREL_RADIUS * 2, ttl: BLAST_TICKS, damage: 0, hits: [],
+      });
+      state.events?.push({ t: 'barrel', x: cx, y: cy });
+      state.events?.push({ t: 'proc', name: 'BUM!', x: cx, y: cy });
+      for (const e of state.enemies) {
+        if (e.air || e.hp <= 0 || (e.hold ?? 0) > 0) continue;
+        if (Math.hypot(e.x - cx, e.y - cy) < BARREL_RADIUS + radiusOf(e)) {
+          strikeEnemy(state, e, BARREL_ENEMY_DAMAGE, stats, { via: 'blast', el: 'fire', at: { x: cx, y: cy } });
+          if (!isBoss(e.kind)) shove(e, e.x - cx, e.y - cy, 2.5);
+        }
+      }
+      if (Math.hypot(state.player.x - cx, state.player.y - cy) < BARREL_RADIUS * 0.75 + PLAYER_RADIUS) {
+        hurt(state.player, BARREL_PLAYER_DAMAGE, stats, state);
+      }
+      queue.push(...blastBlocks(state.blocks, cx, cy, BARREL_RADIUS));
+    } else if (item.kind === 'rock' && item.cracked) {
+      state.events?.push({ t: 'cracked', x: cx, y: cy });
+      state.events?.push({ t: 'proc', name: 'Tesouro!', x: cx, y: cy });
+      state.pickups.push({ id: state.nextId++, kind: 'coin', x: cx - 5, y: cy });
+      state.pickups.push({ id: state.nextId++, kind: 'coin', x: cx + 5, y: cy });
+      state.pickups.push({ id: state.nextId++, kind: 'armor', x: cx, y: cy - 3 });
+    } else if (item.kind === 'crate') {
+      const luck = stats.luck * LUCK_STEP;
+      const roll = rand(state);
+      if (roll < CRATE_COIN_CHANCE + luck * 0.5) {
+        state.pickups.push({ id: state.nextId++, kind: 'coin', x: cx, y: cy });
+      } else if (roll < CRATE_COIN_CHANCE + CRATE_HEART_CHANCE + luck * 0.7) {
+        state.pickups.push({ id: state.nextId++, kind: 'heart', x: cx, y: cy });
+      } else if (!state.cleared && roll < CRATE_COIN_CHANCE + CRATE_HEART_CHANCE + CRATE_PEST_CHANCE) {
+        const pest: EnemyKind = state.phase === 4 ? 'traca' : state.phase === 2 ? 'tinySlug' : 'tinyZombie';
+        spawnEnemy(state, pest, cx, cy);
+      }
+    } else if (item.kind === 'oil') {
+      state.hazards.push({ id: state.nextId++, kind: 'burnPool', x: cx, y: cy, radius: OIL_BURN_RADIUS, warn: 0, ttl: OIL_BURN_TTL, damage: 1 });
+      // Chain ignition to orthogonally adjacent oil tiles.
+      for (const [dc, dr] of [[0, -1], [1, 0], [0, 1], [-1, 0]] as const) {
+        const adj = state.blocks.find((b) => b.kind === 'oil' && b.col === item.col + dc && b.row === item.row + dr);
+        if (adj) {
+          const ign = igniteOilBlock(adj);
+          if (ign) queue.push(ign);
+        }
+      }
+    } else if (item.kind === 'totem') {
+      state.events?.push({ t: 'proc', name: 'Escudo Quebrado!', x: cx, y: cy });
+    }
+  }
+}
+
+/** Beam weapons (laser, raio, botijao) damage breakable props at their endpoint and ignite oil / burn webs along their path. */
+function beamBlockHits(state: RoomState, beams: readonly Beam[], stats: Stats, broken: BrokenBlock[]): void {
+  const breakables = state.blocks.filter((b) => b.kind === 'crate' || b.kind === 'barrel' || b.kind === 'totem');
+  for (const beam of beams) {
+    if (beam.kind === 'blast') continue;
+    for (const b of breakables) {
+      if (b.kind === 'debris') continue;
+      const o = tileRect(b);
+      if (beam.x2 >= o.x - 1.5 && beam.x2 <= o.x + o.w + 1.5 && beam.y2 >= o.y - 1.5 && beam.y2 <= o.y + o.h + 1.5) {
+        const res = hitBlock(b, Math.max(1, beam.damage));
+        if (res) broken.push(res);
+      }
+    }
+    const fiery = beam.kind === 'botijao' || stats.fire > 0;
+    const spark = fiery || beam.kind === 'raio' || stats.shock > 0;
+    if (!spark) continue;
+    const len = Math.hypot(beam.x2 - beam.x1, beam.y2 - beam.y1);
+    const steps = Math.max(1, Math.ceil(len / 8));
+    for (let s = 0; s <= steps; s++) {
+      const t = s / steps;
+      const x = beam.x1 + (beam.x2 - beam.x1) * t;
+      const y = beam.y1 + (beam.y2 - beam.y1) * t;
+      const oil = onOil(state.blocks, x, y);
+      if (oil) {
+        const ign = igniteOilBlock(oil);
+        if (ign) broken.push(ign);
+      }
+      if (fiery) {
+        const web = onBlockKind(state.blocks, x, y, 'web');
+        if (web) burnWebBlock(web);
+      }
+    }
+  }
+}
+
+/** Handles floor tile status/damage interactions for enemies and player each tick. */
+function stepFloorTiles(state: RoomState, stats: Stats, broken: BrokenBlock[]): void {
+  const trapsOff = state.trapsOff === true;
+  const ventsOff = trapsOff || state.cleared;
+  for (const e of state.enemies) {
+    if ((e.spikeCd ?? 0) > 0) e.spikeCd = e.spikeCd! - 1;
+    if (e.hp <= 0 || e.kind === 'bat' || e.air) continue;
+    if (onWater(state.blocks, e.x, e.y)) (e.fx ??= {}).wet = Math.max(e.fx.wet ?? 0, 45);
+    const oil = onOil(state.blocks, e.x, e.y);
+    if (oil) {
+      if ((e.fx?.burn ?? 0) > 0) {
+        const ign = igniteOilBlock(oil);
+        if (ign) broken.push(ign);
+      } else {
+        (e.fx ??= {}).oil = Math.max(e.fx.oil ?? 0, 60);
+      }
+    }
+    if ((e.fx?.burn ?? 0) > 0) {
+      const web = onBlockKind(state.blocks, e.x, e.y, 'web');
+      if (web) burnWebBlock(web);
+    }
+    // Shoved or frightened ground monsters take spike damage.
+    if (!isBoss(e.kind) && (e.spikeCd ?? 0) <= 0 && onSpikes(state.blocks, e.x, e.y, state.tick, trapsOff)) {
+      if (Math.hypot(e.kx ?? 0, e.ky ?? 0) > 0.2 || (e.fx?.fear ?? 0) > 0) {
+        damageEnemy(e, ENEMY_SPIKE_DAMAGE);
+        e.spikeCd = ENEMY_SPIKE_COOLDOWN;
+        state.events?.push({ t: 'proc', name: 'Espeto!', x: e.x, y: e.y });
+      }
+    }
+    // Erupting flame vents burn and hurt ground monsters standing over them.
+    if (!isBoss(e.kind) && (e.spikeCd ?? 0) <= 0 && onVent(state.blocks, e.x, e.y, state.tick, ventsOff)) {
+      damageEnemy(e, VENT_ENEMY_DAMAGE);
+      (e.fx ??= {}).burn = Math.max(e.fx.burn ?? 0, BURN_TICKS);
+      e.spikeCd = 24;
+    }
+  }
+  const p = state.player;
+  if (onVent(state.blocks, p.x, p.y, state.tick, ventsOff)) hurt(p, VENT_DAMAGE, stats, state);
+}
+
+/** Reaps dead enemies, running death bursts (pumpkins, ice champions), champion loot and build kill triggers. */
+function reapDead(state: RoomState, stats: Stats): void {
+  const reaped = new Set<Enemy>();
+  for (let pass = 0; pass < KILL_CHAIN_PASSES; pass++) {
+    const dead = state.enemies.filter((e) => e.hp <= 0 && !reaped.has(e));
+    if (dead.length === 0) break;
+    for (const e of dead) {
+      reaped.add(e);
+      if (e.kind === 'pumpkin') {
+        for (let i = 0; i < PUMPKIN_SHOTS; i++) enemyShot(state, e, (i * 2 * Math.PI) / PUMPKIN_SHOTS, ENEMY_SHOT_SPEED);
+      }
+      if (e.elite === 'ice') {
+        for (let i = 0; i < 4; i++) {
+          const b = enemyShot(state, e, (i * Math.PI) / 2 + Math.PI / 4, ENEMY_SHOT_SPEED * 0.8);
+          b.look = 'ice';
+        }
+      }
+      if (e.elite) {
+        const spot = freeSpot(state.blocks, e.x, e.y);
+        state.pickups.push({ id: state.nextId++, kind: rand(state) < 0.7 ? 'coin' : 'heart', ...spot });
+      }
+      killEffects(state, e, stats);
+    }
+  }
+  state.enemies = state.enemies.filter((e) => e.hp > 0);
+}
+
+/** Telegraphs and materialises reinforcement waves (normal 2-wave rooms and ambush rooms). */
+function stepWaves(state: RoomState): void {
+  if (state.enemies.length > 0) return;
+  if (state.pendingWave && state.pendingWave.length > 0) {
+    if ((state.waveWarn ?? 0) <= 0) {
+      // Nudge any pending spawn away from where the player currently stands so waves never pop on top of them.
+      const p = state.player;
+      state.pendingWave = state.pendingWave.map((s) => {
+        if (Math.hypot(s.x - p.x, s.y - p.y) >= 28) return s;
+        const spot = freeSpot(state.blocks, ROOM_W - s.x, ROOM_H - s.y);
+        return { ...s, x: spot.x, y: spot.y };
+      });
+      state.waveWarn = WAVE_WARN;
+      state.events?.push({ t: 'wave', x: ROOM_W / 2, y: ROOM_H / 2 });
+      return;
+    }
+    if (--state.waveWarn! <= 0) {
+      const next = state.pendingWave;
+      state.pendingWave = undefined;
+      for (const s of next) spawnFromSpec(state, s);
+      state.grace = Math.max(state.grace, 10);
+    }
+    return;
+  }
+  if (state.ambush === 'wave1') {
+    if (state.ambushNext && state.ambushNext.length > 0) {
+      state.ambush = 'wave2';
+      state.pendingWave = state.ambushNext;
+      state.ambushNext = undefined;
+      stepWaves(state);
+    } else {
+      state.ambush = 'done';
+    }
+  } else if (state.ambush === 'wave2') {
+    state.ambush = 'done';
+  }
+}
+
 export function step(state: RoomState, input: Input, stats: Stats): void {
   state.tick++;
   const p = state.player;
@@ -142,30 +398,59 @@ export function step(state: RoomState, input: Input, stats: Stats): void {
   tickShield(p, stats);
   tickVampire(p);
   tickPlayer(p, isMoving(input.moveX, input.moveY));
-  // Burn and poison hurt monsters over time; a body shoved by a hit slides on. (Deaths are counted below, with the shots'.)
+  // Burn and poison hurt monsters over time; a body shoved by a hit slides on (and can fall into a pit).
   for (const e of state.enemies) {
     if (e.fx) tickFx(e.fx, (d) => { damageEnemy(e, d); });
     if (e.kx || e.ky) slide(e, state);
   }
 
-  applyMove(p, input, speedOf(p, stats), walkObstacles(state.blocks));
+  // Out-of-combat sprint in cleared, trap-free floor rooms; cobwebs slow walking.
+  const safeToSprint = state.sprint === true && state.cleared && state.ambush !== 'waiting' && !hasActiveButton(state.blocks, state.trapsOff);
+  let moveSpeed = speedOf(p, stats);
+  if (safeToSprint) moveSpeed *= CLEAR_SPEED_BOOST;
+  if (onWeb(state.blocks, p.x, p.y)) moveSpeed *= WEB_SLOW;
+  applyMove(p, input, moveSpeed, walkObstacles(state.blocks));
+  stepRunes(state);
 
-  // Rocks and crates stop shots; the player's shots wear crates down.
+  const broken: BrokenBlock[] = [];
+  // Solid props stop shots; the player's shots wear crates, barrels and totems down.
   const solid = state.blocks.filter((b) => blocksShots(b.kind));
   const shotRects = solid.map(tileRect);
-  const world = floorWorld(state, stats, shotRects);
+  const world = floorWorld(state, stats, shotRects, broken);
   const nextId = () => state.nextId++;
+  const beamsBefore = state.beams.length;
   fireShots(state, p, input, stats, state.bullets, state.beams, world);
+  if (state.beams.length > beamsBefore) beamBlockHits(state, state.beams.slice(beamsBefore), stats, broken);
   // A pierced enemy is no longer a target: the shot goes on to the next one.
   steerBullets(state.bullets, (b) => state.enemies.filter((e) => !e.air && !b.hits.includes(e.id)));
   state.bullets = steerBoomerangs(state.bullets, () => p);
   const popped: Bullet[] = [];
-  state.bullets = moveBullets(state.bullets, shotRects, (i, b) => { if (!isBlast(b)) hitBlock(solid[i], b.damage); },
+  state.bullets = moveBullets(state.bullets, shotRects, (i, b) => {
+    if (isBlast(b)) return;
+    const res = hitBlock(solid[i], b.damage);
+    if (res) broken.push(res);
+  },
     (b) => {
       if (isBlast(b)) explode(b, world, state.beams, nextId);
       else if (b.pop) popped.push(...popShards(b, nextId));
     });
   state.bullets.push(...popped);
+  // Fire and shock bullets ignite oil slicks; fire bullets burn cobwebs away.
+  for (const b of state.bullets) {
+    const fiery = stats.fire > 0 || b.el === 'fire';
+    const spark = fiery || stats.shock > 0 || b.el === 'shock';
+    if (spark) {
+      const oil = onOil(state.blocks, b.x, b.y);
+      if (oil) {
+        const ign = igniteOilBlock(oil);
+        if (ign) broken.push(ign);
+      }
+    }
+    if (fiery) {
+      const web = onBlockKind(state.blocks, b.x, b.y, 'web');
+      if (web) burnWebBlock(web);
+    }
+  }
   // Sound waves wipe the monsters' bullets they roll over.
   if (state.bullets.some((b) => b.kind === 'onda')) {
     const waves = state.bullets.filter((b) => b.kind === 'onda');
@@ -174,15 +459,19 @@ export function step(state: RoomState, input: Input, stats: Stats): void {
   hitEnemies(state, stats, world);
   orbitStep(state, stats);
   state.beams = stepBeams(state.beams, world, nextId);
+  if (broken.length > 0) {
+    handleBrokenBlocks(state, broken.splice(0), stats);
+  }
+  reapDead(state, stats);
   enrage(state);
-  // Bosses' fire, blobs and puddles go with the boss; slug trails and thrown flasks stay until the room is cleared.
+  // Bosses' fire, blobs and puddles go with the boss; slug trails, flasks and ignited oil pools stay until the room is cleared.
   if (state.hazards.length > 0 && !state.enemies.some((e) => isBoss(e.kind))) {
-    state.hazards = state.hazards.filter((h) => h.kind === 'trail' || h.kind === 'flask');
+    state.hazards = state.hazards.filter((h) => h.kind === 'trail' || h.kind === 'flask' || h.kind === 'burnPool');
   }
   const frozen = state.grace > 0;
   if (!frozen) {
     const nav = navFor(state);
-    actEnemies(state, nav);
+    broken.push(...actEnemies(state, nav));
     separate(state, nav);
   }
   if (!state.trapsOff) fireDarts(state);
@@ -190,9 +479,20 @@ export function step(state: RoomState, input: Input, stats: Stats): void {
   steerBullets(state.enemyBullets, () => [state.player]);
   if (stats.slowBullets > 0) slowNear(state.enemyBullets, p);
   stepEnemyBullets(state, shotRects);
+  // Dart traps hit monsters in crossfire too.
+  state.enemyBullets = state.enemyBullets.filter((b) => {
+    if (b.look !== 'dart') return true;
+    const hit = state.enemies.find((e) => !e.air && e.hp > 0 && Math.hypot(e.x - b.x, e.y - b.y) < b.radius + radiusOf(e));
+    if (!hit) return true;
+    damageEnemy(hit, DART_ENEMY_DAMAGE);
+    return false;
+  });
   if (p.invuln > 0) p.invuln--;
   // Telegraphed area hits resolve first: they are the big ones the player was warned about.
   stepHazards(state, stats);
+  stepFloorTiles(state, stats, broken);
+  if (broken.length > 0) handleBrokenBlocks(state, broken.splice(0), stats);
+  reapDead(state, stats);
   touchPlayer(state, frozen, stats);
   if (onSpikes(state.blocks, p.x, p.y, state.tick, state.trapsOff === true)) hurt(p, SPIKE_DAMAGE, stats, state);
   hitPlayer(state, stats);
@@ -209,7 +509,9 @@ export function step(state: RoomState, input: Input, stats: Stats): void {
     });
   }
   if (state.grace > 0) state.grace--;
-  state.cleared = state.enemies.length === 0;
+  stepWaves(state);
+  const wavePending = (state.pendingWave?.length ?? 0) > 0 || state.ambush === 'wave1' || state.ambush === 'wave2';
+  state.cleared = state.enemies.length === 0 && !wavePending;
   // A cleared room can no longer hurt: pending area attacks go with its last enemy.
   if (state.cleared) state.hazards = [];
 }
@@ -244,7 +546,7 @@ export function moveBody(p: { x: number; y: number }, dx: number, dy: number, r:
 }
 
 /** What the player's shots meet on a floor: the room's blockers and its enemies on the ground. */
-function floorWorld(state: RoomState, stats: Stats, blockers: Obstacle[]): ShotWorld {
+function floorWorld(state: RoomState, stats: Stats, blockers: Obstacle[], broken: BrokenBlock[]): ShotWorld {
   return {
     blockers,
     targets: state.enemies.filter((e) => !e.air).map((e) => ({ key: e.id, x: e.x, y: e.y, r: radiusOf(e) })),
@@ -260,7 +562,7 @@ function floorWorld(state: RoomState, stats: Stats, blockers: Obstacle[]): ShotW
       landedHit(state.player, stats);
       if (stats.shock > 0) arcFrom(state, e, damage, stats);
     },
-    blast: (x, y, r) => blastBlocks(state.blocks, x, y, r),
+    blast: (x, y, r) => broken.push(...blastBlocks(state.blocks, x, y, r)),
     home: state.player,
   };
 }
@@ -557,21 +859,6 @@ function hitEnemies(state: RoomState, stats: Stats, world: ShotWorld): void {
     return true;
   });
   state.bullets.push(...shards);
-  // A pumpkin bursts into a ring of shots as it dies; every kill counts for the build's kill triggers.
-  // A kill's own blast can kill more: go round again until nobody new has died (a chain of a few links at most).
-  const reaped = new Set<Enemy>();
-  for (let pass = 0; pass < KILL_CHAIN_PASSES; pass++) {
-    const dead = state.enemies.filter((e) => e.hp <= 0 && !reaped.has(e));
-    if (dead.length === 0) break;
-    for (const e of dead) {
-      reaped.add(e);
-      if (e.kind === 'pumpkin') {
-        for (let i = 0; i < PUMPKIN_SHOTS; i++) enemyShot(state, e, (i * 2 * Math.PI) / PUMPKIN_SHOTS, ENEMY_SHOT_SPEED);
-      }
-      killEffects(state, e, stats);
-    }
-  }
-  state.enemies = state.enemies.filter((e) => e.hp > 0);
 }
 
 export const radiusOf = (e: Enemy) => ENEMY[e.kind].radius;
@@ -588,11 +875,28 @@ function shove(e: Enemy, vx: number, vy: number, knock: number): void {
   e.ky = (e.ky ?? 0) + (vy / len) * knock * SHOVE_PER_KNOCK;
 }
 
-/** One tick of a shove: the monster moves, stopped by walls and blocks. */
+/** One tick of a shove: a ground non-boss monster shoved hard over a pit falls in; otherwise it slides, stopped by blocks. */
 function slide(e: Enemy, state: RoomState): void {
-  moveBody(e, e.kx ?? 0, e.ky ?? 0, radiusOf(e), walkObstacles(state.blocks));
-  e.kx = (e.kx ?? 0) * SHOVE_FADE;
-  e.ky = (e.ky ?? 0) * SHOVE_FADE;
+  const kx = e.kx ?? 0, ky = e.ky ?? 0;
+  const r = radiusOf(e);
+  if (e.kind !== 'bat' && !e.air && !isBoss(e.kind) && Math.hypot(kx, ky) >= PIT_SHOVE_MIN) {
+    const nx = clamp(e.x + kx, TILE + r, ROOM_W - TILE - r);
+    const ny = clamp(e.y + ky, TILE + r, ROOM_H - TILE - r);
+    const nonPit = state.blocks.filter((b) => blocksWalk(b.kind) && b.kind !== 'pit').map(tileRect);
+    const blocked = nonPit.some((o) => nx + r > o.x && nx - r < o.x + o.w && ny + r > o.y && ny - r < o.y + o.h);
+    if (!blocked && onPit(state.blocks, nx, ny)) {
+      e.x = nx;
+      e.y = ny;
+      e.hp = 0;
+      e.kx = 0;
+      e.ky = 0;
+      state.events?.push({ t: 'proc', name: 'No Buraco!', x: nx, y: ny });
+      return;
+    }
+  }
+  moveBody(e, kx, ky, r, walkObstacles(state.blocks));
+  e.kx = kx * SHOVE_FADE;
+  e.ky = ky * SHOVE_FADE;
   if (Math.abs(e.kx) < 0.05 && Math.abs(e.ky) < 0.05) {
     e.kx = 0;
     e.ky = 0;
@@ -707,7 +1011,7 @@ export function tickVampire(p: Player): void {
   if ((p.rage ?? 0) > 0) p.rage = (p.rage ?? 0) - 1;
 }
 
-/** Warnings count down; active hazards hurt a player inside them; spent ones are removed. */
+/** Warnings count down; active hazards hurt a player inside them (and burnPool burns ground monsters too); spent ones are removed. */
 export function stepHazards(state: RoomState, stats: Stats): void {
   const p = state.player;
   const landed: Hazard[] = [];
@@ -717,6 +1021,16 @@ export function stepHazards(state: RoomState, stats: Stats): void {
       return true;
     }
     if (h.damage > 0 && Math.hypot(h.x - p.x, h.y - p.y) < h.radius + PLAYER_RADIUS) hurt(p, h.damage, stats, state);
+    if (h.kind === 'burnPool') {
+      for (const e of state.enemies) {
+        if (e.air || e.kind === 'bat' || e.hp <= 0 || (e.spikeCd ?? 0) > 0) continue;
+        if (Math.hypot(h.x - e.x, h.y - e.y) < h.radius + radiusOf(e)) {
+          damageEnemy(e, 1);
+          (e.fx ??= {}).burn = Math.max(e.fx.burn ?? 0, BURN_TICKS);
+          e.spikeCd = 18;
+        }
+      }
+    }
     if (--h.ttl > 0) return true;
     // A spit blob leaves a puddle where it lands; a flask, a burning one that lasts until the room is cleared.
     if (h.kind === 'spit' || h.kind === 'flask') {

@@ -12,7 +12,7 @@ import { circlePoints, linePoints, starLines } from './pixels';
 import { TEX } from './scenes/BootScene';
 import { IMP_DONE, IMP_IDLE, IMP_NEAR, KEEPER_BROKE, KEEPER_IDLE, KEEPER_THANKS, nextLine } from './talk';
 import { PAL, panel, shade } from './ui/skin';
-import { ZOOM, uiText } from './view';
+import { ZOOM, bodyText } from './view';
 
 const GLOW = 'glow';
 const VIGNETTE = 'vignette';
@@ -168,20 +168,21 @@ function drawCounter(g: Gfx, p: Extract<Prop, { t: 'counter' }>): void {
   for (let x = p.x + 12; x < p.x + p.w - 4; x += 12) px(g, 0x3f2715, x, p.y + 3, 1, p.h - 3);
 }
 
-/** A speech bubble over a body, in the interface layer, that fades after a moment. */
+/** A speech bubble over a body, in the interface layer, that pops in and fades after a moment. */
 class Bubble {
   private box: Phaser.GameObjects.Container;
   constructor(private scene: Phaser.Scene, layer: Phaser.GameObjects.Layer, x: number, y: number, text: string, color: number) {
-    const label = scene.add.text(0, 0, text, uiText(20, '#fff4d6')).setOrigin(0.5, 1);
-    const w = label.width + 40, h = label.height + 20;
+    const label = scene.add.text(0, 0, text, bodyText(18, '#fff6e6')).setOrigin(0.5, 1);
+    const w = label.width + 36, h = label.height + 18;
     const g = scene.add.graphics();
-    panel(g, -w / 2, -h - 12, w, h, { edge: color, shadow: true });
+    panel(g, -w / 2, -h - 12, w, h, { edge: color, shadow: true, alpha: 0.96 });
     g.fillStyle(color, 1).fillTriangle(-8, -12, 8, -12, 0, 0);
     g.fillStyle(PAL.plate, 1).fillTriangle(-5, -13, 5, -13, 0, -5);
-    label.setPosition(0, -22);
-    this.box = scene.add.container(x, y, [g, label]).setDepth(63);
+    label.setPosition(0, -21);
+    this.box = scene.add.container(x, y, [g, label]).setDepth(63).setAlpha(0).setScale(0.84);
     layer.add(this.box);
-    scene.tweens.add({ targets: this.box, alpha: 0, delay: 2100, duration: 400, onComplete: () => this.box.destroy() });
+    scene.tweens.add({ targets: this.box, alpha: 1, scale: 1, duration: 160, ease: 'Back.Out' });
+    scene.tweens.add({ targets: this.box, alpha: 0, y: y - 10, delay: 2200, duration: 380, ease: 'Sine.In', onComplete: () => this.box.destroy() });
   }
   destroy(): void {
     this.scene.tweens.killTweensOf(this.box);

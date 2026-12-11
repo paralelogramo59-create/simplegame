@@ -1,4 +1,4 @@
-import { BOSS_HP_SCALE, DEFAULT_STATS, DESCENT_BOSS_HP, DESCENT_HP, DESCENT_REST, DESCENT_TIER, DOOR_POINT, ENEMY, PLAYER_RADIUS, ROOM_H, ROOM_W, TILE, RUSH_BOSS_HP, RUSH_LEVELS, COIN_CHANCE, COIN_EXTRA_CHANCE, SACRIFICE_HP, SHOP_HEART_PRICE, SHOP_ITEM_PRICE, isBoss } from './constants';
+import { AMBUSH_COINS, AMBUSH_TRIGGER_DIST, BOSS_HP_SCALE, DEFAULT_STATS, DESCENT_BOSS_HP, DESCENT_HP, DESCENT_REST, DESCENT_TIER, DOOR_POINT, ENEMY, PLAYER_RADIUS, ROOM_H, ROOM_W, TILE, RUSH_BOSS_HP, RUSH_LEVELS, COIN_CHANCE, COIN_EXTRA_CHANCE, SACRIFICE_HP, SHOP_HEART_PRICE, SHOP_ITEM_PRICE, isBoss } from './constants';
 import { freeSpot } from './blocks';
 import { DIRS, OPPOSITE, generateFloor } from './floor';
 import { ITEMS, computeStats } from './items';
@@ -7,7 +7,7 @@ import { ARMOR_MAX, GROWTH_MAX } from './perks';
 import { PHASE_HP, type Phase } from './phase';
 import { rand } from './rng';
 import { rushLayout } from './rush';
-import { spawnEnemy, step } from './sim';
+import { spawnEnemy, spawnFromSpec, step } from './sim';
 import type { Block, Dir, FloorLayout, Input, ItemId, Pickup, Player, RoomKind, RoomState, Stats } from './types';
 
 export const ENTER_GRACE = 15;
@@ -177,7 +177,7 @@ function floorFromLayout(layout: FloorLayout, lost = 0): FloorState {
 }
 
 /** The optional dead-end rooms (they never count toward the floor's progress). */
-const EXTRA_KINDS: readonly RoomKind[] = ['challenge', 'shop', 'sacrifice'];
+const EXTRA_KINDS: readonly RoomKind[] = ['challenge', 'shop', 'sacrifice', 'ambush'];
 
 /** Rooms cleared so far, not counting the optional rooms (the rival sees this out of FLOOR_ROOMS). */
 export function clearedRooms(f: FloorState): number {
@@ -188,8 +188,9 @@ export function clearedRooms(f: FloorState): number {
 export function enterRoom(f: FloorState, roomId: number, from: Dir | null): void {
   f.saved[f.roomId] = f.room.pickups.map(({ id: _id, ...rest }) => rest);
   const player = f.room.player;
-  // A charge does not carry from one room into the next.
+  // A charge and warp cooldown do not carry from one room into the next.
   player.charge = 0;
+  player.warpCd = 0;
   if (from) {
     player.x = DOOR_POINT[from].x;
     player.y = DOOR_POINT[from].y;
@@ -199,6 +200,9 @@ export function enterRoom(f: FloorState, roomId: number, from: Dir | null): void
 }
 
 function buildRoom(f: FloorState, roomId: number, player: Player, tick: number): RoomState {
+  const spec = f.layout.rooms[roomId];
+  const hpScale = PHASE_HP[f.layout.phase] * (f.layout.descent ? DESCENT_HP[f.layout.descent - 1] : 1);
+  const bossScale = BOSS_HP_SCALE * (f.layout.descent ? DESCENT_BOSS_HP[f.layout.descent - 1] : 1);
   const room: RoomState = {
     tick,
     player,
@@ -214,27 +218,38 @@ function buildRoom(f: FloorState, roomId: number, player: Player, tick: number):
     grace: 0,
     rng: (f.layout.seed ^ Math.imul(roomId + 1, 0x9e3779b9)) >>> 0,
     trapsOff: f.solved[roomId],
+    phase: f.layout.phase,
+    hpScale,
     ...(f.layout.descent ? { restScale: DESCENT_REST[f.layout.descent - 1] } : {}),
   };
   room.pickups = f.saved[roomId].map((p) => ({ ...p, id: room.nextId++ }));
+  if (spec.kind === 'ambush') {
+    room.ambush = f.solved[roomId] ? 'done' : 'waiting';
+    room.cleared = true;
+    room.sprint = f.solved[roomId];
+    if (f.solved[roomId]) f.cleared[roomId] = true;
+    f.visited[roomId] = true;
+    return room;
+  }
   if (!f.cleared[roomId]) {
-    const hpScale = PHASE_HP[f.layout.phase] * (f.layout.descent ? DESCENT_HP[f.layout.descent - 1] : 1);
-    const bossScale = BOSS_HP_SCALE * (f.layout.descent ? DESCENT_BOSS_HP[f.layout.descent - 1] : 1);
-    for (const s of f.layout.rooms[roomId].spawns) {
-      const e = spawnEnemy(room, s.kind, s.x, s.y);
+    const wave2 = spec.spawns.filter((s) => s.wave === 2);
+    for (const s of spec.spawns) {
+      if (s.wave === 2) continue;
       if (isBoss(s.kind)) {
+        const e = spawnEnemy(room, s.kind, s.x, s.y);
         // A rush's bosses grow tougher one after the other (room 1 is the first boss); on a floor each has the boss scale, and a descent's depth on top.
         e.hp = f.layout.rush
           ? Math.round((RUSH_BOSS_HP[roomId - 1] ?? e.hp) * RUSH_LEVELS[f.layout.level ?? 0].bossHp)
           : Math.round(ENEMY[s.kind].hp * bossScale);
         e.maxHp = e.hp;
-      } else if (hpScale !== 1) {
-        e.hp = Math.round(e.hp * hpScale);
-        e.maxHp = e.hp;
+      } else {
+        spawnFromSpec(room, s);
       }
     }
+    if (wave2.length > 0) room.pendingWave = wave2.map((s) => ({ ...s }));
   }
-  room.cleared = room.enemies.length === 0;
+  room.cleared = room.enemies.length === 0 && !(room.pendingWave?.length);
+  room.sprint = room.cleared;
   if (room.cleared) f.cleared[roomId] = true;
   else room.grace = ENTER_GRACE;
   f.visited[roomId] = true;
@@ -251,20 +266,52 @@ export function stepFloor(f: FloorState, input: Input): void {
   step(room, input, f.stats);
   // Dying ends the run on this tick: no pickup can bring the player back or finish the floor.
   if (room.player.hp <= 0) return;
-  if (room.cleared && !f.cleared[f.roomId]) {
+
+  // Ambush room: stepping up to the centre chest locks the doors and launches two telegraphed waves.
+  if (room.ambush === 'waiting' && Math.hypot(room.player.x - ROOM_W / 2, room.player.y - ROOM_H / 2) <= AMBUSH_TRIGGER_DIST) {
+    const spec = f.layout.rooms[f.roomId];
+    room.ambush = 'wave1';
+    room.pendingWave = spec.ambushWaves?.[0]?.map((s) => ({ ...s })) ?? [];
+    room.ambushNext = spec.ambushWaves?.[1]?.map((s) => ({ ...s })) ?? [];
+    room.cleared = false;
+    room.events?.push({ t: 'proc', name: 'EMBOSCADA!', x: ROOM_W / 2, y: ROOM_H / 2 });
+  }
+  // Ambush room completed: open the chest and shower coins, armor and a heart.
+  if (room.ambush === 'done' && !f.solved[f.roomId]) {
+    f.solved[f.roomId] = true;
     f.cleared[f.roomId] = true;
-    // Shots still in flight die with the room; a cleared room can no longer hurt.
+    room.sprint = true;
+    room.trapsOff = true;
     room.enemyBullets = [];
+    const drops: Omit<Pickup, 'id'>[] = [
+      ...Array.from({ length: AMBUSH_COINS }, (_, i) => ({ kind: 'coin' as const, x: ROOM_W / 2 + (i - 1) * 14, y: ROOM_H / 2 + 18 })),
+      { kind: 'armor', x: ROOM_W / 2 - 16, y: ROOM_H / 2 - 16 },
+      { kind: 'heart', x: ROOM_W / 2 + 16, y: ROOM_H / 2 - 16 },
+    ];
+    for (const d of drops) room.pickups.push({ ...d, id: room.nextId++, until: room.tick + CHEST_REVEAL_TICKS });
+    room.events?.push({ t: 'proc', name: 'Vitória!', x: ROOM_W / 2, y: ROOM_H / 2 });
+  }
+
+  if (room.cleared && !f.cleared[f.roomId] && room.ambush !== 'waiting') {
+    f.cleared[f.roomId] = true;
+    room.sprint = true;
+    // Shots still in flight die with the room; a cleared normal room also powers down its combat traps.
+    room.enemyBullets = [];
+    if (f.layout.rooms[f.roomId].kind === 'normal') {
+      room.trapsOff = true;
+      f.solved[f.roomId] = true;
+    }
     dropRewards(f);
     // Chá de Boldo: a cleared room heals half a heart.
     if (f.stats.tea > 0) room.player.hp = Math.min(f.stats.maxHp, room.player.hp + 1);
-    // Casaco de Lã: a blue half heart per cleared room. Pé de Feijão: damage that grows until the next hit.
+    // Colcha de Crochê: a blue half heart per cleared room. Pé de Feijão: damage that grows until the next hit.
     if (f.stats.clearShield > 0) room.player.armor = Math.min(ARMOR_MAX, (room.player.armor ?? 0) + 1);
     if (f.stats.growth > 0) room.player.growth = Math.min(GROWTH_MAX, (room.player.growth ?? 0) + 1);
   }
   pressButton(f);
   collectPickups(f);
-  if (f.finished || !f.cleared[f.roomId]) return;
+  const canLeave = f.cleared[f.roomId] || room.ambush === 'waiting';
+  if (f.finished || !canLeave) return;
   // In a boss rush there is no way back to the item room: the door stays shut until an item is taken.
   if (f.layout.rush && room.pickups.some((p) => p.kind === 'item')) return;
   const doors = f.layout.rooms[f.roomId].doors;
@@ -306,8 +353,8 @@ function dropRewards(f: FloorState): void {
 }
 
 /**
- * Challenge room: standing on the button switches the traps off for good, clears the darts
- * in flight and drops the floor's 4th item by the chest. Once per floor.
+ * Floor button: switches rhythmic spikes, flame vents and dart traps off for good and clears darts
+ * in flight. In a challenge room it also opens the chest with the floor's 4th item.
  */
 function pressButton(f: FloorState): void {
   const room = f.room;
@@ -318,13 +365,17 @@ function pressButton(f: FloorState): void {
   f.solved[f.roomId] = true;
   room.trapsOff = true;
   room.enemyBullets = room.enemyBullets.filter((b) => b.look !== 'dart');
+  if (f.layout.rooms[f.roomId].kind !== 'challenge') {
+    room.events?.push({ t: 'proc', name: 'Armadilhas Off!', x: p.x, y: p.y });
+    return;
+  }
   const chest = room.blocks.find((b) => b.kind === 'chest');
   const spot = chest ? freeSpot(room.blocks, chest.col * TILE + TILE / 2, chest.row * TILE + TILE / 2) : { x: p.x, y: p.y };
   room.pickups.push({ id: room.nextId++, kind: 'item', item: f.layout.items[3], ...spot, until: room.tick + CHEST_REVEAL_TICKS });
 }
 
 /**
- * Items always go into the build. Hearts are taken only when they heal.
+ * Items always go into the build. Hearts are taken only when they heal; armor only below ARMOR_MAX.
  * The exit ends the floor.
  */
 function collectPickups(f: FloorState): void {
@@ -335,11 +386,16 @@ function collectPickups(f: FloorState): void {
   const takenChoices = new Set<number>();
   let advance = false;
   f.room.pickups = f.room.pickups.filter((pick) => {
-    // A magnet pulls coins and hearts from further away; items still have to be walked up to.
-    const reach = PICKUP_REACH + (pick.kind === 'coin' || (pick.kind === 'heart' && pick.price === undefined) ? f.stats.magnet * MAGNET_REACH : 0);
+    // A magnet pulls coins, free hearts and armor from further away; items still have to be walked up to.
+    const reach = PICKUP_REACH + (pick.kind === 'coin' || pick.kind === 'armor' || (pick.kind === 'heart' && pick.price === undefined) ? f.stats.magnet * MAGNET_REACH : 0);
     if (Math.hypot(pick.x - p.x, pick.y - p.y) > reach || (pick.until ?? 0) > f.room.tick) return true;
     if (pick.kind === 'coin') {
       f.coins++;
+      return false;
+    }
+    if (pick.kind === 'armor') {
+      if ((p.armor ?? 0) >= ARMOR_MAX) return true;
+      p.armor = Math.min(ARMOR_MAX, (p.armor ?? 0) + 2);
       return false;
     }
     // A priced pickup: coins must cover it; a heart container's price must leave at least one heart.

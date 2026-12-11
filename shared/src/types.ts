@@ -185,7 +185,12 @@ export interface Player {
   echo?: { t: number; ax: number; ay: number };
   /** Statuses on a duel fighter (burn, poison, ice, wet, oil, shock, mark). */
   fx?: Fx;
+  /** Ticks left before a Biblioteca teleport rune may warp the player again. */
+  warpCd?: number;
 }
+
+/** Champion traits carried by occasional elite monsters in deeper rooms. */
+export type EliteKind = 'fire' | 'ice' | 'shock' | 'swift';
 
 export type EnemyKind =
   | 'chaser' | 'bat' | 'shooter' | 'charger' | 'skeleton' | 'tinyZombie' | 'orc' | 'pumpkin'
@@ -239,15 +244,21 @@ export interface Enemy {
   /** Knockback: px per tick it is still sliding, fading each tick. */
   kx?: number;
   ky?: number;
+  /** Ticks left until spikes, flame vents or burning pools may hurt this monster again. */
+  spikeCd?: number;
+  /** Champion variant: tougher, tinted, carries a signature trait and guarantees a drop. */
+  elite?: EliteKind;
+  /** Ticks until an elite's periodic trait fires again. */
+  eliteCd?: number;
 }
 
 /**
  * A telegraphed area attack: harmless for `warn` ticks (drawn as a warning), then active
- * for `ttl` ticks, hurting a player inside its radius.
+ * for `ttl` ticks, hurting a player inside its radius. `burnPool` (ignited oil) hurts monsters too.
  */
 export interface Hazard {
   id: number;
-  kind: 'fire' | 'slam' | 'spit' | 'puddle' | 'trail' | 'flask';
+  kind: 'fire' | 'slam' | 'spit' | 'puddle' | 'trail' | 'flask' | 'burnPool';
   x: number;
   y: number;
   radius: number;
@@ -322,25 +333,44 @@ export interface Obstacle {
 
 export type Dir = 'up' | 'down' | 'left' | 'right';
 
-/** What stands on a floor tile: rocks, crates and pits stop walking; rocks and crates stop shots; debris is a broken crate. */
-export type BlockKind = 'rock' | 'crate' | 'debris' | 'pit' | 'spikes' | 'turret' | 'button' | 'chest';
+/**
+ * What stands on a floor tile: rocks, crates, pits, dart traps, chests, barrels and totems stop walking;
+ * all of those except pits stop shots; water, oil, web, vent, rune, spikes, button and debris are walked over.
+ */
+export type BlockKind =
+  | 'rock' | 'crate' | 'debris' | 'pit' | 'spikes' | 'turret' | 'button' | 'chest'
+  | 'barrel' | 'water' | 'oil' | 'web' | 'vent' | 'rune' | 'totem';
 
 /** One obstacle tile in a floor room, in room tile coordinates (the walls are col 0 and 14, row 0 and 8). */
 export interface Block {
   col: number;
   row: number;
   kind: BlockKind;
-  /** Crates only: damage left before it breaks into debris. */
+  /** Breakable props (crates, barrels, totems): damage left before they break into debris. */
   hp?: number;
-  /** Rhythmic spikes (challenge rooms): which half of the beat they are up in. Unset: always up. */
+  /** Rhythmic spikes and flame vents: which half of the beat they are up in. Unset: always up. */
   phase?: 0 | 1;
   /** Dart traps: which way they shoot. */
   dir?: Dir;
+  /** Tinted/cracked rock: hides coins and a blue armor heart when broken by a blast or charger. */
+  cracked?: boolean;
+  /** Spent debris left by a burned cobweb or ignited oil slick (drawn as faint soot instead of wood). */
+  spent?: boolean;
 }
 
 /** What an enemy slot in a room layout asks for; the floor fills it with a kind of that role. */
 export type Role = 'walker' | 'shooter' | 'flyer' | 'heavy' | 'swarm';
-export type RoomKind = 'start' | 'normal' | 'item' | 'boss' | 'challenge' | 'rush' | 'shop' | 'sacrifice';
+export type RoomKind = 'start' | 'normal' | 'item' | 'boss' | 'challenge' | 'rush' | 'shop' | 'sacrifice' | 'ambush';
+
+export interface SpawnSpec {
+  kind: EnemyKind;
+  x: number;
+  y: number;
+  /** Reinforcement wave: materialises after wave 1 clears, with a floor telegraph. */
+  wave?: 2;
+  /** Champion variant for this spawn. */
+  elite?: EliteKind;
+}
 
 export interface RoomSpec {
   id: number;
@@ -352,11 +382,13 @@ export interface RoomSpec {
   depth: number;
   /** Neighbour room id through each door. */
   doors: Partial<Record<Dir, number>>;
-  spawns: { kind: EnemyKind; x: number; y: number }[];
+  spawns: SpawnSpec[];
   /** The room's obstacles, from its layout. */
   blocks: Block[];
   /** A boss rush room: the phase it looks like (floors use their own phase). */
   phase?: Phase;
+  /** Ambush room: two waves triggered when stepping up to the centre chest. */
+  ambushWaves?: [SpawnSpec[], SpawnSpec[]];
 }
 
 export interface FloorLayout {
@@ -365,12 +397,13 @@ export interface FloorLayout {
   startId: number;
   bossId: number;
   itemRoomId: number;
-  /** The optional challenge room: a dead end added to the 9-room tree (always the last room). */
+  /** The optional challenge room: a dead end added to the 9-room tree. */
   challengeId: number;
-  /** The optional extra dead-end rooms (unset when this floor has none): a shop and a sacrifice room. */
+  /** The optional extra dead-end rooms (unset when this floor has none): shop, sacrifice and ambush arena. */
   shopId?: number;
   sacrificeId?: number;
-  /** The phase this floor is drawn for (monsters, bosses). */
+  ambushId?: number;
+  /** The phase this floor is drawn for (monsters, bosses, signature tiles). */
   phase: Phase;
   /** Which floor of a descent this is (1 to DESCENT_FLOORS); unset on a plain floor and in a rush. */
   descent?: number;
@@ -384,7 +417,7 @@ export interface FloorLayout {
 
 export interface Pickup {
   id: number;
-  kind: 'item' | 'heart' | 'exit' | 'coin';
+  kind: 'item' | 'heart' | 'exit' | 'coin' | 'armor';
   x: number;
   y: number;
   item?: ItemId;
@@ -417,11 +450,25 @@ export interface RoomState {
   grace: number;
   /** Seeded random state for in-room behaviour; advance with rand(). */
   rng: number;
-  /** A solved challenge room: its spikes lie flat and its dart traps are silent. */
+  /** A solved challenge or button-cleared room: its spikes, vents and dart traps are off. */
   trapsOff?: boolean;
   /** A boss rests this many times as long as its script says between attacks (a deeper floor of a descent: less); unset is 1. */
   restScale?: number;
-  /** Things worth showing (a reaction's name, a crit, a close call); only recorded while the client has set this array, and it empties it. */
+  /** Phase of the floor this room belongs to (for crate pests and visuals). */
+  phase?: Phase;
+  /** Health multiplier for ordinary monsters spawned mid-room (wave 2, ambush waves). */
+  hpScale?: number;
+  /** Reinforcement spawns waiting to teleport in once the current wave clears. */
+  pendingWave?: SpawnSpec[];
+  /** Ticks left of the floor summon telegraph before `pendingWave` spawns. */
+  waveWarn?: number;
+  /** Ambush room lifecycle: open until triggered, then two waves, then done. */
+  ambush?: 'waiting' | 'wave1' | 'wave2' | 'done';
+  /** Second wave held in reserve for an ambush room. */
+  ambushNext?: SpawnSpec[];
+  /** Out-of-combat sprint enabled (set by floorSim when a room is cleared and safe). */
+  sprint?: boolean;
+  /** Things worth showing (a reaction's name, a crit, a close call, warps, blasts); only recorded while the client has set this array, and it empties it. */
   events?: SimEvent[];
 }
 
@@ -430,4 +477,8 @@ export type SimEvent =
   | { t: 'crit'; x: number; y: number }
   | { t: 'graze'; x: number; y: number }
   | { t: 'proc'; name: string; x: number; y: number }
-  | { t: 'kill'; x: number; y: number };
+  | { t: 'kill'; x: number; y: number }
+  | { t: 'warp'; x: number; y: number; toX: number; toY: number }
+  | { t: 'barrel'; x: number; y: number }
+  | { t: 'cracked'; x: number; y: number }
+  | { t: 'wave'; x: number; y: number };

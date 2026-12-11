@@ -5,7 +5,7 @@
  */
 import Phaser from 'phaser';
 import { ORBIT_BODY, STATUSES, orbitPoints, type SimEvent, type Status } from '@simplegame/shared';
-import { puff } from './fx';
+import { impactSparks, puff, ringPulse } from './fx';
 import { play } from './sfx';
 import { MAX_ICONS, STATUS_COLOR, STATUS_ICON, calloutFor } from './status';
 import { css, shade } from './ui/skin';
@@ -134,18 +134,37 @@ export class Callouts {
     for (const ev of events) {
       const wx = this.originX + ev.x;
       if (ev.t === 'crit') {
-        puff(this.scene, this.world, wx, ev.y, 0xffe27a, 5, 10);
+        impactSparks(this.scene, this.world, wx, ev.y, 0xffe066, 6, 11);
+        ringPulse(this.scene, this.world, wx, ev.y, 0xffe066, 3, 2.2, 180);
       } else if (ev.t === 'graze') {
         if (now - this.lastGraze >= GRAZE_GAP_MS) {
           this.lastGraze = now;
           this.ring(wx, ev.y);
         }
+      } else if (ev.t === 'warp') {
+        ringPulse(this.scene, this.world, wx, ev.y, 0xc880ff, 4, 2.6, 220);
+        puff(this.scene, this.world, wx, ev.y, 0xc880ff, 10, 14);
+        ringPulse(this.scene, this.world, this.originX + ev.toX, ev.toY, 0xffe27a, 4, 2.8, 240);
+        puff(this.scene, this.world, this.originX + ev.toX, ev.toY, 0xffe27a, 12, 16);
+        play('warp');
+      } else if (ev.t === 'barrel') {
+        ringPulse(this.scene, this.world, wx, ev.y, 0xff9a3c, 8, 3.2, 260);
+        impactSparks(this.scene, this.world, wx, ev.y, 0xffd24a, 10, 22);
+        puff(this.scene, this.world, wx, ev.y, 0xff7a2a, 14, 24);
+        this.scene.cameras.main.shake(140, 0.007);
+        play('boom');
+      } else if (ev.t === 'cracked') {
+        impactSparks(this.scene, this.world, wx, ev.y, 0x8fe8ff, 8, 18);
+        puff(this.scene, this.world, wx, ev.y, 0x8fe8ff, 10, 16);
+        play('coin');
+      } else if (ev.t === 'wave') {
+        play('wave');
       } else {
         const callout = calloutFor(ev, streak);
         if (!callout || words >= MAX_WORDS) continue;
         words++;
-        puff(this.scene, this.world, wx, ev.y, callout.dots, 10, 16);
-        this.word(wx * ZOOM + (Math.random() - 0.5) * 16, (ev.y - 14 - words * 4) * ZOOM, callout.text, callout.color, callout.size);
+        impactSparks(this.scene, this.world, wx, ev.y, callout.dots, 6, 13);
+        this.word(wx * ZOOM + (Math.random() - 0.5) * 20, (ev.y - 14 - words * 5) * ZOOM, callout.text, callout.color, callout.size);
         if (callout.sound) play(callout.sound);
       }
     }
